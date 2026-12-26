@@ -1,0 +1,807 @@
+/* ==========================================================================
+   BNA ENROLLMENT FORM (HERO + DYNAMIC 9-STEP WORKBENCH)
+   ========================================================================== */
+
+.bna-enr-page {
+  position: relative;
+  z-index: 2;
+  font-family: "Poppins", sans-serif;
+  color: #0f172a;
+  padding-bottom: 4.5rem;
+}
+
+.bna-enr-container {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+
+.mt-1 {
+  margin-top: 1rem;
+}
+
+/* Hero Section (Matches image_fde2aa.jpg) */
+.bna-enr-hero {
+  padding: 2.2rem 0 1.8rem;
+}
+
+.bna-enr-hero-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 0.72fr;
+  gap: 1.75rem;
+  align-items: center;
+}
+
+.bna-enr-year-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.42rem 0.95rem;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  color: #0f5fd7;
+  font-size: 0.78rem;
+  font-weight: 600;
+  margin-bottom: 1rem;
+}
+
+.bna-enr-hero-title {
+  margin: 0 0 0.75rem;
+  font-family: "Alice", serif;
+  font-size: clamp(2.25rem, 4.4vw, 3.35rem);
+  line-height: 1.12;
+  color: #071e46;
+}
+
+.bna-enr-hero-title span {
+  color: #0f5fd7;
+}
+
+.bna-enr-hero-desc {
+  max-width: 620px;
+  margin: 0 0 1.5rem;
+  font-size: 0.92rem;
+  line-height: 1.65;
+  color: #475569;
+}
+
+.bna-enr-pillars-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.bna-enr-pillar-tile {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+}
+
+.bna-enr-tile-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: #eff6ff;
+  color: #0f5fd7;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.bna-enr-pillar-tile strong {
+  display: block;
+  font-family: "Alice", serif;
+  font-size: 0.9rem;
+  color: #071e46;
+}
+
+.bna-enr-pillar-tile small {
+  display: block;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: #64748b;
+}
+
+/* Right Royal-Blue Application Review Card */
+.bna-enr-review-card {
+  background: linear-gradient(145deg, #072f78 0%, #0f5fd7 100%);
+  color: #ffffff;
+  border-radius: 24px;
+  padding: 1.75rem;
+  box-shadow: 0 20px 45px rgba(15, 95, 215, 0.25);
+}
+
+.bna-enr-review-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #facc15;
+  color: #071e46;
+  display: grid;
+  place-items: center;
+  font-size: 1.15rem;
+  margin-bottom: 1rem;
+}
+
+.bna-enr-review-card h2 {
+  margin: 0 0 0.55rem;
+  font-family: "Alice", serif;
+  font-size: 1.45rem;
+}
+
+.bna-enr-review-card p {
+  margin: 0 0 1.35rem;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.bna-enr-pipeline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding-top: 0.95rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.bna-enr-pipeline i {
+  font-size: 0.7rem;
+  opacity: 0.8;
+}
+
+/* 9-Step Form Sheet */
+.bna-enr-sheet {
+  display: grid;
+  grid-template-columns: 270px 1fr;
+  background: #ffffff;
+  border-radius: 24px;
+  border: 2px solid #0a3d91;
+  overflow: hidden;
+  box-shadow: 0 18px 46px rgba(15, 23, 42, 0.08);
+}
+
+/* Sidebar 01-09 */
+.bna-enr-sidebar {
+  background: #072f78;
+  color: #ffffff;
+  padding: 1.35rem 1rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.bna-enr-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.45rem 0.9rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  margin-bottom: 0.85rem;
+}
+
+.bna-enr-sidebar-head span {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #facc15;
+}
+
+.bna-enr-sidebar-head small {
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.bna-enr-step-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.bna-enr-step-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 12px;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.8);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.bna-enr-step-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.bna-enr-step-btn.is-current {
+  background: #facc15;
+  color: #071e46;
+}
+
+.bna-enr-step-circle {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.bna-enr-step-btn.is-current .bna-enr-step-circle {
+  background: #072f78;
+  color: #facc15;
+}
+
+.bna-enr-step-btn.is-done .bna-enr-step-circle {
+  background: #22c55e;
+  color: #ffffff;
+}
+
+.bna-enr-step-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.bna-enr-step-text small {
+  font-size: 0.62rem;
+  opacity: 0.75;
+}
+
+.bna-enr-step-text strong {
+  font-size: 0.78rem;
+}
+
+.bna-enr-help-box {
+  margin-top: 1.25rem;
+  padding: 0.9rem;
+  border-radius: 16px;
+  background: #facc15;
+  color: #071e46;
+}
+
+.bna-enr-help-title {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: 0.55rem;
+}
+
+.bna-enr-help-title i {
+  font-size: 1.25rem;
+}
+
+.bna-enr-help-title strong {
+  display: block;
+  font-size: 0.78rem;
+}
+
+.bna-enr-help-title small {
+  display: block;
+  font-size: 0.68rem;
+}
+
+.bna-enr-help-contact {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+/* Main Step Panel */
+.bna-enr-main-panel {
+  padding: 1.5rem 1.75rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.bna-enr-panel-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #072f78 0%, #0f5fd7 100%);
+  color: #ffffff;
+  margin-bottom: 1.35rem;
+}
+
+.bna-enr-num-pill {
+  padding: 0.22rem 0.6rem;
+  border-radius: 8px;
+  background: #facc15;
+  color: #071e46;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.bna-enr-panel-banner h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  letter-spacing: 0.05em;
+}
+
+.bna-enr-error {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem 1rem;
+  border-radius: 12px;
+  background: #fee2e2;
+  border: 1px solid #fca5a5;
+  color: #b91c1c;
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-bottom: 1.1rem;
+}
+
+.bna-enr-panel-body {
+  flex: 1;
+}
+
+.bna-enr-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.bna-enr-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.bna-enr-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.bna-enr-field label,
+.bna-enr-block-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.bna-enr-field input,
+.bna-enr-field select,
+.bna-enr-field textarea {
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  font-family: inherit;
+  font-size: 0.84rem;
+  color: #0f172a;
+  outline: none;
+}
+
+.bna-enr-field input:focus,
+.bna-enr-field select:focus,
+.bna-enr-field textarea:focus {
+  border-color: #0f5fd7;
+  background: #ffffff;
+}
+
+.bna-enr-inline-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-top: 0.35rem;
+}
+
+.bna-enr-radio-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+/* Upload Boxes */
+.bna-enr-upload-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 1.15rem 0.8rem;
+  border-radius: 14px;
+  border: 1.5px dashed #94a3b8;
+  background: #f8fafc;
+  color: #475569;
+  text-align: center;
+  cursor: pointer;
+}
+
+.bna-enr-upload-box.is-compact {
+  flex-direction: row;
+  padding: 0.65rem 0.9rem;
+  font-size: 0.8rem;
+}
+
+.bna-enr-upload-box i {
+  color: #0f5fd7;
+  font-size: 1.1rem;
+}
+
+/* Academic Results Table */
+.bna-enr-results-table-wrap {
+  margin-top: 1.2rem;
+}
+
+.bna-enr-results-table-wrap > label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  margin-bottom: 0.45rem;
+}
+
+.bna-enr-results-table {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  overflow: hidden;
+  font-size: 0.82rem;
+}
+
+.bna-enr-results-table th {
+  text-align: left;
+  background: #f1f5f9;
+  padding: 0.6rem 0.85rem;
+  color: #475569;
+}
+
+.bna-enr-results-table td {
+  padding: 0.55rem 0.85rem;
+  border-top: 1px solid #e2e8f0;
+}
+
+.bna-enr-results-table input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 0.82rem;
+  outline: none;
+}
+
+/* Program Cards */
+.bna-enr-programs-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.bna-enr-prog-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 0.9rem 0.55rem;
+  border-radius: 14px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.bna-enr-prog-card.is-selected {
+  border-color: #eab308;
+  background: #fffbeb;
+  box-shadow: 0 8px 20px rgba(234, 179, 8, 0.18);
+}
+
+.bna-enr-prog-check {
+  position: absolute;
+  top: -8px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #facc15;
+  color: #071e46;
+  font-size: 0.68rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+
+.bna-enr-prog-card i {
+  font-size: 1.25rem;
+  color: #0f5fd7;
+  margin-bottom: 0.45rem;
+}
+
+.bna-enr-prog-card strong {
+  font-size: 0.72rem;
+  color: #071e46;
+  margin-bottom: 0.25rem;
+}
+
+.bna-enr-prog-line {
+  display: block;
+  font-size: 0.65rem;
+  color: #64748b;
+  line-height: 1.3;
+}
+
+/* Learning Goals Checkboxes */
+.bna-enr-goals-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-top: 0.65rem;
+}
+
+.bna-enr-check-card {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+/* Declaration & Snapshot */
+.bna-enr-declaration-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 1rem;
+  border-radius: 14px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  font-size: 0.86rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.bna-enr-review-snapshot {
+  margin-top: 1.1rem;
+  padding: 1rem 1.15rem;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 0.8rem;
+}
+
+.bna-enr-review-snapshot p {
+  margin: 0.45rem 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem 1rem;
+}
+
+/* Step Navigation Bar */
+.bna-enr-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid #e2e8f0;
+}
+
+.bna-enr-btn-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.7rem 1.1rem;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bna-enr-btn-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.75rem 1.35rem;
+  border-radius: 12px;
+  border: 0;
+  background: linear-gradient(135deg, #072f78 0%, #0f5fd7 100%);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bna-enr-btn-submit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.8rem 1.5rem;
+  border-radius: 12px;
+  border: 0;
+  background: #facc15;
+  color: #071e46;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(250, 204, 21, 0.35);
+}
+
+/* Submitted Card */
+.bna-enr-success-card {
+  background: #ffffff;
+  border-radius: 24px;
+  border: 2px solid #0f5fd7;
+  padding: 2rem;
+  box-shadow: 0 18px 46px rgba(15, 23, 42, 0.08);
+}
+
+.bna-enr-success-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.bna-enr-app-id {
+  padding: 0.55rem 1rem;
+  border-radius: 12px;
+  background: #eff6ff;
+  color: #0f5fd7;
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+
+.bna-enr-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1.25rem;
+  padding: 1.15rem;
+  border-radius: 16px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 0.84rem;
+  margin-bottom: 1.5rem;
+}
+
+/* Dark Theme Support */
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-page {
+  color: #e2e8f0;
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-hero-title,
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-pillar-tile strong,
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-field label,
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-block-label {
+  color: #f8fafc;
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-pillar-tile,
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-sheet,
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-prog-card,
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-check-card,
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-success-card {
+  background: rgba(15, 23, 42, 0.94);
+  border-color: rgba(148, 163, 184, 0.25);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-field input,
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-field select,
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-field textarea,
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-upload-box,
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-review-snapshot,
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-summary-grid {
+  background: #0b1324;
+  color: #f8fafc;
+  border-color: rgba(148, 163, 184, 0.25);
+}
+
+/* Responsive */
+@media (max-width: 1024px) {
+  .bna-enr-hero-grid,
+  .bna-enr-sheet {
+    grid-template-columns: 1fr;
+  }
+  .bna-enr-programs-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .bna-enr-pillars-row,
+  .bna-enr-grid-3,
+  .bna-enr-grid-2,
+  .bna-enr-programs-grid,
+  .bna-enr-goals-grid,
+  .bna-enr-summary-grid,
+  .bna-enr-review-snapshot p {
+    grid-template-columns: 1fr;
+  }
+}
+
+.bna-enr-prog-header-row {
+  margin-bottom: 0.65rem;
+}
+
+.bna-enr-programs-grid.is-dynamic {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.bna-enr-info-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.85rem 1rem;
+  border-radius: 12px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #072f78;
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.bna-enr-subjects-box {
+  padding: 1rem 1.1rem;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+}
+
+.bna-enr-subjects-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.bna-enr-select-all-btn {
+  padding: 0.32rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #0f5fd7;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bna-enr-check-card.is-checked {
+  border-color: #0f5fd7;
+  background: #eff6ff;
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .bna-enr-programs-grid.is-dynamic {
+    grid-template-columns: 1fr;
+  }
+}

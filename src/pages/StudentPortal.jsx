@@ -1,0 +1,1423 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { clearActiveSession, getActiveSession } from '../utils/authSession';
+import {
+  fetchStudentDashboard,
+  fileToDataUrl,
+  submitStudentAssignment,
+  submitStudentQuizAttempt,
+} from '../utils/bnaApi';
+import { BarColumnChart, DonutRingChart, TrendLineChart } from '../BNAComponents/PortalCharts';
+import QuizCameraRecorder from '../BNAComponents/QuizCameraRecorder';
+import '../styles/Portals.css';
+
+function formatDayName(dateStr) {
+  const d = new Date(`${String(dateStr).slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-US', { weekday: 'short' });
+}
+
+function formatTimer(seconds) {
+  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+}
+
+function formatMinutesAsHms(minutes) {
+  const clamped = Math.min(360, Math.max(1, Number(minutes) || 0));
+  return formatTimer(clamped * 60);
+}
+
+function formatDateLabel(dateStr) {
+  if (!dateStr) return '—';
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return String(dateStr).slice(0, 10);
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function getQuizTimestampMs() {
+  return Date.now();
+}
+
+export default function StudentPortal() {
+  const navigate = useNavigate();
+  const [session] = useState(() => getActiveSession());
+
+  const [dashboard, setDashboard] = useState({
+    classes: [],
+    materials: [],
+    assignments: [],
+    attendance: [],
+    marks: [],
+    quizzes: [],
+    quizAttempts: [],
+  });
+  const [selectedClassCode, setSelectedClassCode] = useState('all');
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'assignments' | 'quizzes' | 'attendance' | 'materials'
+  const [toast, setToast] = useState('');
+
+  // Assignment Submission State
+  const [expandedAsnId, setExpandedAsnId] = useState(null);
+  const [submissionFiles, setSubmissionFiles] = useState({});
+  const [submissionNotes, setSubmissionNotes] = useState({});
+
+  // Attendance Filter State
+  const [attMonthFilter, setAttMonthFilter] = useState('all');
+  const [attStatusFilter, setAttStatusFilter] = useState('all');
+
+  // Materials Filter State
+  const [matSearch, setMatSearch] = useState('');
+
+  // Quiz Briefing / Runner / Result Summary State
+  const [briefingQuiz, setBriefingQuiz] = useState(null);
+  const [chosenMode, setChosenMode] = useState('strict');
+  const [cameraPermStatus, setCameraPermStatus] = useState('idle'); // 'idle' | 'asking' | 'granted' | 'denied' | 'error'
+  const [cameraPermError, setCameraPermError] = useState('');
+  const [activeQuizRun, setActiveQuizRun] = useState(null); // { quiz, mode, totalSeconds, startedAt, initialStream }
+  const [currentQIdx, setCurrentQIdx] = useState(0);
+  const [quizAnswers, setQuizAnswers] = useState({});
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [lastQuizResult, setLastQuizResult] = useState(null);
+
+  const submittedRef = useRef(false);
+  const answersRef = useRef({});
+  const activeRunRef = useRef(null);
+  const recorderRef = useRef(null);
+  const preApprovedStreamRef = useRef(null);
+  const previewVideoRef = useRef(null);
+  const cameraPromptingRef = useRef(false);
+
+  useEffect(() => {
+    answersRef.current = quizAnswers;
+  }, [quizAnswers]);
+
+  useEffect(() => {
+    activeRunRef.current = activeQuizRun;
+  }, [activeQuizRun]);
+
+  useEffect(() => {
+    if (cameraPermStatus === 'granted' && previewVideoRef.current && preApprovedStreamRef.current) {
+      previewVideoRef.current.srcObject = preApprovedStreamRef.current;
+    }
+  }, [cameraPermStatus, briefingQuiz]);
+
+  useEffect(() => {
+    return () => {
+      if (preApprovedStreamRef.current) {
+        preApprovedStreamRef.current.getTracks().forEach((t) => {
+          try {
+            t.stop();
+          } catch {
+            // ignore track cleanup error
+          }
+        });
+        preApprovedStreamRef.current = null;
+      }
+    };
+  }, []);
+
+  const loadDashboard = useCallback(async () => {
+    if (!session) return;
+    const res = await fetchStudentDashboard(session.accountId);
+    setDashboard({
+      classes: res.classes || [],
+      materials: res.materials || [],
+      assignments: res.assignments || [],
+      attendance: res.attendance || [],
+      marks: res.marks || [],
+      quizzes: res.quizzes || [],
+      quizAttempts: res.quizAttempts || [],
+    });
+  }, [session]);
+
+  useEffect(() => {
+    if (!session || session.role !== 'student') {
+      navigate('/account', { replace: true });
+      return;
+    }
+    let cancelled = false;
+    fetchStudentDashboard(session.accountId).then((res) => {
+      if (cancelled) return;
+      setDashboard({
+        classes: res.classes || [],
+        materials: res.materials || [],
+        assignments: res.assignments || [],
+        attendance: res.attendance || [],
+        marks: res.marks || [],
+        quizzes: res.quizzes || [],
+        quizAttempts: res.quizAttempts || [],
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [session, navigate]);
+
+  const finalizeQuizRun = useCallback(
+    async ({ tabSwitchViolated = false, timedOut = false } = {}) => {
+      const run = activeRunRef.current;
+      if (!run || submittedRef.current || !session) return;
+      submittedRef.current = true;
+
+      const elapsed = Math.max(1, Math.round((Date.now() - run.startedAt) / 1000));
+      let recordingMeta = {
+        recording_key: '',
+        recording_name: '',
+        recording_mime: '',
+        recording_size_bytes: 0,
+        recording_duration_seconds: 0,
+        recording_status: 'none',
+      };
+      if (recorderRef.current?.stopAndSave) {
+        recordingMeta = await recorderRef.current.stopAndSave();
+      }
+
+      const res = await submitStudentQuizAttempt(session.accountId, session.fullName, run.quiz.id, {
+        answers: answersRef.current,
+        modeUsed: run.mode,
+        tabSwitchViolated,
+        timedOut,
+        timeTakenSeconds: Math.min(elapsed, run.totalSeconds),
+        ...recordingMeta,
+      });
+
+      setActiveQuizRun(null);
+      setLastQuizResult({
+        quizTitle: run.quiz.title,
+        attempt: res.attempt,
+      });
+      await loadDashboard();
+      if (tabSwitchViolated) {
+        setToast('Quiz stopped due to tab switching (Strict Mode). Recording saved.');
+      } else if (timedOut) {
+        setToast('Time expired. Quiz submitted automatically.');
+      } else {
+        setToast(
+          recordingMeta.recording_status === 'recorded'
+            ? 'Quiz & low-size camera recording saved.'
+            : 'Quiz submitted successfully.'
+        );
+      }
+      setTimeout(() => setToast(''), 3800);
+    },
+    [session, loadDashboard]
+  );
+
+  // Quiz Countdown Timer
+  useEffect(() => {
+    if (!activeQuizRun) return;
+    const timer = setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          finalizeQuizRun({ timedOut: true });
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [activeQuizRun, finalizeQuizRun]);
+
+  // Strict Mode Enforcement: Stop immediately if tab switches or window blurs (ignore camera prompt popup)
+  useEffect(() => {
+    if (!activeQuizRun || activeQuizRun.mode !== 'strict') return;
+
+    const isGracePeriod = () =>
+      cameraPromptingRef.current || Date.now() - activeQuizRun.startedAt < 1500;
+
+    const handleVisibility = () => {
+      if (document.hidden && !isGracePeriod()) {
+        finalizeQuizRun({ tabSwitchViolated: true });
+      }
+    };
+    const handleBlur = () => {
+      if (!isGracePeriod()) {
+        finalizeQuizRun({ tabSwitchViolated: true });
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('blur', handleBlur);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('blur', handleBlur);
+    };
+  }, [activeQuizRun, finalizeQuizRun]);
+
+  // Scoped Views by Selected Class
+  const scopedAssignments = useMemo(
+    () =>
+      selectedClassCode === 'all'
+        ? dashboard.assignments
+        : dashboard.assignments.filter((a) => a.class_code === selectedClassCode),
+    [dashboard.assignments, selectedClassCode]
+  );
+
+  const scopedMaterials = useMemo(() => {
+    const q = matSearch.trim().toLowerCase();
+    return dashboard.materials.filter((m) => {
+      if (selectedClassCode !== 'all' && m.class_code !== selectedClassCode) return false;
+      if (!q) return true;
+      return (
+        String(m.title).toLowerCase().includes(q) ||
+        String(m.description || '').toLowerCase().includes(q) ||
+        String(m.material_type || '').toLowerCase().includes(q)
+      );
+    });
+  }, [dashboard.materials, selectedClassCode, matSearch]);
+
+  const scopedQuizzes = useMemo(
+    () =>
+      selectedClassCode === 'all'
+        ? dashboard.quizzes
+        : dashboard.quizzes.filter((q) => q.class_code === selectedClassCode),
+    [dashboard.quizzes, selectedClassCode]
+  );
+
+  const scopedQuizAttempts = useMemo(
+    () =>
+      selectedClassCode === 'all'
+        ? dashboard.quizAttempts
+        : dashboard.quizAttempts.filter((a) => a.class_code === selectedClassCode),
+    [dashboard.quizAttempts, selectedClassCode]
+  );
+
+  const scopedAttendance = useMemo(
+    () =>
+      selectedClassCode === 'all'
+        ? dashboard.attendance
+        : dashboard.attendance.filter((a) => a.class_code === selectedClassCode),
+    [dashboard.attendance, selectedClassCode]
+  );
+
+  const scopedMarks = useMemo(
+    () =>
+      selectedClassCode === 'all'
+        ? dashboard.marks
+        : dashboard.marks.filter((m) => m.class_code === selectedClassCode),
+    [dashboard.marks, selectedClassCode]
+  );
+
+  const availableAttMonths = useMemo(() => {
+    const set = new Set();
+    scopedAttendance.forEach((a) => {
+      if (a.session_date) set.add(String(a.session_date).slice(0, 7));
+    });
+    return Array.from(set).sort().reverse();
+  }, [scopedAttendance]);
+
+  const filteredAttendanceTable = useMemo(() => {
+    return scopedAttendance
+      .filter((a) => {
+        if (attMonthFilter !== 'all' && !String(a.session_date).startsWith(attMonthFilter)) return false;
+        if (attStatusFilter !== 'all' && a.status !== attStatusFilter) return false;
+        return true;
+      })
+      .slice()
+      .reverse();
+  }, [scopedAttendance, attMonthFilter, attStatusFilter]);
+
+  const monthlyAttendanceChart = useMemo(() => {
+    const map = new Map();
+    scopedAttendance.forEach((a) => {
+      const m = String(a.session_date).slice(0, 7);
+      const cur = map.get(m) || { p: 0, l: 0, total: 0 };
+      if (a.status === 'present') cur.p += 1;
+      if (a.status === 'late') cur.l += 1;
+      cur.total += 1;
+      map.set(m, cur);
+    });
+    return Array.from(map.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([month, s]) => ({
+        label: month,
+        value: s.total > 0 ? Math.round(((s.p + s.l * 0.5) / s.total) * 100) : 0,
+        meta: `${s.p}/${s.total} present`,
+      }));
+  }, [scopedAttendance]);
+
+  const scoreTrendData = useMemo(() => {
+    return scopedMarks.map((m) => ({
+      label: m.test_title,
+      value:
+        Number(m.total_marks) > 0
+          ? Math.round((Number(m.obtained_marks) / Number(m.total_marks)) * 100)
+          : 0,
+      meta: `${m.obtained_marks}/${m.total_marks}`,
+    }));
+  }, [scopedMarks]);
+
+  const quizChartData = useMemo(() => {
+    return scopedQuizAttempts
+      .slice()
+      .reverse()
+      .map((att) => {
+        const quiz = dashboard.quizzes.find((q) => q.id === att.quiz_id);
+        return {
+          label: quiz?.title || 'Quiz',
+          value: att.percentage,
+          meta: `${att.obtained_marks}/${att.total_marks} · ${att.mode_used}`,
+          color: att.tab_switch_violated ? '#b91c1c' : att.percentage >= 75 ? '#15803d' : att.percentage >= 50 ? '#c99a1e' : '#b91c1c',
+        };
+      });
+  }, [scopedQuizAttempts, dashboard.quizzes]);
+
+  const stats = useMemo(() => {
+    const p = scopedAttendance.filter((a) => a.status === 'present').length;
+    const l = scopedAttendance.filter((a) => a.status === 'late').length;
+    const ab = scopedAttendance.filter((a) => a.status === 'absent').length;
+    const totalAtt = scopedAttendance.length;
+    const attPct = totalAtt > 0 ? Math.round(((p + l * 0.5) / totalAtt) * 100) : 0;
+
+    const avgMarks =
+      scoreTrendData.length > 0
+        ? Math.round(scoreTrendData.reduce((s, d) => s + d.value, 0) / scoreTrendData.length)
+        : 0;
+
+    const quizAvg =
+      scopedQuizAttempts.length > 0
+        ? Math.round(scopedQuizAttempts.reduce((s, q) => s + q.percentage, 0) / scopedQuizAttempts.length)
+        : 0;
+
+    const pendingAsn = scopedAssignments.filter((a) => !a.submitted_at).length;
+
+    return { p, l, ab, totalAtt, attPct, avgMarks, quizAvg, pendingAsn };
+  }, [scopedAttendance, scoreTrendData, scopedQuizAttempts, scopedAssignments]);
+
+  if (!session || session.role !== 'student') return null;
+
+  const activeClassObj =
+    selectedClassCode === 'all'
+      ? null
+      : dashboard.classes.find((c) => c.class_code === selectedClassCode) || null;
+
+  function stopPreApprovedStream() {
+    if (preApprovedStreamRef.current) {
+      preApprovedStreamRef.current.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore cleanup error
+        }
+      });
+      preApprovedStreamRef.current = null;
+    }
+  }
+
+  function closeQuizBriefing() {
+    stopPreApprovedStream();
+    setCameraPermStatus('idle');
+    setCameraPermError('');
+    setBriefingQuiz(null);
+  }
+
+  function openQuizBriefing(quiz) {
+    stopPreApprovedStream();
+    setCameraPermStatus('idle');
+    setCameraPermError('');
+    setBriefingQuiz(quiz);
+    setChosenMode(quiz.mode === 'normal' ? 'normal' : 'strict');
+  }
+
+  async function requestCameraPermission() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraPermStatus('error');
+      setCameraPermError('Camera API is unavailable in this browser (HTTPS is required on Chrome).');
+      return null;
+    }
+    cameraPromptingRef.current = true;
+    setCameraPermStatus('asking');
+    setCameraPermError('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          width: { ideal: 320, max: 480 },
+          height: { ideal: 240, max: 360 },
+          frameRate: { ideal: 10, max: 12 },
+          facingMode: 'user',
+        },
+        audio: false,
+      });
+      stopPreApprovedStream();
+      preApprovedStreamRef.current = stream;
+      setCameraPermStatus('granted');
+      setCameraPermError('');
+      return stream;
+    } catch (err) {
+      const isDenied = err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError';
+      setCameraPermStatus(isDenied ? 'denied' : 'error');
+      setCameraPermError(
+        isDenied
+          ? 'Camera permission was blocked. Click the lock/camera icon in your Chrome address bar, set Camera to Allow, and try again.'
+          : 'No working webcam was detected. You can still start without video, but it will be marked as unrecorded.'
+      );
+      return null;
+    } finally {
+      setTimeout(() => {
+        cameraPromptingRef.current = false;
+      }, 600);
+    }
+  }
+
+  async function startQuizSession() {
+    if (!briefingQuiz) return;
+
+    // Ask Chrome for camera permission BEFORE starting Strict Mode blur listener or timer
+    let streamToUse = preApprovedStreamRef.current;
+    if (!streamToUse && cameraPermStatus === 'idle') {
+      streamToUse = await requestCameraPermission();
+    }
+    preApprovedStreamRef.current = null; // Ownership transfers to QuizCameraRecorder
+
+    const effectiveMode = briefingQuiz.mode === 'choice' ? chosenMode : briefingQuiz.mode;
+    const clampedMinutes = Math.min(360, Math.max(1, Number(briefingQuiz.time_limit_minutes) || 10));
+    const totalSeconds = clampedMinutes * 60;
+    submittedRef.current = false;
+    setQuizAnswers({});
+    setCurrentQIdx(0);
+    setSecondsLeft(totalSeconds);
+    setLastQuizResult(null);
+    const startedAt = getQuizTimestampMs();
+    setActiveQuizRun({
+      quiz: briefingQuiz,
+      mode: effectiveMode,
+      totalSeconds,
+      startedAt,
+      initialStream: streamToUse || null,
+    });
+    setCameraPermStatus('idle');
+    setCameraPermError('');
+    setBriefingQuiz(null);
+  }
+
+  async function handleFileSelect(assignmentId, file) {
+    if (!file) return;
+    const { name, url } = await fileToDataUrl(file);
+    setSubmissionFiles((prev) => ({ ...prev, [assignmentId]: { name, url } }));
+  }
+
+  async function handleSubmitAssignment(assignmentId) {
+    const f = submissionFiles[assignmentId];
+    const note = submissionNotes[assignmentId] || 'Submitted work';
+    await submitStudentAssignment(session.accountId, assignmentId, {
+      submissionNote: note,
+      fileName: f?.name || '',
+      fileUrl: f?.url || '',
+    });
+    await loadDashboard();
+    setToast('Assignment submitted.');
+    setTimeout(() => setToast(''), 2600);
+  }
+
+  const currentQuestion = activeQuizRun?.quiz?.questions?.[currentQIdx] || null;
+  const quizProgressPct =
+    activeQuizRun && activeQuizRun.quiz.questions.length > 0
+      ? Math.round((Object.keys(quizAnswers).length / activeQuizRun.quiz.questions.length) * 100)
+      : 0;
+
+  return (
+    <main className="bna-p-page">
+      {toast && (
+        <div className="bna-p-toast" role="status">
+          <i className="fa-solid fa-circle-check" aria-hidden="true"></i>
+          <span>{toast}</span>
+        </div>
+      )}
+
+      <div className="bna-p-container">
+        <div className="bna-toolbar">
+          <div className="bna-meta-line">
+            <span>Student Portal</span>
+            <span className="bna-meta-sep">·</span>
+            <span className="bna-mono">{session.accountId}</span>
+            <span className="bna-meta-sep">·</span>
+            <span>{session.fullName}</span>
+          </div>
+          <button
+            type="button"
+            className="bna-btn bna-btn-secondary bna-btn-sm"
+            onClick={() => {
+              clearActiveSession();
+              navigate('/account');
+            }}
+          >
+            <i className="fa-solid fa-right-from-bracket" aria-hidden="true"></i> Sign Out
+          </button>
+        </div>
+
+        {/* Classroom Header Banner */}
+        <section className="bna-class-banner">
+          <div>
+            <div className="bna-class-banner-kicker">
+              {activeClassObj ? `${activeClassObj.subject} · ${activeClassObj.grade}` : 'Brilliance Nexus Academy'}
+            </div>
+            <h1>{activeClassObj ? activeClassObj.title : `Welcome back, ${session.fullName}`}</h1>
+            <div className="bna-class-banner-meta">
+              <span className="bna-mono">{session.accountId}</span>
+              <span>·</span>
+              <span>
+                {activeClassObj
+                  ? `Instructor: ${activeClassObj.teacher_name || activeClassObj.teacher_account_id}`
+                  : `${dashboard.classes.length} enrolled subject class(es)`}
+              </span>
+              {activeClassObj?.schedule_text && (
+                <>
+                  <span>·</span>
+                  <span>{activeClassObj.schedule_text}</span>
+                </>
+              )}
+            </div>
+          </div>
+          <div className="bna-banner-actions">
+            <button
+              type="button"
+              className="bna-btn bna-btn-gold"
+              onClick={() => setActiveTab('quizzes')}
+            >
+              <i className="fa-solid fa-stopwatch" aria-hidden="true"></i> Open Quizzes
+            </button>
+          </div>
+        </section>
+
+        {/* Subject Class Section Switcher */}
+        {dashboard.classes.length > 0 && (
+          <div className="bna-class-grid" role="tablist" aria-label="Enrolled Classes">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selectedClassCode === 'all'}
+              className={`bna-class-tile ${selectedClassCode === 'all' ? 'is-active' : ''}`}
+              onClick={() => setSelectedClassCode('all')}
+            >
+              <div className="bna-meta-line">All Enrolled Subjects</div>
+              <strong>Unified Dashboard</strong>
+              <div className="bna-meta-line">{dashboard.classes.length} active class(es)</div>
+            </button>
+            {dashboard.classes.map((cls) => (
+              <button
+                key={cls.class_code}
+                type="button"
+                role="tab"
+                aria-selected={selectedClassCode === cls.class_code}
+                className={`bna-class-tile ${selectedClassCode === cls.class_code ? 'is-active' : ''}`}
+                onClick={() => setSelectedClassCode(cls.class_code)}
+              >
+                <div className="bna-meta-line">
+                  <span className="bna-mono">{cls.class_code}</span>
+                  <span className="bna-meta-sep">·</span>
+                  <span>{cls.subject}</span>
+                </div>
+                <strong>{cls.title}</strong>
+                <div className="bna-meta-line">{cls.teacher_name || cls.teacher_account_id}</div>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Navigation Tabs */}
+        <nav className="bna-tabs-bar" aria-label="Student Sections">
+          {[
+            { id: 'overview', label: 'Overview' },
+            { id: 'assignments', label: 'Assignments', count: scopedAssignments.length },
+            { id: 'quizzes', label: 'Quizzes & Results', count: scopedQuizzes.length },
+            { id: 'attendance', label: 'Attendance', count: `${stats.attPct}%` },
+            { id: 'materials', label: 'Materials & Grades', count: scopedMaterials.length },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={`bna-tab-btn ${activeTab === tab.id ? 'is-active' : ''}`}
+              onClick={() => setActiveTab(tab.id)}
+            >
+              <span>{tab.label}</span>
+              {tab.count !== undefined && <span className="bna-tab-count">{tab.count}</span>}
+            </button>
+          ))}
+        </nav>
+
+        {/* 1. OVERVIEW */}
+        {activeTab === 'overview' && (
+          <>
+            <div className="bna-kpi-row">
+              <div className="bna-kpi-cell">
+                <span className="bna-kpi-label">Attendance Rate</span>
+                <span className="bna-kpi-value">{stats.attPct}%</span>
+                <span className="bna-kpi-note">{stats.totalAtt} sessions recorded</span>
+              </div>
+              <div className="bna-kpi-cell">
+                <span className="bna-kpi-label">Overall Score Avg</span>
+                <span className="bna-kpi-value">{stats.avgMarks}%</span>
+                <span className="bna-kpi-note">{scopedMarks.length} graded items</span>
+              </div>
+              <div className="bna-kpi-cell">
+                <span className="bna-kpi-label">Quiz Average</span>
+                <span className="bna-kpi-value">{scopedQuizAttempts.length ? `${stats.quizAvg}%` : '—'}</span>
+                <span className="bna-kpi-note">{scopedQuizAttempts.length} attempt(s)</span>
+              </div>
+              <div className="bna-kpi-cell">
+                <span className="bna-kpi-label">Pending Assignments</span>
+                <span className="bna-kpi-value">{stats.pendingAsn}</span>
+                <span className="bna-kpi-note">Of {scopedAssignments.length} assigned</span>
+              </div>
+            </div>
+
+            <div className="bna-grid-asymmetric">
+              <div className="bna-surface">
+                <div className="bna-surface-head">
+                  <div>
+                    <h3>Academic Score Trend</h3>
+                    <p>Tests, returned assignments, and quiz percentages</p>
+                  </div>
+                </div>
+                <TrendLineChart data={scoreTrendData} ariaLabel="Academic score trend" />
+              </div>
+
+              <div className="bna-surface">
+                <div className="bna-surface-head">
+                  <div>
+                    <h3>Attendance Breakdown</h3>
+                    <p>Summary of logged sessions</p>
+                  </div>
+                </div>
+                <DonutRingChart
+                  centerValue={`${stats.attPct}%`}
+                  centerLabel="Rate"
+                  segments={[
+                    { label: 'Present', value: stats.p, color: '#15803d' },
+                    { label: 'Late', value: stats.l, color: '#c99a1e' },
+                    { label: 'Absent', value: stats.ab, color: '#b91c1c' },
+                  ]}
+                />
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* 2. GCR-STYLE ASSIGNMENTS */}
+        {activeTab === 'assignments' && (
+          <div className="bna-gcr-list">
+            {scopedAssignments.map((asn) => {
+              const isOpen = expandedAsnId === asn.id;
+              return (
+                <div key={asn.id} className="bna-gcr-card">
+                  <div
+                    className="bna-gcr-card-top"
+                    onClick={() => setExpandedAsnId(isOpen ? null : asn.id)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') setExpandedAsnId(isOpen ? null : asn.id);
+                    }}
+                  >
+                    <div className="bna-gcr-icon">
+                      <i className="fa-solid fa-clipboard-list" aria-hidden="true"></i>
+                    </div>
+                    <div className="bna-gcr-summary">
+                      <h4>{asn.title}</h4>
+                      <div className="bna-meta-line">
+                        <span>{asn.subject || asn.class_code}</span>
+                        <span className="bna-meta-sep">·</span>
+                        <span>Due {String(asn.due_date).slice(0, 10)}</span>
+                        <span className="bna-meta-sep">·</span>
+                        <span className="bna-tabular">{asn.max_marks} marks</span>
+                      </div>
+                    </div>
+                    <div>
+                      {asn.returned_marks !== null && asn.returned_marks !== undefined ? (
+                        <span className="bna-status-text is-green bna-mono">
+                          Graded {asn.returned_marks}/{asn.max_marks}
+                        </span>
+                      ) : asn.submitted_at ? (
+                        <span className="bna-status-text is-blue">Turned in</span>
+                      ) : (
+                        <span className="bna-status-text is-amber">Assigned</span>
+                      )}
+                    </div>
+                    <i
+                      className={`fa-solid ${isOpen ? 'fa-chevron-up' : 'fa-chevron-down'}`}
+                      style={{ color: 'var(--p-text-muted)' }}
+                      aria-hidden="true"
+                    ></i>
+                  </div>
+
+                  {isOpen && (
+                    <div className="bna-gcr-body">
+                      {asn.instructions && <p className="bna-gcr-instructions">{asn.instructions}</p>}
+                      {asn.attachment_name && asn.attachment_url && (
+                        <a href={asn.attachment_url} download={asn.attachment_name} className="bna-gcr-attachment">
+                          <i className="fa-solid fa-paperclip" aria-hidden="true"></i>
+                          <span>{asn.attachment_name}</span>
+                        </a>
+                      )}
+                      {asn.teacher_feedback && (
+                        <div className="bna-notice is-success">
+                          <strong>Instructor Feedback:</strong> {asn.teacher_feedback}
+                        </div>
+                      )}
+                      <div className="bna-grid-3">
+                        <div className="bna-field">
+                          <label htmlFor={`note-${asn.id}`}>Submission Note</label>
+                          <input
+                            id={`note-${asn.id}`}
+                            className="bna-input"
+                            type="text"
+                            placeholder="Brief note or answer link..."
+                            value={submissionNotes[asn.id] ?? asn.submission_note ?? ''}
+                            onChange={(e) =>
+                              setSubmissionNotes((prev) => ({ ...prev, [asn.id]: e.target.value }))
+                            }
+                          />
+                        </div>
+                        <div className="bna-field">
+                          <label htmlFor={`file-${asn.id}`}>Upload File</label>
+                          <input
+                            id={`file-${asn.id}`}
+                            className="bna-input"
+                            type="file"
+                            onChange={(e) => handleFileSelect(asn.id, e.target.files?.[0])}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          className="bna-btn bna-btn-primary"
+                          onClick={() => handleSubmitAssignment(asn.id)}
+                        >
+                          {asn.submitted_at ? 'Update Submission' : 'Turn In Work'}
+                        </button>
+                      </div>
+                      {asn.submission_file_name && (
+                        <div className="bna-meta-line">Uploaded file: {asn.submission_file_name}</div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {scopedAssignments.length === 0 && (
+              <div className="bna-surface bna-empty-state">No assignments assigned in this section yet.</div>
+            )}
+          </div>
+        )}
+
+        {/* 3. QUIZZES + LIVE RUNNER + GRAPH & TABLE RESULTS */}
+        {activeTab === 'quizzes' && (
+          <section className="bna-form-stack">
+            {lastQuizResult && (
+              <div
+                className={`bna-notice ${lastQuizResult.attempt.tab_switch_violated ? 'is-danger' : 'is-success'}`}
+              >
+                <strong>{lastQuizResult.quizTitle}:</strong> Scored{' '}
+                <span className="bna-mono">
+                  {lastQuizResult.attempt.obtained_marks}/{lastQuizResult.attempt.total_marks} (
+                  {lastQuizResult.attempt.percentage}%)
+                </span>{' '}
+                —{' '}
+                {lastQuizResult.attempt.tab_switch_violated
+                  ? 'Quiz stopped automatically due to leaving the tab in Strict Mode.'
+                  : lastQuizResult.attempt.status === 'timed_out'
+                    ? 'Submitted when timer reached 00:00:00.'
+                    : 'Completed normally.'}
+              </div>
+            )}
+
+            <div className="bna-grid-asymmetric">
+              <div className="bna-surface">
+                <div className="bna-surface-head">
+                  <div>
+                    <h3>Available Quizzes ({scopedQuizzes.length})</h3>
+                    <p>Strict Mode halts immediately if you switch tabs or leave the window</p>
+                  </div>
+                </div>
+                <div className="bna-gcr-list">
+                  {scopedQuizzes.map((quiz) => {
+                    const totalMarks = (quiz.questions || []).reduce((s, q) => s + (Number(q.marks) || 1), 0);
+                    const myAttempt = dashboard.quizAttempts.find((a) => a.quiz_id === quiz.id);
+                    return (
+                      <div key={quiz.id} className="bna-gcr-card">
+                        <div className="bna-gcr-card-top" style={{ cursor: 'default' }}>
+                          <div className="bna-gcr-icon is-quiz">
+                            <i className="fa-solid fa-stopwatch" aria-hidden="true"></i>
+                          </div>
+                          <div className="bna-gcr-summary">
+                            <h4>{quiz.title}</h4>
+                            <div className="bna-meta-line">
+                              <span>{quiz.questions?.length || 0} MCQs</span>
+                              <span className="bna-meta-sep">·</span>
+                              <span className="bna-mono">{formatMinutesAsHms(quiz.time_limit_minutes)}</span>
+                              <span className="bna-meta-sep">·</span>
+                              <span className="bna-tabular">{totalMarks} marks</span>
+                              <span className="bna-meta-sep">·</span>
+                              <span
+                                className={`bna-status-text ${
+                                  quiz.mode === 'strict' ? 'is-red' : quiz.mode === 'normal' ? 'is-blue' : 'is-amber'
+                                }`}
+                              >
+                                {quiz.mode === 'strict'
+                                  ? 'Strict Mode'
+                                  : quiz.mode === 'normal'
+                                    ? 'Normal Mode'
+                                    : 'Choice Mode'}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="bna-toolbar-group">
+                            {myAttempt && (
+                              <span className="bna-mono" style={{ fontSize: '0.82rem', fontWeight: 600 }}>
+                                Last: {myAttempt.percentage}%
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              className="bna-btn bna-btn-primary bna-btn-sm"
+                              onClick={() => openQuizBriefing(quiz)}
+                            >
+                              {myAttempt ? 'Retake' : 'Start Quiz'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {scopedQuizzes.length === 0 && (
+                    <p className="bna-p-empty-inline">No active quizzes published for this class yet.</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="bna-surface">
+                <div className="bna-surface-head">
+                  <div>
+                    <h3>My Quiz Results Graph</h3>
+                    <p>Score percentage across completed attempts</p>
+                  </div>
+                </div>
+                <BarColumnChart data={quizChartData} ariaLabel="Student quiz results graph" />
+              </div>
+            </div>
+
+            <div className="bna-surface-flush">
+              <div style={{ padding: '18px 20px', borderBottom: '1px solid var(--p-border)' }}>
+                <h3 style={{ margin: 0, fontFamily: 'var(--p-font-body)', fontSize: '1rem' }}>
+                  Quiz Attempts History Table ({scopedQuizAttempts.length})
+                </h3>
+              </div>
+              <div className="bna-table-wrap">
+                <table className="bna-table">
+                  <thead>
+                    <tr>
+                      <th>Quiz Title</th>
+                      <th>Mode</th>
+                      <th className="is-num">Correct</th>
+                      <th className="is-num">Score</th>
+                      <th className="is-num">%</th>
+                      <th>Status</th>
+                      <th>Camera</th>
+                      <th>Submitted</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {scopedQuizAttempts.map((att) => {
+                      const quiz = dashboard.quizzes.find((q) => q.id === att.quiz_id);
+                      return (
+                        <tr key={att.id}>
+                          <td className="bna-table-primary">{quiz?.title || att.quiz_id}</td>
+                          <td style={{ textTransform: 'capitalize' }}>{att.mode_used}</td>
+                          <td className="is-num">
+                            {att.correct_count}/{att.total_questions}
+                          </td>
+                          <td className="is-num">
+                            {att.obtained_marks}/{att.total_marks}
+                          </td>
+                          <td className="is-num">{att.percentage}%</td>
+                          <td>
+                            {att.tab_switch_violated ? (
+                              <span className="bna-status-text is-red">Stopped (Tab Switch)</span>
+                            ) : att.status === 'timed_out' ? (
+                              <span className="bna-status-text is-amber">Time Expired</span>
+                            ) : (
+                              <span className="bna-status-text is-green">Completed</span>
+                            )}
+                          </td>
+                          <td>
+                            {att.recording_key ? (
+                              <span className="bna-status-text is-green">Saved</span>
+                            ) : att.recording_status === 'camera_denied' ? (
+                              <span className="bna-status-text is-amber">Denied</span>
+                            ) : (
+                              <span className="bna-status-text is-muted">—</span>
+                            )}
+                          </td>
+                          <td className="bna-mono">{formatDateLabel(att.submitted_at)}</td>
+                        </tr>
+                      );
+                    })}
+                    {scopedQuizAttempts.length === 0 && (
+                      <tr>
+                        <td colSpan={8} className="bna-empty-state">
+                          You have not attempted any quizzes yet.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* 4. ATTENDANCE (GRAPH + TABLE) */}
+        {activeTab === 'attendance' && (
+          <section className="bna-form-stack">
+            <div className="bna-grid-asymmetric">
+              <div className="bna-surface">
+                <div className="bna-surface-head">
+                  <div>
+                    <h3>Monthly Attendance Graph</h3>
+                    <p>Percentage attendance across recorded months</p>
+                  </div>
+                </div>
+                <BarColumnChart data={monthlyAttendanceChart} ariaLabel="Monthly attendance percentage" />
+              </div>
+
+              <div className="bna-surface">
+                <div className="bna-surface-head">
+                  <div>
+                    <h3>Attendance Breakdown</h3>
+                    <p>{stats.totalAtt} total recorded sessions</p>
+                  </div>
+                </div>
+                <DonutRingChart
+                  centerValue={`${stats.attPct}%`}
+                  centerLabel="Overall"
+                  segments={[
+                    { label: 'Present', value: stats.p, color: '#15803d' },
+                    { label: 'Late', value: stats.l, color: '#c99a1e' },
+                    { label: 'Absent', value: stats.ab, color: '#b91c1c' },
+                  ]}
+                />
+              </div>
+            </div>
+
+            <div className="bna-surface-flush">
+              <div style={{ padding: '18px 20px', borderBottom: '1px solid var(--p-border)' }}>
+                <div className="bna-toolbar">
+                  <h3 style={{ margin: 0, fontFamily: 'var(--p-font-body)', fontSize: '1rem' }}>
+                    Attendance History Table ({filteredAttendanceTable.length})
+                  </h3>
+                  <div className="bna-toolbar-group">
+                    <select
+                      className="bna-select bna-select-sm bna-mono"
+                      value={attMonthFilter}
+                      onChange={(e) => setAttMonthFilter(e.target.value)}
+                    >
+                      <option value="all">All Months</option>
+                      {availableAttMonths.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      className="bna-select bna-select-sm"
+                      value={attStatusFilter}
+                      onChange={(e) => setAttStatusFilter(e.target.value)}
+                    >
+                      <option value="all">All Statuses</option>
+                      <option value="present">Present</option>
+                      <option value="late">Late</option>
+                      <option value="absent">Absent</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <div className="bna-table-wrap">
+                <table className="bna-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Day</th>
+                      <th>Class</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredAttendanceTable.map((rec, i) => (
+                      <tr key={`${rec.class_code}-${rec.session_date}-${i}`}>
+                        <td className="bna-mono">{String(rec.session_date).slice(0, 10)}</td>
+                        <td>{formatDayName(rec.session_date)}</td>
+                        <td className="bna-mono">{rec.class_code}</td>
+                        <td>
+                          <span
+                            className={`bna-status-text ${
+                              rec.status === 'present'
+                                ? 'is-green'
+                                : rec.status === 'late'
+                                  ? 'is-amber'
+                                  : 'is-red'
+                            }`}
+                          >
+                            {rec.status.charAt(0).toUpperCase() + rec.status.slice(1)}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                    {filteredAttendanceTable.length === 0 && (
+                      <tr>
+                        <td colSpan={4} className="bna-empty-state">
+                          No attendance records match the current filter.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* 5. MATERIALS & GRADES */}
+        {activeTab === 'materials' && (
+          <section className="bna-grid-asymmetric">
+            <div className="bna-surface-flush">
+              <div style={{ padding: '18px 20px', borderBottom: '1px solid var(--p-border)' }}>
+                <div className="bna-toolbar">
+                  <h3 style={{ margin: 0, fontFamily: 'var(--p-font-body)', fontSize: '1rem' }}>
+                    Subject Materials ({scopedMaterials.length})
+                  </h3>
+                  <input
+                    type="search"
+                    className="bna-input bna-input-sm"
+                    placeholder="Search notes..."
+                    value={matSearch}
+                    onChange={(e) => setMatSearch(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="bna-table-wrap">
+                <table className="bna-table">
+                  <thead>
+                    <tr>
+                      <th>Material</th>
+                      <th>Type</th>
+                      <th>Posted</th>
+                      <th className="is-num">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {scopedMaterials.map((doc) => (
+                      <tr key={doc.id}>
+                        <td>
+                          <span className="bna-table-primary">{doc.title}</span>
+                          <span className="bna-table-sub">{doc.description || doc.subject}</span>
+                        </td>
+                        <td>{doc.material_type}</td>
+                        <td className="bna-mono">{formatDateLabel(doc.created_at)}</td>
+                        <td className="is-num">
+                          <a
+                            href={doc.resource_url}
+                            download={doc.file_name || undefined}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="bna-btn bna-btn-secondary bna-btn-sm"
+                          >
+                            Open
+                          </a>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="bna-surface-flush">
+              <div style={{ padding: '18px 20px', borderBottom: '1px solid var(--p-border)' }}>
+                <h3 style={{ margin: 0, fontFamily: 'var(--p-font-body)', fontSize: '1rem' }}>
+                  All Grades Ledger ({scopedMarks.length})
+                </h3>
+              </div>
+              <div className="bna-table-wrap">
+                <table className="bna-table">
+                  <thead>
+                    <tr>
+                      <th>Assessment</th>
+                      <th>Type</th>
+                      <th className="is-num">Score</th>
+                      <th className="is-num">%</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {scopedMarks.map((m, i) => {
+                      const pct =
+                        Number(m.total_marks) > 0
+                          ? Math.round((Number(m.obtained_marks) / Number(m.total_marks)) * 100)
+                          : 0;
+                      return (
+                        <tr key={m.id || i}>
+                          <td>
+                            <span className="bna-table-primary">{m.test_title}</span>
+                            <span className="bna-table-sub bna-mono">{String(m.test_date).slice(0, 10)}</span>
+                          </td>
+                          <td style={{ textTransform: 'capitalize' }}>{m.source_type || 'test'}</td>
+                          <td className="is-num">
+                            {m.obtained_marks}/{m.total_marks}
+                          </td>
+                          <td className="is-num">{pct}%</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        )}
+      </div>
+
+      {/* PRE-START QUIZ BRIEFING MODAL */}
+      {briefingQuiz && (
+        <div className="bna-modal-backdrop" onClick={closeQuizBriefing}>
+          <div className="bna-modal" onClick={(e) => e.stopPropagation()}>
+            <h3>{briefingQuiz.title}</h3>
+            <div className="bna-meta-line">
+              <span>{briefingQuiz.questions?.length || 0} multiple choice questions</span>
+              <span className="bna-meta-sep">·</span>
+              <span className="bna-mono">{formatMinutesAsHms(briefingQuiz.time_limit_minutes)} (H:M:S)</span>
+            </div>
+            {briefingQuiz.instructions && (
+              <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--p-text-secondary)' }}>
+                {briefingQuiz.instructions}
+              </p>
+            )}
+
+            {briefingQuiz.mode === 'choice' && (
+              <div className="bna-field">
+                <label>Choose Attempt Mode</label>
+                <div className="bna-seg-group" style={{ width: '100%' }}>
+                  <button
+                    type="button"
+                    style={{ flex: 1 }}
+                    className={`bna-seg-btn ${chosenMode === 'strict' ? 'is-active' : ''}`}
+                    onClick={() => setChosenMode('strict')}
+                  >
+                    Strict Mode
+                  </button>
+                  <button
+                    type="button"
+                    style={{ flex: 1 }}
+                    className={`bna-seg-btn ${chosenMode === 'normal' ? 'is-active' : ''}`}
+                    onClick={() => setChosenMode('normal')}
+                  >
+                    Normal Mode
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {(briefingQuiz.mode === 'strict' || (briefingQuiz.mode === 'choice' && chosenMode === 'strict')) ? (
+              <div className="bna-notice is-danger">
+                <strong>Strict Mode Rule:</strong> Switching browser tabs, minimizing the window, or clicking
+                outside this page will <strong>immediately stop and submit</strong> your quiz. Stay on this tab until
+                you click Submit.
+              </div>
+            ) : (
+              <div className="bna-notice">
+                <strong>Normal Mode:</strong> You may navigate freely while the countdown timer runs. The quiz will
+                auto-submit when time reaches 00:00:00.
+              </div>
+            )}
+
+            <div className={`bna-notice ${cameraPermStatus === 'granted' ? 'is-success' : cameraPermStatus === 'denied' ? 'is-danger' : ''}`}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div>
+                  <strong>Camera Permission &amp; Monitoring (Low-Size Video):</strong> Your webcam records a
+                  compressed video (240p, no audio, ~0.9 MB/min) while you take this quiz. Allow camera access
+                  in your browser tab <strong>before</strong> the quiz starts so Chrome’s popup never interrupts
+                  Strict Mode.
+                </div>
+
+                {cameraPermStatus === 'granted' && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <video
+                      ref={previewVideoRef}
+                      autoPlay
+                      muted
+                      playsInline
+                      style={{
+                        width: 96,
+                        height: 72,
+                        borderRadius: 6,
+                        objectFit: 'cover',
+                        background: '#0f172a',
+                        transform: 'scaleX(-1)',
+                      }}
+                    />
+                    <span className="bna-status-text is-green">
+                      <i className="fa-solid fa-circle-check" aria-hidden="true"></i> Camera allowed &amp; ready
+                    </span>
+                  </div>
+                )}
+
+                {cameraPermError && (
+                  <div style={{ fontSize: '0.82rem' }}>{cameraPermError}</div>
+                )}
+
+                {cameraPermStatus !== 'granted' && (
+                  <div>
+                    <button
+                      type="button"
+                      className="bna-btn bna-btn-secondary bna-btn-sm"
+                      disabled={cameraPermStatus === 'asking'}
+                      onClick={requestCameraPermission}
+                    >
+                      <i className="fa-solid fa-video" aria-hidden="true"></i>{' '}
+                      {cameraPermStatus === 'asking'
+                        ? 'Waiting for Browser Permission...'
+                        : cameraPermStatus === 'denied'
+                          ? 'Retry Camera Permission'
+                          : 'Allow Camera & Test Preview'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="bna-modal-foot">
+              <button type="button" className="bna-btn bna-btn-secondary" onClick={closeQuizBriefing}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="bna-btn bna-btn-primary"
+                disabled={cameraPermStatus === 'asking'}
+                onClick={startQuizSession}
+              >
+                {cameraPermStatus === 'granted'
+                  ? 'Begin Quiz Now'
+                  : cameraPermStatus === 'asking'
+                    ? 'Allow Camera in Tab...'
+                    : 'Allow Camera & Begin Quiz'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* LIVE QUIZ RUNNER */}
+      {activeQuizRun && currentQuestion && (
+        <div className="bna-modal-backdrop">
+          <div className="bna-modal is-wide" role="dialog" aria-modal="true" aria-label={activeQuizRun.quiz.title}>
+            <div className="bna-toolbar">
+              <div>
+                <h3 style={{ fontSize: '1.25rem' }}>{activeQuizRun.quiz.title}</h3>
+                <div className="bna-meta-line">
+                  <span>
+                    Question {currentQIdx + 1} of {activeQuizRun.quiz.questions.length}
+                  </span>
+                  <span className="bna-meta-sep">·</span>
+                  <span className={activeQuizRun.mode === 'strict' ? 'bna-status-text is-red' : 'bna-status-text is-blue'}>
+                    {activeQuizRun.mode === 'strict' ? 'Strict Mode (Do not leave tab)' : 'Normal Mode'}
+                  </span>
+                </div>
+              </div>
+              <div className={`bna-quiz-timer ${secondsLeft <= 60 ? 'is-urgent' : ''}`}>
+                {formatTimer(secondsLeft)}
+              </div>
+            </div>
+
+            <div className="bna-quiz-progress" aria-label="Quiz progress">
+              <div className="bna-quiz-progress-fill" style={{ width: `${quizProgressPct}%` }} />
+            </div>
+
+            <QuizCameraRecorder
+              ref={recorderRef}
+              quizId={activeQuizRun.quiz.id}
+              studentId={session?.accountId}
+              initialStream={activeQuizRun.initialStream || null}
+              onStatusChange={(camStatus) => {
+                cameraPromptingRef.current = camStatus === 'initializing';
+              }}
+            />
+
+            <div style={{ padding: '8px 0' }}>
+              <p style={{ margin: '0 0 14px', fontSize: '1rem', fontWeight: 600, color: 'var(--p-text)' }}>
+                {currentQIdx + 1}. {currentQuestion.prompt}
+              </p>
+              <div className="bna-form-stack" style={{ gap: 10 }}>
+                {currentQuestion.options.map((opt, idx) => {
+                  const selected = quizAnswers[currentQuestion.id] === idx;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      className={`bna-quiz-option-card ${selected ? 'is-selected' : ''}`}
+                      onClick={() =>
+                        setQuizAnswers((prev) => ({
+                          ...prev,
+                          [currentQuestion.id]: idx,
+                        }))
+                      }
+                    >
+                      <span className="bna-quiz-letter">{String.fromCharCode(65 + idx)}</span>
+                      <span>{opt}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="bna-quiz-nav-grid" aria-label="Jump to question">
+              {activeQuizRun.quiz.questions.map((q, idx) => (
+                <button
+                  key={q.id}
+                  type="button"
+                  className={`bna-quiz-nav-dot ${idx === currentQIdx ? 'is-current' : ''} ${
+                    quizAnswers[q.id] !== undefined ? 'is-answered' : ''
+                  }`}
+                  onClick={() => setCurrentQIdx(idx)}
+                >
+                  {idx + 1}
+                </button>
+              ))}
+            </div>
+
+            <div className="bna-modal-foot" style={{ justifyContent: 'space-between' }}>
+              <button
+                type="button"
+                className="bna-btn bna-btn-secondary"
+                disabled={currentQIdx === 0}
+                onClick={() => setCurrentQIdx((i) => Math.max(0, i - 1))}
+              >
+                Previous
+              </button>
+              <div className="bna-toolbar-group">
+                {currentQIdx < activeQuizRun.quiz.questions.length - 1 ? (
+                  <button
+                    type="button"
+                    className="bna-btn bna-btn-primary"
+                    onClick={() =>
+                      setCurrentQIdx((i) => Math.min(activeQuizRun.quiz.questions.length - 1, i + 1))
+                    }
+                  >
+                    Next Question
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="bna-btn bna-btn-gold"
+                    onClick={() => finalizeQuizRun()}
+                  >
+                    Submit Quiz
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

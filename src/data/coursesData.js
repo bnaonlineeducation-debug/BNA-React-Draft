@@ -1,0 +1,101 @@
+// Central video lectures / playlists catalog (Admin Panel will supply this via API later)
+
+export const INITIAL_PLAYLISTS = [
+  {
+    id: 'pl-ssc1-math-topicals',
+    title: 'Grade 9 Topical Past Paper Solutions',
+    grade: 'SSC I',
+    gradeLabel: 'Grade 9',
+    subject: 'Mathematics',
+    chapter: 'Ch 8, 10, 12 & 13 Topicals',
+    description:
+      'Complete chapter-wise video lectures with concepts, examples, practice questions and exam preparation.',
+    thumbnailUrl: '/thumbnails/grade9-math-topicals.jpg',
+    videoCount: 11,
+    duration: '8:36:28',
+    instructor: 'BNA',
+    youtubePlaylistUrl: 'https://www.youtube.com/',
+    lessons: [
+      { id: 'l1', title: 'Ch 8 Vectors — Past Paper Walkthrough', duration: '48:15', videoUrl: '' },
+      { id: 'l2', title: 'Ch 10 Loci & Constructions — AKU-EB Key', duration: '52:10', videoUrl: '' },
+      { id: 'l3', title: 'Ch 12 Similar Figures — Step-by-Step', duration: '44:40', videoUrl: '' },
+      { id: 'l4', title: 'Ch 13 Properties of Regular Polygons', duration: '41:20', videoUrl: '' },
+    ],
+  },
+  {
+    id: 'pl-ssc1-phy-kinematics',
+    title: 'Grade 9 Kinematics & Dynamics Mastery',
+    grade: 'SSC I',
+    gradeLabel: 'Grade 9',
+    subject: 'Physics',
+    chapter: 'Chapter 2 & 3',
+    description:
+      'Clear derivations, graphical motion analysis, and numerical problem solving aligned with AKU-EB SLOs.',
+    thumbnailUrl: '/thumbnails/grade9-physics-kinematics.jpg',
+    videoCount: 9,
+    duration: '6:14:50',
+    instructor: 'BNA',
+    youtubePlaylistUrl: 'https://www.youtube.com/',
+    lessons: [
+      { id: 'p1', title: 'Equations of Motion & Graph Interpretation', duration: '42:05', videoUrl: '' },
+      { id: 'p2', title: 'Newton’s Laws & Momentum Numericals', duration: '49:30', videoUrl: '' },
+    ],
+  },
+  {
+    id: 'pl-ssc2-chem-stoichiometry',
+    title: 'Grade 10 Chemical Equilibrium & Acids/Bases',
+    grade: 'SSC II',
+    gradeLabel: 'Grade 10',
+    subject: 'Chemistry',
+    chapter: 'Chapter 9 & 10',
+    description:
+      'Concept-first explanations, Le Chatelier’s principle applications, and structured CRQ/ERQ practice.',
+    thumbnailUrl: '/thumbnails/grade10-chemistry-equilibrium.jpg',
+    videoCount: 8,
+    duration: '5:22:10',
+    instructor: 'BNA',
+    youtubePlaylistUrl: 'https://www.youtube.com/',
+    lessons: [
+      { id: 'c1', title: 'Reversible Reactions & Equilibrium Constant', duration: '38:45', videoUrl: '' },
+      { id: 'c2', title: 'Bronsted-Lowry Theory & pH Calculations', duration: '46:12', videoUrl: '' },
+    ],
+  },
+  {
+    id: 'pl-hssc1-math-quadratics',
+    title: 'Grade 11 Quadratic Equations & Matrices',
+    grade: 'HSSC I',
+    gradeLabel: 'Grade 11',
+    subject: 'Mathematics',
+    chapter: 'Chapter 2 & 4',
+    description:
+      'High-yield HSSC I lectures covering nature of roots, synthetic division, and exam-style proofs.',
+    thumbnailUrl: '/thumbnails/grade11-math-quadratics.jpg',
+    videoCount: 12,
+    duration: '9:05:40',
+    instructor: 'BNA',
+    youtubePlaylistUrl: 'https://www.youtube.com/',
+    lessons: [
+      { id: 'm1', title: 'Discriminant, Cube Roots of Unity & Alpha/Beta', duration: '54:18', videoUrl: '' },
+      { id: 'm2', title: 'Matrix Inversion & Cramer’s Rule', duration: '47:50', videoUrl: '' },
+    ],
+  },
+  {
+    id: 'pl-hssc2-phy-electromagnetism',
+    title: 'Grade 12 Electromagnetism & EMI',
+    grade: 'HSSC II',
+    gradeLabel: 'Grade 12',
+    subject: 'Physics',
+    chapter: 'Chapter 14 & 15',
+    description:
+      'Detailed visual lectures on magnetic flux, Faraday’s & Lenz’s laws, AC generators, and transformers.',
+    thumbnailUrl: '/thumbnails/grade12-physics-emi.jpg',
+    videoCount: 10,
+    duration: '7:48:15',
+    instructor: 'BNA',
+    youtubePlaylistUrl: 'https://www.youtube.com/',
+    lessons: [
+      { id: 'e1', title: 'Magnetic Force on Moving Charges & Solenoids', duration: '45:25', videoUrl: '' },
+      { id: 'e2', title: 'Faraday’s Law, Lenz’s Law & Mutual Induction', duration: '51:10', videoUrl: '' },
+    ],
+  },
+];

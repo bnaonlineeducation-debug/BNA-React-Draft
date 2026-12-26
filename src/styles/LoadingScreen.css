@@ -1,0 +1,123 @@
+/* ==========================================================================
+   BRILLIANCE NEXUS ACADEMY — BRANDED LOADING SCREEN
+   ========================================================================== */
+
+.bna-loader-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(197, 151, 44, 0.16), transparent 48%),
+    radial-gradient(circle at 80% 80%, rgba(30, 58, 138, 0.16), transparent 50%),
+    var(--bna-bg-primary);
+  opacity: 1;
+  transition: opacity 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bna-loader-overlay.is-fading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.bna-loader-card {
+  width: min(100%, 360px);
+  padding: 2.25rem 2rem;
+  border-radius: 24px;
+  background: var(--bna-glass-bg);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid var(--bna-glass-border);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.14);
+  text-align: center;
+  transform: translateY(0) scale(1);
+  transition: transform 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bna-loader-overlay.is-fading .bna-loader-card {
+  transform: translateY(-8px) scale(0.97);
+}
+
+.bna-loader-crest {
+  position: relative;
+  width: 74px;
+  height: 74px;
+  margin: 0 auto 1.15rem;
+  border-radius: 50%;
+  border: 2.5px solid var(--bna-gold);
+  background: var(--bna-surface);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  box-shadow: 0 10px 26px rgba(15, 52, 120, 0.18);
+}
+
+.bna-loader-crest img {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.bna-loader-fallback-monogram {
+  position: absolute;
+  z-index: 1;
+  font-family: var(--font-heading);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--bna-primary);
+}
+
+.bna-loader-title {
+  margin: 0 0 0.3rem;
+  font-family: var(--font-heading);
+  font-size: 1.4rem;
+  line-height: 1.25;
+  color: var(--bna-text-primary);
+}
+
+.bna-loader-sub {
+  margin: 0 0 1.4rem;
+  font-size: 0.88rem;
+  color: var(--bna-text-secondary);
+}
+
+.bna-loader-track {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--bna-border);
+}
+
+.bna-loader-bar {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--bna-primary), var(--bna-gold), var(--bna-primary));
+  transform-origin: left center;
+  animation: bnaLoaderSlide 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes bnaLoaderSlide {
+  from {
+    transform: scaleX(0.08);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bna-loader-overlay,
+  .bna-loader-card,
+  .bna-loader-bar {
+    animation: none;
+    transition: none;
+  }
+}

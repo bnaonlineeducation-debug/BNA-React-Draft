@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+Allow: /past-papers
+Allow: /resources
+Allow: /blueprints
+Allow: /courses
+Allow: /programs
+Allow: /blog
+Allow: /about
+Allow: /enrollment
+Disallow: /account/admin
+Disallow: /account/teacher
+Disallow: /account/student
+Disallow: /account/editorial
+Disallow: /cart
+
+Sitemap: /sitemap.xml

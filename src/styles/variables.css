@@ -1,0 +1,126 @@
+/* ==========================================================================
+   BRILLIANCE NEXUS ACADEMY (BNA) — GLOBAL DESIGN TOKENS & BASE STYLES
+   ========================================================================== */
+
+:root {
+  /* 60-30-10 Academic Light Theme */
+  --bna-bg-primary: #faf9f6;
+  --bna-bg-secondary: #f2efe8;
+  --bna-surface: #ffffff;
+  --bna-text-primary: #0f172a;
+  --bna-text-secondary: #475569;
+
+  /* Brand & Accent Colors */
+  --bna-primary: #0f3478;
+  --bna-primary-hover: #1749a6;
+  --bna-accent: #eab308;
+  --bna-gold: #c5972c;
+
+  /* Borders, Shadows & Glassmorphism */
+  --bna-border: #e5e0d5;
+  --bna-shadow: 0 12px 32px -8px rgba(15, 23, 42, 0.08);
+  --bna-glass-bg: rgba(255, 255, 255, 0.82);
+  --bna-glass-border: rgba(15, 52, 120, 0.1);
+  --bna-pill-bg: #efece4;
+  --bna-signin-grad: linear-gradient(135deg, #facc15 0%, #eab308 100%);
+
+  /* Typography */
+  --font-heading: 'Alice', Georgia, serif;
+  --font-body: 'Poppins', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.dark-theme {
+  /* Deep Obsidian-Navy Dark Theme */
+  --bna-bg-primary: #0a1020;
+  --bna-bg-secondary: #11192e;
+  --bna-surface: #141e35;
+  --bna-text-primary: #f1f5f9;
+  --bna-text-secondary: #a7b4c9;
+  --bna-primary: #60a5fa;
+  --bna-primary-hover: #93c5fd;
+  --bna-accent: #facc15;
+  --bna-gold: #f5c147;
+  --bna-border: rgba(148, 163, 184, 0.18);
+  --bna-shadow: 0 14px 36px -8px rgba(0, 0, 0, 0.52);
+  --bna-glass-bg: rgba(15, 23, 42, 0.78);
+  --bna-glass-border: rgba(148, 163, 184, 0.18);
+  --bna-pill-bg: rgba(30, 41, 59, 0.78);
+  --bna-signin-grad: linear-gradient(135deg, #f5c147 0%, #d99b18 100%);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background-color: var(--bna-bg-primary);
+  color: var(--bna-text-primary);
+  font-family: var(--font-body);
+  line-height: 1.55;
+  margin: 0;
+  padding-top: 86px;
+  overflow-x: hidden;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+body.bna-ai-route-active {
+  padding-top: 0;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-heading);
+  text-wrap: balance;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--bna-primary);
+  outline-offset: 2px;
+}
+
+/* Fixed subtle constellation backdrop behind routes */
+.bna-constellation-canvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.45;
+}
+
+.dark-theme .bna-constellation-canvas {
+  opacity: 0.65;
+}
+
+@media (max-width: 640px) {
+  body {
+    padding-top: 74px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  body {
+    transition: none;
+  }
+}
