@@ -778,6 +778,16 @@ app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
   if (!dbPool) {
     return res.status(503).json({ error: 'Database is not connected on the server yet.' });
   }
+  try {
+    await queryDb('SELECT 1 AS ok');
+  } catch (err) {
+    const code = getSafeDbErrorCode(err);
+    console.error('admin overview db check failed:', code, err.message);
+    return res.status(503).json({
+      error: `Database connection failed (${code}). Check DB_HOST, DB_NAME, DB_USER, and DB_PASSWORD in Hostinger Environment Variables.`,
+      dbErrorCode: code,
+    });
+  }
   const warnings = [];
   try {
     const [

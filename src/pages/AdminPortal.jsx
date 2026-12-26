@@ -9,6 +9,7 @@ import {
   exportLocalDbSnapshot,
   fetchAdminOverview,
   removeStudentFromClass,
+  syncDefaultCatalogToDb,
   updateResourceOrderStatus,
 } from '../utils/bnaApi';
 import { BarColumnChart, DonutRingChart } from '../BNAComponents/PortalCharts';
@@ -743,6 +744,42 @@ export default function AdminPortal() {
                   <h1>Academy Overview</h1>
                   <p>Executive summary of admissions, orders, faculty operations, and assessment performance.</p>
                 </div>
+
+                {!loadError &&
+                  dbWarnings.length === 0 &&
+                  db.pastPapers.length + db.resources.length + db.blueprints.length === 0 && (
+                    <div
+                      className="bna-cred-strip"
+                      style={{ borderColor: '#0284c7', background: '#f0f9ff', color: '#0c4a6e' }}
+                    >
+                      <div>
+                        <strong>Connected to MySQL — Your catalog tables are empty right now</strong>
+                        <div className="bna-meta-line">
+                          <span>
+                            Click once to load all starter Past Papers, Model Papers, Resources, and Blueprints into your live database.
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="bna-btn bna-btn-primary bna-btn-sm"
+                        onClick={async () => {
+                          try {
+                            const res = await syncDefaultCatalogToDb();
+                            const ins = res?.inserted || {};
+                            await loadAll();
+                            showToast(
+                              `Loaded into MySQL: +${ins.pastPapers || 0} Past Papers, +${ins.resources || 0} Resources, +${ins.blueprints || 0} Blueprints.`
+                            );
+                          } catch (err) {
+                            showToast(err?.message || 'Failed to load starter cards into MySQL.');
+                          }
+                        }}
+                      >
+                        <i className="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Load Starter Cards into MySQL
+                      </button>
+                    </div>
+                  )}
 
                 <div className="bna-kpi-row">
                   <div className="bna-kpi-cell">
