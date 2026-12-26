@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { RESOURCE_CATEGORIES } from '../data/resourcesData';
-import { getCatalogSnapshotSync } from '../utils/bnaApi';
+import { fetchCatalogData, getCatalogSnapshotSync } from '../utils/bnaApi';
 import { CATALOG_EVENT, getDbFileObjectUrl } from '../utils/bnaCatalogStore';
 import { useCart } from '../context/useCart';
 import '../styles/ResourcesAndCart.css';
@@ -23,12 +23,18 @@ export default function Resources() {
   const [toastMessage, setToastMessage] = useState('');
 
   useEffect(() => {
+    let active = true;
     const sync = () => {
       setResources(getCatalogSnapshotSync().resources.filter((r) => r.status !== 'hidden'));
     };
+    fetchCatalogData().then((data) => {
+      if (!active || !data?.resources) return;
+      setResources(data.resources.filter((r) => r.status !== 'hidden'));
+    });
     window.addEventListener(CATALOG_EVENT, sync);
     window.addEventListener('storage', sync);
     return () => {
+      active = false;
       window.removeEventListener(CATALOG_EVENT, sync);
       window.removeEventListener('storage', sync);
     };

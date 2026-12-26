@@ -895,7 +895,10 @@ export async function authenticatePortalUser({ role, identifier, password }) {
 export async function fetchAdminOverview() {
   try {
     return await apiRequest('/api/admin/overview');
-  } catch {
+  } catch (err) {
+    if (err?.isServerResponse && err.status !== 404) {
+      throw err;
+    }
     return readLocalDb();
   }
 }
@@ -1071,13 +1074,14 @@ export async function removeStudentFromClass(classCode, studentAccountId) {
 
 export async function updateResourceOrderStatus(orderId, orderStatus) {
   try {
-    return await apiRequest(`/api/admin/orders/${orderId}`, {
+    return await apiRequest(`/api/admin/orders/${encodeURIComponent(orderId)}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ orderStatus }),
     });
-  } catch {
+  } catch (err) {
+    if (err?.isServerResponse && err.status !== 404) throw err;
     const db = readLocalDb();
-    const order = db.orders.find((o) => o.order_id === orderId);
+    const order = db.orders.find((o) => o.order_id === orderId || o.id === orderId);
     if (order) {
       order.order_status = orderStatus;
       writeLocalDb(db);
@@ -1525,19 +1529,55 @@ export function getCatalogSnapshotSync() {
 
 export async function fetchCatalogData() {
   try {
-    return await apiRequest('/api/catalog');
-  } catch {
+    const data = await apiRequest('/api/catalog');
+    if (data && (Array.isArray(data.pastPapers) || Array.isArray(data.resources) || Array.isArray(data.blueprints))) {
+      const db = readLocalDb();
+      db.pastPapers = Array.isArray(data.pastPapers) ? data.pastPapers : [];
+      db.resources = Array.isArray(data.resources) ? data.resources : [];
+      db.blueprints = Array.isArray(data.blueprints) ? data.blueprints : [];
+      writeLocalDb(db);
+      return {
+        pastPapers: db.pastPapers,
+        resources: db.resources,
+        blueprints: db.blueprints,
+        live: true,
+      };
+    }
+    return getCatalogSnapshotSync();
+  } catch (err) {
+    if (err?.isServerResponse && err.status !== 404) {
+      return { ...getCatalogSnapshotSync(), liveError: err.message };
+    }
     return getCatalogSnapshotSync();
   }
 }
 
+export async function syncDefaultCatalogToDb() {
+  const payload = {
+    pastPapers: INITIAL_PAST_PAPERS.map((p, idx) => ({
+      ...p,
+      paperCategory: p.paperCategory === 'model' ? 'model' : 'yearly',
+      sortOrder: idx,
+    })),
+    resources: INITIAL_RESOURCES.map((r, idx) => ({ ...r, sortOrder: idx })),
+    blueprints: INITIAL_BLUEPRINTS.map((b, idx) => ({ ...b, sortOrder: idx })),
+  };
+  return apiRequest('/api/admin/catalog/sync-defaults', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function saveCatalogPastPaper(paper) {
   try {
-    return await apiRequest('/api/admin/catalog/past-papers', {
+    const res = await apiRequest('/api/admin/catalog/past-papers', {
       method: 'POST',
       body: JSON.stringify(paper),
     });
-  } catch {
+    notifyCatalogUpdated();
+    return res;
+  } catch (err) {
+    if (err?.isServerResponse && err.status !== 404) throw err;
     const db = readLocalDb();
     db.pastPapers = Array.isArray(db.pastPapers) ? db.pastPapers : [];
     const paperCategory = paper.paperCategory === 'model' ? 'model' : 'yearly';
@@ -1570,8 +1610,11 @@ export async function saveCatalogPastPaper(paper) {
 
 export async function deleteCatalogPastPaper(id) {
   try {
-    return await apiRequest(`/api/admin/catalog/past-papers/${id}`, { method: 'DELETE' });
-  } catch {
+    const res = await apiRequest(`/api/admin/catalog/past-papers/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    notifyCatalogUpdated();
+    return res;
+  } catch (err) {
+    if (err?.isServerResponse && err.status !== 404) throw err;
     const db = readLocalDb();
     const target = (db.pastPapers || []).find((p) => p.id === id);
     if (target?.fileKey) await deleteDbFile(target.fileKey);
@@ -1585,11 +1628,14 @@ export async function deleteCatalogPastPaper(id) {
 
 export async function saveCatalogResource(resource) {
   try {
-    return await apiRequest('/api/admin/catalog/resources', {
+    const res = await apiRequest('/api/admin/catalog/resources', {
       method: 'POST',
       body: JSON.stringify(resource),
     });
-  } catch {
+    notifyCatalogUpdated();
+    return res;
+  } catch (err) {
+    if (err?.isServerResponse && err.status !== 404) throw err;
     const db = readLocalDb();
     db.resources = Array.isArray(db.resources) ? db.resources : [];
     const id = resource.id || `res-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
@@ -1616,8 +1662,11 @@ export async function saveCatalogResource(resource) {
 
 export async function deleteCatalogResource(id) {
   try {
-    return await apiRequest(`/api/admin/catalog/resources/${id}`, { method: 'DELETE' });
-  } catch {
+    const res = await apiRequest(`/api/admin/catalog/resources/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    notifyCatalogUpdated();
+    return res;
+  } catch (err) {
+    if (err?.isServerResponse && err.status !== 404) throw err;
     const db = readLocalDb();
     const target = (db.resources || []).find((r) => r.id === id);
     if (target?.previewKey) await deleteDbFile(target.previewKey);
@@ -1631,11 +1680,14 @@ export async function deleteCatalogResource(id) {
 
 export async function saveCatalogBlueprint(blueprint) {
   try {
-    return await apiRequest('/api/admin/catalog/blueprints', {
+    const res = await apiRequest('/api/admin/catalog/blueprints', {
       method: 'POST',
       body: JSON.stringify(blueprint),
     });
-  } catch {
+    notifyCatalogUpdated();
+    return res;
+  } catch (err) {
+    if (err?.isServerResponse && err.status !== 404) throw err;
     const db = readLocalDb();
     db.blueprints = Array.isArray(db.blueprints) ? db.blueprints : [];
     const id = blueprint.id || `bp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
@@ -1661,8 +1713,11 @@ export async function saveCatalogBlueprint(blueprint) {
 
 export async function deleteCatalogBlueprint(id) {
   try {
-    return await apiRequest(`/api/admin/catalog/blueprints/${id}`, { method: 'DELETE' });
-  } catch {
+    const res = await apiRequest(`/api/admin/catalog/blueprints/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    notifyCatalogUpdated();
+    return res;
+  } catch (err) {
+    if (err?.isServerResponse && err.status !== 404) throw err;
     const db = readLocalDb();
     const target = (db.blueprints || []).find((b) => b.id === id);
     if (target?.previewKey) await deleteDbFile(target.previewKey);
@@ -1681,7 +1736,8 @@ export async function createResourceOrder(receipt) {
       method: 'POST',
       body: JSON.stringify(receipt),
     });
-  } catch {
+  } catch (err) {
+    if (err?.isServerResponse && err.status !== 404) throw err;
     const db = readLocalDb();
     const exists = db.orders.some((o) => o.order_id === receipt.orderId);
     if (exists) return { ok: true };
@@ -1727,7 +1783,21 @@ export function getBlogSnapshotSync() {
 
 export async function fetchBlogSnapshot() {
   try {
-    return await apiRequest('/api/blog/snapshot');
+    const data = await apiRequest('/api/blog/snapshot');
+    if (data && Array.isArray(data.blogPosts)) {
+      const db = readLocalDb();
+      db.blogPosts = data.blogPosts;
+      if (Array.isArray(data.blogCreators) && data.blogCreators.length > 0) {
+        db.blogCreators = data.blogCreators;
+      }
+      writeLocalDb(db);
+      return {
+        blogPosts: data.blogPosts,
+        blogCreators: Array.isArray(data.blogCreators) ? data.blogCreators : db.blogCreators || [],
+        live: true,
+      };
+    }
+    return getBlogSnapshotSync();
   } catch {
     return getBlogSnapshotSync();
   }
@@ -1735,11 +1805,14 @@ export async function fetchBlogSnapshot() {
 
 export async function saveBlogCreator(payload) {
   try {
-    return await apiRequest('/api/admin/editorial/creators', {
+    const res = await apiRequest('/api/admin/editorial/creators', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-  } catch {
+    notifyBlogUpdated();
+    return res;
+  } catch (err) {
+    if (err?.isServerResponse && err.status !== 404) throw err;
     const db = readLocalDb();
     db.blogCreators = Array.isArray(db.blogCreators) ? db.blogCreators : [];
     const existingIdx = payload.id
@@ -1783,11 +1856,14 @@ export async function saveBlogCreator(payload) {
 
 export async function toggleBlogCreatorStatus(id, status) {
   try {
-    return await apiRequest(`/api/admin/editorial/creators/${id}/status`, {
+    const res = await apiRequest(`/api/admin/editorial/creators/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
     });
-  } catch {
+    notifyBlogUpdated();
+    return res;
+  } catch (err) {
+    if (err?.isServerResponse && err.status !== 404) throw err;
     const db = readLocalDb();
     db.blogCreators = (db.blogCreators || []).map((c) =>
       c.id === id ? { ...c, status: status === 'disabled' ? 'disabled' : 'active' } : c
@@ -1800,8 +1876,11 @@ export async function toggleBlogCreatorStatus(id, status) {
 
 export async function deleteBlogCreator(id) {
   try {
-    return await apiRequest(`/api/admin/editorial/creators/${id}`, { method: 'DELETE' });
-  } catch {
+    const res = await apiRequest(`/api/admin/editorial/creators/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    notifyBlogUpdated();
+    return res;
+  } catch (err) {
+    if (err?.isServerResponse && err.status !== 404) throw err;
     const db = readLocalDb();
     db.blogCreators = (db.blogCreators || []).filter((c) => c.id !== id);
     writeLocalDb(db);
@@ -1812,11 +1891,14 @@ export async function deleteBlogCreator(id) {
 
 export async function saveBlogPost(post) {
   try {
-    return await apiRequest('/api/editorial/posts', {
+    const res = await apiRequest('/api/editorial/posts', {
       method: 'POST',
       body: JSON.stringify(post),
     });
-  } catch {
+    notifyBlogUpdated();
+    return res;
+  } catch (err) {
+    if (err?.isServerResponse && err.status !== 404) throw err;
     const db = readLocalDb();
     db.blogPosts = Array.isArray(db.blogPosts) ? db.blogPosts : [];
     const nowIso = new Date().toISOString();
@@ -1857,8 +1939,11 @@ export async function saveBlogPost(post) {
 
 export async function deleteBlogPost(id) {
   try {
-    return await apiRequest(`/api/editorial/posts/${id}`, { method: 'DELETE' });
-  } catch {
+    const res = await apiRequest(`/api/editorial/posts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    notifyBlogUpdated();
+    return res;
+  } catch (err) {
+    if (err?.isServerResponse && err.status !== 404) throw err;
     const db = readLocalDb();
     const target = (db.blogPosts || []).find((p) => p.id === id);
     if (target) {
@@ -1888,13 +1973,38 @@ export function getSiteSettingsSync() {
   };
 }
 
+export async function fetchPublicSettings() {
+  try {
+    const data = await apiRequest('/api/settings/public');
+    const remoteSettings = data?.siteSettings || data?.settings || {};
+    const remoteRoutes = Array.isArray(data?.seoRoutes) ? data.seoRoutes : [];
+    const mergedSettings = { ...DEFAULT_SITE_SETTINGS, ...remoteSettings };
+    const mergedRoutes = remoteRoutes.length > 0 ? remoteRoutes : DEFAULT_SEO_ROUTES.map((r) => ({ ...r }));
+    const db = readLocalDb();
+    db.siteSettings = mergedSettings;
+    db.seoRoutes = mergedRoutes;
+    writeLocalDb(db);
+    return { siteSettings: mergedSettings, seoRoutes: mergedRoutes, live: true };
+  } catch {
+    return getSiteSettingsSync();
+  }
+}
+
 export async function saveSiteSettings(patch) {
   try {
-    return await apiRequest('/api/admin/settings', {
+    const res = await apiRequest('/api/admin/settings', {
       method: 'PUT',
       body: JSON.stringify(patch),
     });
-  } catch {
+    if (res?.siteSettings) {
+      const db = readLocalDb();
+      db.siteSettings = { ...DEFAULT_SITE_SETTINGS, ...res.siteSettings };
+      writeLocalDb(db);
+    }
+    notifySettingsUpdated();
+    return res;
+  } catch (err) {
+    if (err?.isServerResponse && err.status !== 404) throw err;
     const db = readLocalDb();
     const next = {
       ...DEFAULT_SITE_SETTINGS,
@@ -1910,11 +2020,19 @@ export async function saveSiteSettings(patch) {
 
 export async function saveSeoRoute(routeObj) {
   try {
-    return await apiRequest('/api/admin/seo-routes', {
+    const res = await apiRequest('/api/admin/seo-routes', {
       method: 'PUT',
       body: JSON.stringify(routeObj),
     });
-  } catch {
+    if (Array.isArray(res?.seoRoutes)) {
+      const db = readLocalDb();
+      db.seoRoutes = res.seoRoutes;
+      writeLocalDb(db);
+    }
+    notifySettingsUpdated();
+    return res;
+  } catch (err) {
+    if (err?.isServerResponse && err.status !== 404) throw err;
     const db = readLocalDb();
     const list = Array.isArray(db.seoRoutes)
       ? [...db.seoRoutes]
@@ -1936,8 +2054,19 @@ export async function saveSeoRoute(routeObj) {
 
 export async function resetSeoRoutes() {
   try {
-    return await apiRequest('/api/admin/seo-routes/reset', { method: 'POST' });
-  } catch {
+    const res = await apiRequest('/api/admin/seo-routes/reset', {
+      method: 'POST',
+      body: JSON.stringify({ routes: DEFAULT_SEO_ROUTES }),
+    });
+    if (Array.isArray(res?.seoRoutes)) {
+      const db = readLocalDb();
+      db.seoRoutes = res.seoRoutes;
+      writeLocalDb(db);
+    }
+    notifySettingsUpdated();
+    return res;
+  } catch (err) {
+    if (err?.isServerResponse && err.status !== 404) throw err;
     const db = readLocalDb();
     db.seoRoutes = DEFAULT_SEO_ROUTES.map((r) => ({ ...r }));
     writeLocalDb(db);

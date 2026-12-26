@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { applyPageSeo } from '../utils/seo';
-import { getSiteSettingsSync, SETTINGS_EVENT } from '../utils/bnaApi';
+import { fetchPublicSettings, getSiteSettingsSync, SETTINGS_EVENT } from '../utils/bnaApi';
 
 const SITE_NAME = 'Brilliance Nexus Academy';
 
@@ -194,9 +194,16 @@ export default function SeoHead() {
   const [settingsTick, setSettingsTick] = useState(0);
 
   useEffect(() => {
+    let active = true;
+    fetchPublicSettings().then(() => {
+      if (active) setSettingsTick((t) => t + 1);
+    });
     const onSettingsUpdated = () => setSettingsTick((t) => t + 1);
     window.addEventListener(SETTINGS_EVENT, onSettingsUpdated);
-    return () => window.removeEventListener(SETTINGS_EVENT, onSettingsUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener(SETTINGS_EVENT, onSettingsUpdated);
+    };
   }, []);
 
   useEffect(() => {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { BLOG_CATEGORIES } from '../data/blogData';
-import { BLOG_EVENT, getBlogSnapshotSync } from '../utils/bnaApi';
+import { BLOG_EVENT, fetchBlogSnapshot, getBlogSnapshotSync } from '../utils/bnaApi';
 import { getDbFileObjectUrl } from '../utils/bnaCatalogStore';
 import { applyPageSeo } from '../utils/seo';
 import '../styles/BlogAndAbout.css';
@@ -30,12 +30,18 @@ export default function Blog() {
 
   // Live sync when Editorial Studio publishes or updates articles
   useEffect(() => {
+    let active = true;
     const sync = () => {
       setPosts(getBlogSnapshotSync().blogPosts.filter((p) => p.status === 'published'));
     };
+    fetchBlogSnapshot().then((data) => {
+      if (!active || !Array.isArray(data?.blogPosts)) return;
+      setPosts(data.blogPosts.filter((p) => p.status === 'published'));
+    });
     window.addEventListener(BLOG_EVENT, sync);
     window.addEventListener('storage', sync);
     return () => {
+      active = false;
       window.removeEventListener(BLOG_EVENT, sync);
       window.removeEventListener('storage', sync);
     };

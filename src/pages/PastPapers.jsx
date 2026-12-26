@@ -4,7 +4,7 @@ import {
   PAPER_CATEGORIES,
   SUBJECT_ICONS,
 } from '../data/pastPapersData';
-import { getCatalogSnapshotSync } from '../utils/bnaApi';
+import { fetchCatalogData, getCatalogSnapshotSync } from '../utils/bnaApi';
 import { CATALOG_EVENT, getDbFileObjectUrl } from '../utils/bnaCatalogStore';
 import '../styles/PastPapers.css';
 import BlueprintAlertModal from '../BNAComponents/BlueprintAlertModal';
@@ -28,12 +28,18 @@ export default function PastPapers() {
   const [viewerPaper, setViewerPaper] = useState(null);
 
   useEffect(() => {
+    let active = true;
     const sync = () => {
       setPapers(getCatalogSnapshotSync().pastPapers.filter((p) => p.status !== 'hidden'));
     };
+    fetchCatalogData().then((data) => {
+      if (!active || !data?.pastPapers) return;
+      setPapers(data.pastPapers.filter((p) => p.status !== 'hidden'));
+    });
     window.addEventListener(CATALOG_EVENT, sync);
     window.addEventListener('storage', sync);
     return () => {
+      active = false;
       window.removeEventListener(CATALOG_EVENT, sync);
       window.removeEventListener('storage', sync);
     };

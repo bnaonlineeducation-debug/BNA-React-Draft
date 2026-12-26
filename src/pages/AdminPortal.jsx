@@ -153,6 +153,9 @@ export default function AdminPortal() {
   const [dbFilesMeta, setDbFilesMeta] = useState([]);
   const [orderPdfPreview, setOrderPdfPreview] = useState(null); // { order, url, filename, linkedFiles }
   const [toast, setToast] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [dbWarnings, setDbWarnings] = useState([]);
+  const [emailConfigured, setEmailConfigured] = useState(true);
 
   // Search & Filters
   const [enrSearch, setEnrSearch] = useState('');
@@ -197,36 +200,11 @@ export default function AdminPortal() {
   });
 
   async function loadAll() {
-    const [res, files] = await Promise.all([fetchAdminOverview(), listDbFilesMeta()]);
-    setDb({
-      enrollments: res.enrollments || [],
-      orders: res.orders || [],
-      users: res.users || [],
-      classes: res.classes || [],
-      classStudents: res.classStudents || [],
-      quizzes: res.quizzes || [],
-      quizAttempts: res.quizAttempts || [],
-      attendance: res.attendance || [],
-      marks: res.marks || [],
-      pastPapers: res.pastPapers || [],
-      resources: res.resources || [],
-      blueprints: res.blueprints || [],
-      blogCreators: res.blogCreators || [],
-      blogPosts: res.blogPosts || [],
-      siteSettings: res.siteSettings || null,
-      seoRoutes: res.seoRoutes || [],
-    });
-    setDbFilesMeta(files || []);
-  }
-
-  useEffect(() => {
-    if (!session || session.role !== 'admin') {
-      navigate('/account', { replace: true });
-      return;
-    }
-    let cancelled = false;
-    Promise.all([fetchAdminOverview(), listDbFilesMeta()]).then(([res, files]) => {
-      if (cancelled) return;
+    try {
+      const [res, files] = await Promise.all([fetchAdminOverview(), listDbFilesMeta()]);
+      setLoadError('');
+      setDbWarnings(Array.isArray(res.warnings) ? res.warnings : []);
+      if (typeof res.emailConfigured === 'boolean') setEmailConfigured(res.emailConfigured);
       setDb({
         enrollments: res.enrollments || [],
         orders: res.orders || [],
@@ -246,7 +224,46 @@ export default function AdminPortal() {
         seoRoutes: res.seoRoutes || [],
       });
       setDbFilesMeta(files || []);
-    });
+    } catch (err) {
+      setLoadError(err?.message || 'Unable to load live database records.');
+    }
+  }
+
+  useEffect(() => {
+    if (!session || session.role !== 'admin') {
+      navigate('/account', { replace: true });
+      return;
+    }
+    let cancelled = false;
+    Promise.all([fetchAdminOverview(), listDbFilesMeta()])
+      .then(([res, files]) => {
+        if (cancelled) return;
+        setLoadError('');
+        setDbWarnings(Array.isArray(res.warnings) ? res.warnings : []);
+        if (typeof res.emailConfigured === 'boolean') setEmailConfigured(res.emailConfigured);
+        setDb({
+          enrollments: res.enrollments || [],
+          orders: res.orders || [],
+          users: res.users || [],
+          classes: res.classes || [],
+          classStudents: res.classStudents || [],
+          quizzes: res.quizzes || [],
+          quizAttempts: res.quizAttempts || [],
+          attendance: res.attendance || [],
+          marks: res.marks || [],
+          pastPapers: res.pastPapers || [],
+          resources: res.resources || [],
+          blueprints: res.blueprints || [],
+          blogCreators: res.blogCreators || [],
+          blogPosts: res.blogPosts || [],
+          siteSettings: res.siteSettings || null,
+          seoRoutes: res.seoRoutes || [],
+        });
+        setDbFilesMeta(files || []);
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(err?.message || 'Unable to load live database records.');
+      });
     return () => {
       cancelled = true;
     };
@@ -435,21 +452,30 @@ export default function AdminPortal() {
   async function handleApproveStudent(e) {
     e.preventDefault();
     if (!selectedEnr) return;
-    const res = await approveEnrollmentRequest(selectedEnr.id, {
-      bnaId: bnaIdInput,
-      password: studentPassInput,
-      classCode: assignClassCode,
-      customMessage: emailNote,
-    });
-    setLastIssuedCreds({
-      name: selectedEnr.full_name,
-      email: selectedEnr.email,
-      bnaId: res.bnaId,
-      password: res.password,
-    });
-    setSelectedEnr(null);
-    await loadAll();
-    showToast(`Issued ${res.bnaId} for ${selectedEnr.full_name}.`);
+    try {
+      const res = await approveEnrollmentRequest(selectedEnr.id, {
+        bnaId: bnaIdInput,
+        password: studentPassInput,
+        classCode: assignClassCode,
+        customMessage: emailNote,
+      });
+      setLastIssuedCreds({
+        name: selectedEnr.full_name,
+        email: selectedEnr.email,
+        bnaId: res.bnaId,
+        password: res.password || studentPassInput,
+        emailed: Boolean(res.emailed),
+      });
+      setSelectedEnr(null);
+      await loadAll();
+      showToast(
+        res.emailed
+          ? `Issued ${res.bnaId} & emailed login invitation to ${selectedEnr.email}!`
+          : `Issued ${res.bnaId} for ${selectedEnr.full_name}. (Configure SMTP env vars for auto-email, or click Compose in Gmail.)`
+      );
+    } catch (err) {
+      showToast(err?.message || 'Could not approve enrollment.');
+    }
   }
 
   async function handleCreateTeacher(e) {
@@ -644,6 +670,39 @@ export default function AdminPortal() {
           </header>
 
           <div className="bna-admin-content">
+            {loadError && (
+              <div className="bna-cred-strip" style={{ borderColor: '#dc2626', background: '#fef2f2', color: '#991b1b' }}>
+                <div>
+                  <strong>Live Database Error: {loadError}</strong>
+                  <div className="bna-meta-line">
+                    <span>Check /api/health and verify DB_HOST, DB_NAME, DB_USER, DB_PASSWORD in Hostinger Environment Variables.</span>
+                  </div>
+                </div>
+                <button type="button" className="bna-btn bna-btn-secondary bna-btn-sm" onClick={loadAll}>
+                  Retry
+                </button>
+              </div>
+            )}
+            {!loadError && dbWarnings.length > 0 && (
+              <div className="bna-cred-strip" style={{ borderColor: '#d97706', background: '#fffbeb', color: '#92400e' }}>
+                <div>
+                  <strong>Some database tables are missing or returned errors</strong>
+                  <div className="bna-meta-line">
+                    <span>{dbWarnings.join(' · ')} — Import db/schema/bna_fresh_full_database.sql in phpMyAdmin.</span>
+                  </div>
+                </div>
+              </div>
+            )}
+            {!loadError && !emailConfigured && section === 'enrollments' && (
+              <div className="bna-cred-strip" style={{ borderColor: '#2563eb', background: '#eff6ff', color: '#1e3a8a' }}>
+                <div>
+                  <strong>Automated Email is not configured yet</strong>
+                  <div className="bna-meta-line">
+                    <span>Add SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS (or GMAIL_USER &amp; GMAIL_APP_PASSWORD) in Hostinger Environment Variables so students receive automatic invitation emails.</span>
+                  </div>
+                </div>
+              </div>
+            )}
             {lastIssuedCreds && (
               <div className="bna-cred-strip">
                 <div>

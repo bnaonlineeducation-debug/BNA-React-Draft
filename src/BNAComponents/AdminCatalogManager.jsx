@@ -6,6 +6,7 @@ import {
   saveCatalogBlueprint,
   saveCatalogPastPaper,
   saveCatalogResource,
+  syncDefaultCatalogToDb,
 } from '../utils/bnaApi';
 import {
   CATALOG_EVENT,
@@ -383,11 +384,31 @@ export default function AdminCatalogManager({
 
   return (
     <div className="bna-form-stack">
-      <div className="bna-page-heading">
-        <h1>Catalog &amp; Website Cards</h1>
-        <p>
-          Add or edit Past Papers, Resources, and Blueprints with uploaded PDFs, audio, and covers saved in the database.
-        </p>
+      <div className="bna-page-heading" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
+        <div>
+          <h1>Catalog &amp; Website Cards</h1>
+          <p>
+            Add or edit Past Papers, Resources, and Blueprints with uploaded PDFs, audio, and covers saved in the database.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="bna-btn bna-btn-primary bna-btn-sm"
+          onClick={async () => {
+            try {
+              const res = await syncDefaultCatalogToDb();
+              const ins = res?.inserted || {};
+              await onChanged?.();
+              onToast?.(
+                `Synced to MySQL: +${ins.pastPapers || 0} Past Papers, +${ins.resources || 0} Resources, +${ins.blueprints || 0} Blueprints.`
+              );
+            } catch (err) {
+              onToast?.(err?.message || 'Failed to sync starter cards into database.');
+            }
+          }}
+        >
+          <i className="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Load Starter Cards into MySQL
+        </button>
       </div>
 
       {/* Live Catalog KPI Strip */}
@@ -396,21 +417,21 @@ export default function AdminCatalogManager({
           <span className="bna-kpi-label">Past Papers</span>
           <span className="bna-kpi-value">{pastPapers.length}</span>
           <span className="bna-kpi-note">
-            {pastPapers.filter((p) => p.status === 'available').length} available on site
+            {pastPapers.filter((p) => p.status === 'ready' || p.status === 'available').length} available on site
           </span>
         </div>
         <div className="bna-kpi-cell">
           <span className="bna-kpi-label">Resources</span>
           <span className="bna-kpi-value">{resources.length}</span>
           <span className="bna-kpi-note">
-            {resources.filter((r) => r.status === 'available').length} active store cards
+            {resources.filter((r) => r.status === 'ready' || r.status === 'available').length} active store cards
           </span>
         </div>
         <div className="bna-kpi-cell">
           <span className="bna-kpi-label">Blueprints</span>
           <span className="bna-kpi-value">{blueprints.length}</span>
           <span className="bna-kpi-note">
-            {blueprints.filter((b) => b.status === 'available').length} active blueprint cards
+            {blueprints.filter((b) => b.status === 'ready' || b.status === 'available').length} active blueprint cards
           </span>
         </div>
         <div className="bna-kpi-cell">

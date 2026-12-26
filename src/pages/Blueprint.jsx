@@ -4,7 +4,7 @@ import {
   BLUEPRINT_BOARDS,
   BLUEPRINT_CLASSES,
 } from '../data/blueprintsData';
-import { getCatalogSnapshotSync } from '../utils/bnaApi';
+import { fetchCatalogData, getCatalogSnapshotSync } from '../utils/bnaApi';
 import { CATALOG_EVENT, getDbFileObjectUrl } from '../utils/bnaCatalogStore';
 import { useCart } from '../context/useCart';
 import BlueprintCtaBlock from '../BNAComponents/BlueprintCtaBlock';
@@ -31,12 +31,18 @@ export default function Blueprint() {
   }, []);
 
   useEffect(() => {
+    let active = true;
     const sync = () => {
       setBlueprints(getCatalogSnapshotSync().blueprints.filter((b) => b.status !== 'hidden'));
     };
+    fetchCatalogData().then((data) => {
+      if (!active || !data?.blueprints) return;
+      setBlueprints(data.blueprints.filter((b) => b.status !== 'hidden'));
+    });
     window.addEventListener(CATALOG_EVENT, sync);
     window.addEventListener('storage', sync);
     return () => {
+      active = false;
       window.removeEventListener(CATALOG_EVENT, sync);
       window.removeEventListener('storage', sync);
     };

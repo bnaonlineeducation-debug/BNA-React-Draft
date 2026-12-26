@@ -6,6 +6,18 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import mysql from 'mysql2/promise';
+import {
+  isEmailConfigured,
+  sendEnrollmentInvitationEmail,
+  sendEnrollmentReceivedEmail,
+} from './emailService.js';
+import {
+  mapBlogPostRow,
+  mapBlueprintRow,
+  mapOrderRow,
+  mapPastPaperRow,
+  mapResourceRow,
+} from './dbMappers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -346,6 +358,7 @@ app.get('/api/health', async (_req, res) => {
     ...(dbPool && !dbConnected && dbErrorCode ? { dbErrorCode } : {}),
     ...(dbConnected ? { schemaReady } : {}),
     adminEnvConfigured: Boolean(ADMIN_ENV_ID && ADMIN_ENV_PASSWORD),
+    emailConfigured: isEmailConfigured(),
     aiConfigured: Boolean(GROQ_API_KEY),
     model: GROQ_MODEL,
   });
@@ -633,11 +646,22 @@ app.post('/api/enrollments', checkEnrollmentRateLimit, async (req, res) => {
         JSON.stringify(subjects),
       ]
     );
+    const baseOrigin = normalizeOrigin(APP_URL) || `${req.protocol}://${req.get('host')}`;
+    const mailRes = await sendEnrollmentReceivedEmail({
+      to: email,
+      fullName,
+      requestRef,
+      grade,
+      program,
+      siteUrl: baseOrigin,
+    });
     return res.status(201).json({
       ok: true,
       id: Number(result?.insertId || 0),
       requestRef,
       status: 'pending',
+      emailed: Boolean(mailRes.sent),
+      emailReason: mailRes.sent ? null : mailRes.reason || null,
     });
   } catch (err) {
     const code = getSafeDbErrorCode(err);
@@ -671,24 +695,187 @@ async function requireAdmin(req, res, next) {
   return next();
 }
 
+async function requireAdminOrEditor(req, res, next) {
+  const verifiedUser = await resolveSessionFromHeader(req);
+  if (!verifiedUser) {
+    return res.status(401).json({ error: 'Please sign in first.' });
+  }
+  if (verifiedUser.role !== 'admin' && verifiedUser.role !== 'editor') {
+    return res.status(403).json({ error: 'Administrator or Editorial Studio access required.' });
+  }
+  req.portalUser = verifiedUser;
+  return next();
+}
+
+function getRequestSiteOrigin(req) {
+  const configured = normalizeOrigin(APP_URL);
+  if (configured) return configured;
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  return host ? `${proto}://${host}` : '';
+}
+
+function makeSlug(input) {
+  return String(input || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 180);
+}
+
+// Helper: safely query a table while recording missing/failing table names for Admin diagnostics
+async function safeAdminQuery(sql, params, warnings, label) {
+  try {
+    return await queryDb(sql, params);
+  } catch (err) {
+    warnings.push(`${label}: ${getSafeDbErrorCode(err) !== 'CONNECTION_FAILED' ? getSafeDbErrorCode(err) : err?.code || 'ERR'}`);
+    return [];
+  }
+}
+
+async function fetchOrdersWithItems(warnings = []) {
+  const orderRows = await safeAdminQuery(
+    'SELECT * FROM orders ORDER BY created_at DESC LIMIT 200',
+    [],
+    warnings,
+    'orders'
+  );
+  if (orderRows.length === 0) return [];
+  const itemRows = await safeAdminQuery(
+    'SELECT * FROM order_items ORDER BY id ASC LIMIT 2000',
+    [],
+    warnings,
+    'order_items'
+  );
+  const byOrder = new Map();
+  for (const it of itemRows) {
+    const key = Number(it.order_id);
+    if (!byOrder.has(key)) byOrder.set(key, []);
+    byOrder.get(key).push(it);
+  }
+  return orderRows.map((o) => mapOrderRow(o, byOrder.get(Number(o.id)) || []));
+}
+
+async function fetchCatalogFromDb(includeHidden = true) {
+  const where = includeHidden ? '' : "WHERE status <> 'hidden'";
+  const [ppRows, resRows, bpRows] = await Promise.all([
+    queryDb(`SELECT * FROM past_papers ${where} ORDER BY sort_order ASC, year DESC, id DESC`),
+    queryDb(`SELECT * FROM resources ${where} ORDER BY sort_order ASC, featured DESC, id DESC`),
+    queryDb(`SELECT * FROM blueprints ${where} ORDER BY sort_order ASC, featured DESC, id DESC`),
+  ]);
+  return {
+    pastPapers: ppRows.map(mapPastPaperRow),
+    resources: resRows.map(mapResourceRow),
+    blueprints: bpRows.map(mapBlueprintRow),
+  };
+}
+
 // ---------- Admin Portal Live MySQL Routes ----------
 app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
   if (!dbPool) {
     return res.status(503).json({ error: 'Database is not connected on the server yet.' });
   }
+  const warnings = [];
   try {
-    const [enrollments, users, classes, classStudents, orders] = await Promise.all([
-      queryDb('SELECT * FROM enrollments ORDER BY created_at DESC LIMIT 300').catch(() => []),
-      queryDb(
-        'SELECT id, account_id, role, full_name, email, whatsapp, grade, department, scope, status, last_login_at, created_at FROM users ORDER BY created_at DESC LIMIT 500'
-      ).catch(() => []),
-      queryDb('SELECT * FROM bna_classes ORDER BY created_at DESC LIMIT 200').catch(() => []),
-      queryDb('SELECT class_code, student_account_id, enrolled_at FROM bna_class_students').catch(
-        () => []
+    const [
+      enrollments,
+      users,
+      classes,
+      classStudents,
+      orders,
+      quizzes,
+      quizAttempts,
+      ppRows,
+      resRows,
+      bpRows,
+      blogCreators,
+      blogPostRows,
+      settingsRows,
+      seoRoutes,
+    ] = await Promise.all([
+      safeAdminQuery('SELECT * FROM enrollments ORDER BY created_at DESC LIMIT 300', [], warnings, 'enrollments'),
+      safeAdminQuery(
+        'SELECT id, account_id, role, full_name, email, whatsapp, grade, department, scope, status, last_login_at, created_at FROM users ORDER BY created_at DESC LIMIT 500',
+        [],
+        warnings,
+        'users'
       ),
-      queryDb('SELECT * FROM resource_orders ORDER BY created_at DESC LIMIT 200').catch(() => []),
+      safeAdminQuery('SELECT * FROM bna_classes ORDER BY created_at DESC LIMIT 200', [], warnings, 'bna_classes'),
+      safeAdminQuery(
+        'SELECT class_code, student_account_id, enrolled_at FROM bna_class_students',
+        [],
+        warnings,
+        'bna_class_students'
+      ),
+      fetchOrdersWithItems(warnings),
+      safeAdminQuery('SELECT * FROM portal_quizzes ORDER BY created_at DESC LIMIT 200', [], warnings, 'portal_quizzes'),
+      safeAdminQuery(
+        'SELECT * FROM portal_quiz_attempts ORDER BY submitted_at DESC LIMIT 300',
+        [],
+        warnings,
+        'portal_quiz_attempts'
+      ),
+      safeAdminQuery(
+        'SELECT * FROM past_papers ORDER BY sort_order ASC, year DESC, id DESC',
+        [],
+        warnings,
+        'past_papers'
+      ),
+      safeAdminQuery(
+        'SELECT * FROM resources ORDER BY sort_order ASC, featured DESC, id DESC',
+        [],
+        warnings,
+        'resources'
+      ),
+      safeAdminQuery(
+        'SELECT * FROM blueprints ORDER BY sort_order ASC, featured DESC, id DESC',
+        [],
+        warnings,
+        'blueprints'
+      ),
+      safeAdminQuery(
+        'SELECT id, editor_code, username, full_name, email, bio, status, last_login_at, created_at FROM editorial_creators ORDER BY created_at DESC',
+        [],
+        warnings,
+        'editorial_creators'
+      ),
+      safeAdminQuery(
+        'SELECT * FROM blog_posts ORDER BY created_at DESC LIMIT 300',
+        [],
+        warnings,
+        'blog_posts'
+      ),
+      safeAdminQuery('SELECT setting_key, setting_value FROM site_settings', [], warnings, 'site_settings'),
+      safeAdminQuery('SELECT * FROM site_seo_routes ORDER BY route_path ASC', [], warnings, 'site_seo_routes'),
     ]);
-    return res.json({ enrollments, users, classes, classStudents, orders });
+
+    const siteSettings = {};
+    for (const r of settingsRows) {
+      siteSettings[r.setting_key] = r.setting_value;
+    }
+
+    return res.json({
+      live: true,
+      emailConfigured: isEmailConfigured(),
+      warnings,
+      enrollments,
+      orders,
+      users,
+      classes,
+      classStudents,
+      quizzes,
+      quizAttempts,
+      pastPapers: ppRows.map(mapPastPaperRow),
+      resources: resRows.map(mapResourceRow),
+      blueprints: bpRows.map(mapBlueprintRow),
+      blogCreators,
+      blogPosts: blogPostRows.map(mapBlogPostRow),
+      siteSettings,
+      seoRoutes,
+    });
   } catch (err) {
     console.error('admin overview error:', err.message);
     return res.status(500).json({ error: 'Failed to load database overview.' });
@@ -780,10 +967,26 @@ app.post('/api/admin/enrollments/:id/approve', requireAdmin, async (req, res) =>
       );
     }
 
+    const loginUrl = `${getRequestSiteOrigin(req)}/account`;
+    const mailRes = await sendEnrollmentInvitationEmail({
+      to: enr.email,
+      fullName: enr.full_name,
+      bnaId,
+      password,
+      grade: enr.grade,
+      program: enr.program,
+      classCode,
+      loginUrl,
+    });
+
     await queryDb(
-      `UPDATE enrollments
-       SET status = 'approved', assigned_bna_id = ?, assigned_class_code = ?, emailed_at = NOW()
-       WHERE id = ?`,
+      mailRes.sent
+        ? `UPDATE enrollments
+           SET status = 'approved', assigned_bna_id = ?, assigned_class_code = ?, emailed_at = NOW()
+           WHERE id = ?`
+        : `UPDATE enrollments
+           SET status = 'approved', assigned_bna_id = ?, assigned_class_code = ?
+           WHERE id = ?`,
       [bnaId, classCode, enrollmentId]
     );
 
@@ -791,7 +994,8 @@ app.post('/api/admin/enrollments/:id/approve', requireAdmin, async (req, res) =>
       ok: true,
       bnaId,
       classCode,
-      emailed: false,
+      emailed: Boolean(mailRes.sent),
+      emailReason: mailRes.sent ? null : mailRes.reason || null,
       studentEmail: enr.email,
       studentName: enr.full_name,
     });
@@ -879,21 +1083,815 @@ app.delete('/api/admin/classes/:classCode/students/:studentId', requireAdmin, as
   }
 });
 
-// Public SEO & Settings fetch
+// ---------- Public & Admin Catalog Routes (Past Papers, Resources, Blueprints) ----------
+app.get('/api/catalog', async (_req, res) => {
+  if (!dbPool) {
+    return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  }
+  try {
+    const data = await fetchCatalogFromDb(false);
+    return res.json(data);
+  } catch (err) {
+    console.error('catalog fetch error:', err.message);
+    return res.status(500).json({ error: 'Failed to load catalog from database.' });
+  }
+});
+
+app.post('/api/admin/catalog/past-papers', requireAdmin, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  const p = req.body || {};
+  const paperCategory = p.paperCategory === 'model' ? 'model' : 'yearly';
+  const grade = String(p.grade || 'SSC I').trim().slice(0, 40);
+  const subject = String(p.subject || '').trim().slice(0, 100);
+  const year = Math.min(2100, Math.max(1990, Number(p.year) || new Date().getFullYear()));
+  if (!subject) return res.status(400).json({ error: 'Subject is required.' });
+  const prefix = paperCategory === 'model' ? 'mp' : 'pp';
+  const externalId = String(
+    p.id ||
+      `${prefix}-${grade.toLowerCase().replace(/\s+/g, '')}-${subject
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '')}-${year}-${Date.now().toString(36)}`
+  ).slice(0, 100);
+  const status = ['ready', 'coming-soon', 'hidden'].includes(p.status) ? p.status : 'ready';
+  try {
+    await queryDb(
+      `INSERT INTO past_papers
+         (external_id, paper_category, board, grade, subject, year, paper_type, paper_label, session_label,
+          question_count, pages, file_key, file_name, file_url, audio_key, audio_name, audio_url, status, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         paper_category = VALUES(paper_category),
+         board = VALUES(board),
+         grade = VALUES(grade),
+         subject = VALUES(subject),
+         year = VALUES(year),
+         paper_type = VALUES(paper_type),
+         paper_label = VALUES(paper_label),
+         session_label = VALUES(session_label),
+         question_count = VALUES(question_count),
+         pages = VALUES(pages),
+         file_key = VALUES(file_key),
+         file_name = VALUES(file_name),
+         file_url = VALUES(file_url),
+         audio_key = VALUES(audio_key),
+         audio_name = VALUES(audio_name),
+         audio_url = VALUES(audio_url),
+         status = VALUES(status),
+         sort_order = VALUES(sort_order)`,
+      [
+        externalId,
+        paperCategory,
+        String(p.board || 'AKUEB').slice(0, 60),
+        grade,
+        subject,
+        year,
+        String(p.paperType || 'Paper I').slice(0, 30),
+        String(p.paperLabel || 'Unsolved Paper').slice(0, 100),
+        String(p.sessionLabel || '').slice(0, 80),
+        Math.max(0, Number(p.questionCount) || 0),
+        Math.max(0, Number(p.pages) || 0),
+        p.fileKey ? String(p.fileKey).slice(0, 190) : null,
+        String(p.fileName || '').slice(0, 255),
+        String(p.fileUrl || '').slice(0, 500),
+        p.audioKey ? String(p.audioKey).slice(0, 190) : null,
+        String(p.audioName || '').slice(0, 255),
+        String(p.audioUrl || '').slice(0, 500),
+        status,
+        Number(p.sortOrder) || 0,
+      ]
+    );
+    const saved = await queryDb('SELECT * FROM past_papers WHERE external_id = ? LIMIT 1', [externalId]);
+    return res.json({ ok: true, item: saved[0] ? mapPastPaperRow(saved[0]) : { ...p, id: externalId } });
+  } catch (err) {
+    console.error('save past paper error:', err.message);
+    return res.status(500).json({ error: 'Failed to save past paper in database.' });
+  }
+});
+
+app.delete('/api/admin/catalog/past-papers/:id', requireAdmin, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  const targetId = String(req.params.id || '').trim();
+  try {
+    await queryDb('DELETE FROM past_papers WHERE external_id = ? OR id = ?', [targetId, Number(targetId) || -1]);
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('delete past paper error:', err.message);
+    return res.status(500).json({ error: 'Failed to delete past paper.' });
+  }
+});
+
+app.post('/api/admin/catalog/resources', requireAdmin, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  const r = req.body || {};
+  const title = String(r.title || '').trim().slice(0, 190);
+  if (!title) return res.status(400).json({ error: 'Resource title is required.' });
+  const externalId = String(
+    r.id || `res-${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}`
+  ).slice(0, 100);
+  const status = ['ready', 'coming-soon', 'hidden'].includes(r.status) ? r.status : 'ready';
+  try {
+    await queryDb(
+      `INSERT INTO resources
+         (external_id, grade, subject, category, title, description, icon, category_icon, category_class,
+          pages, price, rating, views, popularity, ribbon, preview_key, preview_url, file_key, file_url,
+          status, featured, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         grade = VALUES(grade),
+         subject = VALUES(subject),
+         category = VALUES(category),
+         title = VALUES(title),
+         description = VALUES(description),
+         icon = VALUES(icon),
+         category_icon = VALUES(category_icon),
+         category_class = VALUES(category_class),
+         pages = VALUES(pages),
+         price = VALUES(price),
+         rating = VALUES(rating),
+         views = VALUES(views),
+         popularity = VALUES(popularity),
+         ribbon = VALUES(ribbon),
+         preview_key = VALUES(preview_key),
+         preview_url = VALUES(preview_url),
+         file_key = VALUES(file_key),
+         file_url = VALUES(file_url),
+         status = VALUES(status),
+         featured = VALUES(featured),
+         sort_order = VALUES(sort_order)`,
+      [
+        externalId,
+        String(r.grade || 'SSC I').slice(0, 60),
+        String(r.subject || '').slice(0, 100),
+        String(r.category || 'Study Notes').slice(0, 100),
+        title,
+        String(r.description || ''),
+        String(r.icon || 'fa-book').slice(0, 80),
+        String(r.categoryIcon || 'fa-book-open').slice(0, 80),
+        String(r.categoryClass || '').slice(0, 80),
+        Math.max(0, Number(r.pages) || 0),
+        Math.max(0, Number(r.price) || 0),
+        Math.min(5, Math.max(0, Number(r.rating) || 4.8)),
+        Math.max(0, Number(r.views) || 0),
+        Math.max(0, Number(r.popularity) || 50),
+        String(r.ribbon || '').slice(0, 60),
+        r.previewKey ? String(r.previewKey).slice(0, 190) : null,
+        String(r.previewUrl || '').slice(0, 500),
+        r.fileKey ? String(r.fileKey).slice(0, 190) : null,
+        String(r.fileUrl || '').slice(0, 500),
+        status,
+        r.featured ? 1 : 0,
+        Number(r.sortOrder) || 0,
+      ]
+    );
+    const saved = await queryDb('SELECT * FROM resources WHERE external_id = ? LIMIT 1', [externalId]);
+    return res.json({ ok: true, item: saved[0] ? mapResourceRow(saved[0]) : { ...r, id: externalId } });
+  } catch (err) {
+    console.error('save resource error:', err.message);
+    return res.status(500).json({ error: 'Failed to save resource in database.' });
+  }
+});
+
+app.delete('/api/admin/catalog/resources/:id', requireAdmin, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  const targetId = String(req.params.id || '').trim();
+  try {
+    await queryDb('DELETE FROM resources WHERE external_id = ? OR id = ?', [targetId, Number(targetId) || -1]);
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('delete resource error:', err.message);
+    return res.status(500).json({ error: 'Failed to delete resource.' });
+  }
+});
+
+app.post('/api/admin/catalog/blueprints', requireAdmin, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  const b = req.body || {};
+  const title = String(b.title || '').trim().slice(0, 190);
+  if (!title) return res.status(400).json({ error: 'Blueprint title is required.' });
+  const externalId = String(
+    b.id || `bp-${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}`
+  ).slice(0, 100);
+  const status = ['ready', 'coming-soon', 'hidden'].includes(b.status) ? b.status : 'ready';
+  try {
+    await queryDb(
+      `INSERT INTO blueprints
+         (external_id, board, grade, subject, title, edition, description, availability, cover_theme,
+          pages, price, popularity, has_preview, image_key, image_url, preview_key, preview_url,
+          file_key, file_url, featured, sort_order, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         board = VALUES(board),
+         grade = VALUES(grade),
+         subject = VALUES(subject),
+         title = VALUES(title),
+         edition = VALUES(edition),
+         description = VALUES(description),
+         availability = VALUES(availability),
+         cover_theme = VALUES(cover_theme),
+         pages = VALUES(pages),
+         price = VALUES(price),
+         popularity = VALUES(popularity),
+         has_preview = VALUES(has_preview),
+         image_key = VALUES(image_key),
+         image_url = VALUES(image_url),
+         preview_key = VALUES(preview_key),
+         preview_url = VALUES(preview_url),
+         file_key = VALUES(file_key),
+         file_url = VALUES(file_url),
+         featured = VALUES(featured),
+         sort_order = VALUES(sort_order),
+         status = VALUES(status)`,
+      [
+        externalId,
+        String(b.board || 'AKUEB').slice(0, 60),
+        String(b.grade || 'SSC I').slice(0, 60),
+        String(b.subject || '').slice(0, 100),
+        title,
+        String(b.edition || '2027 Edition').slice(0, 80),
+        String(b.description || ''),
+        String(b.availability || 'Available').slice(0, 60),
+        String(b.coverTheme || 'is-blue-spine').slice(0, 60),
+        Math.max(0, Number(b.pages) || 0),
+        Math.max(0, Number(b.price) || 0),
+        Math.max(0, Number(b.popularity) || 50),
+        b.hasPreview || b.previewKey || b.previewUrl ? 1 : 0,
+        b.imageKey ? String(b.imageKey).slice(0, 190) : null,
+        String(b.imageUrl || '').slice(0, 500),
+        b.previewKey ? String(b.previewKey).slice(0, 190) : null,
+        String(b.previewUrl || '').slice(0, 500),
+        b.fileKey ? String(b.fileKey).slice(0, 190) : null,
+        String(b.fileUrl || '').slice(0, 500),
+        b.featured ? 1 : 0,
+        Number(b.sortOrder) || 0,
+        status,
+      ]
+    );
+    const saved = await queryDb('SELECT * FROM blueprints WHERE external_id = ? LIMIT 1', [externalId]);
+    return res.json({ ok: true, item: saved[0] ? mapBlueprintRow(saved[0]) : { ...b, id: externalId } });
+  } catch (err) {
+    console.error('save blueprint error:', err.message);
+    return res.status(500).json({ error: 'Failed to save blueprint in database.' });
+  }
+});
+
+app.delete('/api/admin/catalog/blueprints/:id', requireAdmin, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  const targetId = String(req.params.id || '').trim();
+  try {
+    await queryDb('DELETE FROM blueprints WHERE external_id = ? OR id = ?', [targetId, Number(targetId) || -1]);
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('delete blueprint error:', err.message);
+    return res.status(500).json({ error: 'Failed to delete blueprint.' });
+  }
+});
+
+// One-click Admin sync to seed missing default starter cards into MySQL (non-destructive: INSERT IGNORE)
+app.post('/api/admin/catalog/sync-defaults', requireAdmin, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  const { pastPapers = [], resources = [], blueprints = [] } = req.body || {};
+  let inserted = { pastPapers: 0, resources: 0, blueprints: 0 };
+  try {
+    for (const p of Array.isArray(pastPapers) ? pastPapers.slice(0, 300) : []) {
+      const extId = String(p.id || '').trim().slice(0, 100);
+      if (!extId || !p.subject) continue;
+      const r = await queryDb(
+        `INSERT IGNORE INTO past_papers
+           (external_id, paper_category, board, grade, subject, year, paper_type, paper_label, session_label,
+            question_count, pages, file_url, audio_url, status, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          extId,
+          p.paperCategory === 'model' ? 'model' : 'yearly',
+          String(p.board || 'AKUEB').slice(0, 60),
+          String(p.grade || 'SSC I').slice(0, 40),
+          String(p.subject).slice(0, 100),
+          Number(p.year) || 2025,
+          String(p.paperType || 'Paper I').slice(0, 30),
+          String(p.paperLabel || 'Unsolved Paper').slice(0, 100),
+          String(p.sessionLabel || '').slice(0, 80),
+          Number(p.questionCount) || 0,
+          Number(p.pages) || 0,
+          String(p.fileUrl || '').slice(0, 500),
+          String(p.audioUrl || '').slice(0, 500),
+          ['ready', 'coming-soon', 'hidden'].includes(p.status) ? p.status : 'ready',
+          Number(p.sortOrder) || 0,
+        ]
+      );
+      inserted.pastPapers += Number(r?.affectedRows || 0);
+    }
+    for (const rItem of Array.isArray(resources) ? resources.slice(0, 300) : []) {
+      const extId = String(rItem.id || '').trim().slice(0, 100);
+      if (!extId || !rItem.title) continue;
+      const r = await queryDb(
+        `INSERT IGNORE INTO resources
+           (external_id, grade, subject, category, title, description, icon, category_icon, category_class,
+            pages, price, rating, views, popularity, ribbon, file_url, status, featured, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          extId,
+          String(rItem.grade || 'SSC I').slice(0, 60),
+          String(rItem.subject || '').slice(0, 100),
+          String(rItem.category || 'Study Notes').slice(0, 100),
+          String(rItem.title).slice(0, 190),
+          String(rItem.description || ''),
+          String(rItem.icon || 'fa-book').slice(0, 80),
+          String(rItem.categoryIcon || 'fa-book-open').slice(0, 80),
+          String(rItem.categoryClass || '').slice(0, 80),
+          Number(rItem.pages) || 0,
+          Math.max(0, Number(rItem.price) || 0),
+          Math.min(5, Math.max(0, Number(rItem.rating) || 4.8)),
+          Number(rItem.views) || 0,
+          Number(rItem.popularity) || 50,
+          String(rItem.ribbon || '').slice(0, 60),
+          String(rItem.fileUrl || '').slice(0, 500),
+          ['ready', 'coming-soon', 'hidden'].includes(rItem.status) ? rItem.status : 'ready',
+          rItem.featured ? 1 : 0,
+          Number(rItem.sortOrder) || 0,
+        ]
+      );
+      inserted.resources += Number(r?.affectedRows || 0);
+    }
+    for (const b of Array.isArray(blueprints) ? blueprints.slice(0, 300) : []) {
+      const extId = String(b.id || '').trim().slice(0, 100);
+      if (!extId || !b.title) continue;
+      const r = await queryDb(
+        `INSERT IGNORE INTO blueprints
+           (external_id, board, grade, subject, title, edition, description, availability, cover_theme,
+            pages, price, popularity, has_preview, image_url, file_url, featured, sort_order, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          extId,
+          String(b.board || 'AKUEB').slice(0, 60),
+          String(b.grade || 'SSC I').slice(0, 60),
+          String(b.subject || '').slice(0, 100),
+          String(b.title).slice(0, 190),
+          String(b.edition || '2027 Edition').slice(0, 80),
+          String(b.description || ''),
+          String(b.availability || 'Available').slice(0, 60),
+          String(b.coverTheme || 'is-blue-spine').slice(0, 60),
+          Number(b.pages) || 0,
+          Math.max(0, Number(b.price) || 0),
+          Number(b.popularity) || 50,
+          b.hasPreview ? 1 : 0,
+          String(b.imageUrl || '').slice(0, 500),
+          String(b.fileUrl || '').slice(0, 500),
+          b.featured ? 1 : 0,
+          Number(b.sortOrder) || 0,
+          ['ready', 'coming-soon', 'hidden'].includes(b.status) ? b.status : 'ready',
+        ]
+      );
+      inserted.blueprints += Number(r?.affectedRows || 0);
+    }
+    return res.json({ ok: true, inserted });
+  } catch (err) {
+    console.error('sync defaults error:', err.message);
+    return res.status(500).json({ error: 'Failed to sync starter cards into database.' });
+  }
+});
+
+// ---------- Orders Routes (Real orders & order_items tables) ----------
+app.post('/api/orders', checkEnrollmentRateLimit, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  const receipt = req.body || {};
+  const student = receipt.student || {};
+  const orderNo = String(receipt.orderId || `BNA-${Date.now().toString().slice(-6)}`).trim().slice(0, 40);
+  const fullName = String(student.fullName || '').trim().slice(0, 140);
+  if (!fullName) return res.status(400).json({ error: 'Customer name is required.' });
+  const items = Array.isArray(receipt.items) ? receipt.items.slice(0, 50) : [];
+  try {
+    const result = await queryDb(
+      `INSERT INTO orders
+         (order_no, full_name, student_class, whatsapp, school_name, delivery_address,
+          delivery_window, payment_method, subtotal_amount, delivery_charge, total_amount, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
+      [
+        orderNo,
+        fullName,
+        String(student.grade || '').slice(0, 60),
+        String(student.whatsapp || '').slice(0, 32),
+        String(student.schoolName || '').slice(0, 190),
+        String(student.address || ''),
+        String(student.deliveryWindow || '').slice(0, 120),
+        String(student.paymentMethod || 'COD').slice(0, 60),
+        Math.max(0, Number(receipt.subtotal) || 0),
+        Math.max(0, Number(receipt.deliveryFee) || 0),
+        Math.max(0, Number(receipt.totalAmount) || 0),
+      ]
+    );
+    const orderId = Number(result?.insertId || 0);
+    if (orderId > 0) {
+      for (const it of items) {
+        const qty = Math.max(1, Number(it.qty) || 1);
+        const price = Math.max(0, Number(it.price) || 0);
+        const pType = ['resource', 'blueprint', 'past_paper', 'pack'].includes(it.productType)
+          ? it.productType
+          : 'blueprint';
+        await queryDb(
+          `INSERT INTO order_items
+             (order_id, product_type, product_ref, title, grade, subject, unit_price, quantity, line_total)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            orderId,
+            pType,
+            String(it.id || '').slice(0, 100),
+            String(it.title || 'Item').slice(0, 220),
+            String(it.grade || student.grade || '').slice(0, 60),
+            String(it.subject || '').slice(0, 100),
+            price,
+            qty,
+            price * qty,
+          ]
+        );
+      }
+    }
+    return res.status(201).json({ ok: true, orderNo, id: orderId });
+  } catch (err) {
+    if (err?.code === 'ER_DUP_ENTRY') {
+      return res.json({ ok: true, orderNo, duplicate: true });
+    }
+    console.error('create order error:', err.message);
+    return res.status(500).json({ error: 'Failed to save order in database.' });
+  }
+});
+
+app.patch('/api/admin/orders/:id/status', requireAdmin, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  const rawId = String(req.params.id || '').trim();
+  const numericId = Number(rawId);
+  const status = String(req.body?.orderStatus || req.body?.status || '').trim().toLowerCase();
+  const allowed = new Set(['pending', 'confirmed', 'dispatched', 'delivered', 'cancelled']);
+  if (!rawId || !allowed.has(status)) {
+    return res.status(400).json({ error: 'Invalid order ID or status.' });
+  }
+  try {
+    await queryDb('UPDATE orders SET status = ? WHERE order_no = ? OR id = ?', [
+      status,
+      rawId,
+      Number.isInteger(numericId) && numericId > 0 ? numericId : -1,
+    ]);
+    return res.json({ ok: true, status });
+  } catch (err) {
+    console.error('update order status error:', err.message);
+    return res.status(500).json({ error: 'Failed to update order status.' });
+  }
+});
+
+// ---------- Blog & Editorial Studio Routes ----------
+app.get('/api/blog/snapshot', async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  const user = await resolveSessionFromHeader(req);
+  const isPrivileged = user && (user.role === 'admin' || user.role === 'editor');
+  try {
+    const postRows = await queryDb(
+      isPrivileged
+        ? 'SELECT * FROM blog_posts ORDER BY created_at DESC LIMIT 300'
+        : "SELECT * FROM blog_posts WHERE status = 'published' ORDER BY published_at DESC, id DESC LIMIT 200"
+    );
+    const blogCreators = isPrivileged
+      ? await queryDb(
+          'SELECT id, editor_code, username, full_name, email, bio, status, last_login_at, created_at FROM editorial_creators ORDER BY created_at DESC'
+        ).catch(() => [])
+      : [];
+    return res.json({
+      blogPosts: postRows.map(mapBlogPostRow),
+      blogCreators,
+    });
+  } catch (err) {
+    console.error('blog snapshot error:', err.message);
+    return res.status(500).json({ error: 'Failed to load blog posts.' });
+  }
+});
+
+app.post('/api/admin/editorial/creators', requireAdmin, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  const c = req.body || {};
+  const fullName = String(c.full_name || '').trim().slice(0, 140);
+  if (!fullName) return res.status(400).json({ error: 'Writer full name is required.' });
+  const editorCode = String(
+    c.editor_code || `BNA-ED-${Math.floor(100 + Math.random() * 900)}`
+  )
+    .trim()
+    .toUpperCase()
+    .slice(0, 40);
+  const username = String(
+    c.username || editorCode.toLowerCase().replace(/[^a-z0-9]+/g, '.')
+  )
+    .trim()
+    .slice(0, 80);
+  const email = String(c.email || '').trim().toLowerCase().slice(0, 160);
+  const bio = String(c.bio || '').trim().slice(0, 400);
+  const status = c.status === 'disabled' ? 'disabled' : 'active';
+  const rawPassword = String(c.password || '').trim();
+  const numericId = Number(c.id);
+
+  try {
+    if (Number.isInteger(numericId) && numericId > 0) {
+      if (rawPassword) {
+        await queryDb(
+          `UPDATE editorial_creators
+           SET editor_code = ?, username = ?, full_name = ?, email = ?, bio = ?, status = ?, password_hash = ?
+           WHERE id = ?`,
+          [editorCode, username, fullName, email, bio, status, hashPassword(rawPassword), numericId]
+        );
+      } else {
+        await queryDb(
+          `UPDATE editorial_creators
+           SET editor_code = ?, username = ?, full_name = ?, email = ?, bio = ?, status = ?
+           WHERE id = ?`,
+          [editorCode, username, fullName, email, bio, status, numericId]
+        );
+      }
+      return res.json({
+        ok: true,
+        creator: { id: numericId, editor_code: editorCode, username, full_name: fullName, email, bio, status, password: rawPassword || undefined },
+      });
+    }
+
+    const initialPassword = rawPassword || `Ed@${crypto.randomInt(1000, 9999)}`;
+    const result = await queryDb(
+      `INSERT INTO editorial_creators (editor_code, username, full_name, email, password_hash, bio, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [editorCode, username, fullName, email, hashPassword(initialPassword), bio, status]
+    );
+    return res.status(201).json({
+      ok: true,
+      creator: {
+        id: Number(result?.insertId || 0),
+        editor_code: editorCode,
+        username,
+        full_name: fullName,
+        email,
+        bio,
+        status,
+        password: initialPassword,
+      },
+    });
+  } catch (err) {
+    if (err?.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ error: 'An Editorial Studio ID or username with that value already exists.' });
+    }
+    console.error('save editorial creator error:', err.message);
+    return res.status(500).json({ error: 'Failed to save Editorial Studio ID.' });
+  }
+});
+
+app.patch('/api/admin/editorial/creators/:id/status', requireAdmin, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  const id = Number(req.params.id);
+  const status = req.body?.status === 'disabled' ? 'disabled' : 'active';
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid creator ID.' });
+  try {
+    await queryDb('UPDATE editorial_creators SET status = ? WHERE id = ?', [status, id]);
+    return res.json({ ok: true, status });
+  } catch (err) {
+    console.error('toggle creator status error:', err.message);
+    return res.status(500).json({ error: 'Failed to update Editorial Studio status.' });
+  }
+});
+
+app.delete('/api/admin/editorial/creators/:id', requireAdmin, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid creator ID.' });
+  try {
+    await queryDb('DELETE FROM editorial_creators WHERE id = ?', [id]);
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('delete creator error:', err.message);
+    return res.status(500).json({ error: 'Failed to delete Editorial Studio ID.' });
+  }
+});
+
+app.post('/api/editorial/posts', requireAdminOrEditor, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  const p = req.body || {};
+  const title = String(p.title || '').trim().slice(0, 220);
+  if (!title) return res.status(400).json({ error: 'Post title is required.' });
+  const slug = makeSlug(p.slug || title) || `post-${Date.now().toString(36)}`;
+  const status = ['draft', 'published', 'archived'].includes(p.status) ? p.status : 'draft';
+  const tagsStr = Array.isArray(p.tags) ? p.tags.join(', ') : String(p.tagsRaw || p.tags || '');
+  const contentBlocksJson = JSON.stringify(Array.isArray(p.contentBlocks) ? p.contentBlocks : []);
+  const sourcesJson = JSON.stringify(Array.isArray(p.sources) ? p.sources : []);
+  const numericId = Number(p.id);
+
+  try {
+    if (Number.isInteger(numericId) && numericId > 0) {
+      await queryDb(
+        `UPDATE blog_posts
+         SET slug = ?, title = ?, excerpt = ?, category = ?, grade_tag = ?, author_code = ?, author_name = ?,
+             tags = ?, read_time = ?, featured = ?, featured_image_key = ?, featured_image_url = ?,
+             featured_image_alt = ?, content_blocks_json = ?, sources_json = ?, meta_title = ?,
+             meta_description = ?, focus_keywords = ?, status = ?,
+             published_at = IF(? = 'published' AND published_at IS NULL, NOW(), published_at)
+         WHERE id = ?`,
+        [
+          slug,
+          title,
+          String(p.excerpt || '').slice(0, 520),
+          String(p.category || 'Study Guides').slice(0, 80),
+          String(p.gradeTag || 'All Grades').slice(0, 60),
+          p.authorCode || req.portalUser.accountId || null,
+          String(p.authorName || req.portalUser.fullName || 'BNA Editorial Team').slice(0, 140),
+          tagsStr.slice(0, 500),
+          String(p.readTime || '4 min read').slice(0, 40),
+          p.featured ? 1 : 0,
+          p.coverKey ? String(p.coverKey).slice(0, 190) : null,
+          String(p.coverUrl || '').slice(0, 500),
+          String(p.coverAlt || '').slice(0, 220),
+          contentBlocksJson,
+          sourcesJson,
+          p.metaTitle ? String(p.metaTitle).slice(0, 160) : null,
+          p.metaDescription ? String(p.metaDescription).slice(0, 320) : null,
+          p.focusKeywords ? String(p.focusKeywords).slice(0, 320) : null,
+          status,
+          status,
+          numericId,
+        ]
+      );
+      const saved = await queryDb('SELECT * FROM blog_posts WHERE id = ? LIMIT 1', [numericId]);
+      return res.json({ ok: true, post: saved[0] ? mapBlogPostRow(saved[0]) : p });
+    }
+
+    const result = await queryDb(
+      `INSERT INTO blog_posts
+         (slug, title, excerpt, category, grade_tag, author_code, author_name, tags, read_time, featured,
+          featured_image_key, featured_image_url, featured_image_alt, content_blocks_json, sources_json,
+          meta_title, meta_description, focus_keywords, status, published_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        slug,
+        title,
+        String(p.excerpt || '').slice(0, 520),
+        String(p.category || 'Study Guides').slice(0, 80),
+        String(p.gradeTag || 'All Grades').slice(0, 60),
+        p.authorCode || req.portalUser.accountId || null,
+        String(p.authorName || req.portalUser.fullName || 'BNA Editorial Team').slice(0, 140),
+        tagsStr.slice(0, 500),
+        String(p.readTime || '4 min read').slice(0, 40),
+        p.featured ? 1 : 0,
+        p.coverKey ? String(p.coverKey).slice(0, 190) : null,
+        String(p.coverUrl || '').slice(0, 500),
+        String(p.coverAlt || '').slice(0, 220),
+        contentBlocksJson,
+        sourcesJson,
+        p.metaTitle ? String(p.metaTitle).slice(0, 160) : null,
+        p.metaDescription ? String(p.metaDescription).slice(0, 320) : null,
+        p.focusKeywords ? String(p.focusKeywords).slice(0, 320) : null,
+        status,
+        status === 'published' ? new Date() : null,
+      ]
+    );
+    const saved = await queryDb('SELECT * FROM blog_posts WHERE id = ? LIMIT 1', [Number(result?.insertId)]);
+    return res.status(201).json({ ok: true, post: saved[0] ? mapBlogPostRow(saved[0]) : p });
+  } catch (err) {
+    if (err?.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ error: 'A blog post with that URL slug already exists.' });
+    }
+    console.error('save blog post error:', err.message);
+    return res.status(500).json({ error: 'Failed to save blog post in database.' });
+  }
+});
+
+app.delete('/api/editorial/posts/:id', requireAdminOrEditor, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  const id = String(req.params.id || '').trim();
+  try {
+    await queryDb('DELETE FROM blog_posts WHERE id = ? OR slug = ?', [Number(id) || -1, id]);
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('delete blog post error:', err.message);
+    return res.status(500).json({ error: 'Failed to delete blog post.' });
+  }
+});
+
+// ---------- Public & Admin Site Settings & SEO Routes ----------
 app.get('/api/settings/public', async (_req, res) => {
-  if (!dbPool) return res.json({ settings: {}, seoRoutes: [] });
+  if (!dbPool) return res.json({ siteSettings: {}, settings: {}, seoRoutes: [] });
   try {
     const [settingsRows, seoRows] = await Promise.all([
       queryDb('SELECT setting_key, setting_value FROM site_settings'),
-      queryDb('SELECT * FROM site_seo_routes'),
+      queryDb('SELECT * FROM site_seo_routes ORDER BY route_path ASC'),
     ]);
     const settings = {};
     settingsRows.forEach((r) => {
       settings[r.setting_key] = r.setting_value;
     });
-    return res.json({ settings, seoRoutes: seoRows });
+    return res.json({ siteSettings: settings, settings, seoRoutes: seoRows });
   } catch {
-    return res.json({ settings: {}, seoRoutes: [] });
+    return res.json({ siteSettings: {}, settings: {}, seoRoutes: [] });
+  }
+});
+
+app.put('/api/admin/settings', requireAdmin, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  const patch = req.body && typeof req.body === 'object' ? req.body : {};
+  const allowedKeys = new Set([
+    'site_name',
+    'site_domain',
+    'contact_email',
+    'contact_whatsapp',
+    'delivery_fee_pkr',
+    'free_delivery_threshold_pkr',
+    'announcement_banner',
+    'ai_assistant_enabled',
+    'ai_welcome_message',
+    'ai_system_guidance',
+  ]);
+  try {
+    for (const [k, v] of Object.entries(patch)) {
+      if (!allowedKeys.has(k)) continue;
+      await queryDb(
+        `INSERT INTO site_settings (setting_key, setting_value, updated_by_code)
+         VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_by_code = VALUES(updated_by_code)`,
+        [k, String(v ?? ''), req.adminUser.accountId]
+      );
+    }
+    const rows = await queryDb('SELECT setting_key, setting_value FROM site_settings');
+    const siteSettings = {};
+    rows.forEach((r) => {
+      siteSettings[r.setting_key] = r.setting_value;
+    });
+    return res.json({ ok: true, siteSettings });
+  } catch (err) {
+    console.error('save settings error:', err.message);
+    return res.status(500).json({ error: 'Failed to save site settings.' });
+  }
+});
+
+app.put('/api/admin/seo-routes', requireAdmin, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  const r = req.body || {};
+  const rawPath = String(r.route_path || '/').trim() || '/';
+  const routePath = (rawPath.startsWith('/') ? rawPath : `/${rawPath}`).slice(0, 120);
+  try {
+    await queryDb(
+      `INSERT INTO site_seo_routes
+         (route_path, meta_title, meta_description, focus_keywords, robots_directive, og_image_url, sitemap_priority, change_freq)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         meta_title = VALUES(meta_title),
+         meta_description = VALUES(meta_description),
+         focus_keywords = VALUES(focus_keywords),
+         robots_directive = VALUES(robots_directive),
+         og_image_url = VALUES(og_image_url),
+         sitemap_priority = VALUES(sitemap_priority),
+         change_freq = VALUES(change_freq)`,
+      [
+        routePath,
+        String(r.meta_title || '').slice(0, 160),
+        String(r.meta_description || '').slice(0, 320),
+        String(r.focus_keywords || '').slice(0, 500),
+        String(r.robots_directive || 'index, follow').slice(0, 60),
+        String(r.og_image_url || '/assets/optimized/hero.webp').slice(0, 500),
+        Math.min(1, Math.max(0.1, Number(r.sitemap_priority) || 0.8)),
+        ['daily', 'weekly', 'monthly', 'yearly'].includes(r.change_freq) ? r.change_freq : 'weekly',
+      ]
+    );
+    const seoRoutes = await queryDb('SELECT * FROM site_seo_routes ORDER BY route_path ASC');
+    return res.json({ ok: true, seoRoutes });
+  } catch (err) {
+    console.error('save seo route error:', err.message);
+    return res.status(500).json({ error: 'Failed to save SEO route.' });
+  }
+});
+
+app.post('/api/admin/seo-routes/reset', requireAdmin, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  const defaults = Array.isArray(req.body?.routes) ? req.body.routes.slice(0, 50) : [];
+  try {
+    for (const r of defaults) {
+      if (!r?.route_path) continue;
+      await queryDb(
+        `INSERT INTO site_seo_routes
+           (route_path, meta_title, meta_description, focus_keywords, robots_directive, og_image_url, sitemap_priority, change_freq)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           meta_title = VALUES(meta_title),
+           meta_description = VALUES(meta_description),
+           focus_keywords = VALUES(focus_keywords),
+           robots_directive = VALUES(robots_directive),
+           og_image_url = VALUES(og_image_url),
+           sitemap_priority = VALUES(sitemap_priority),
+           change_freq = VALUES(change_freq)`,
+        [
+          String(r.route_path).slice(0, 120),
+          String(r.meta_title || '').slice(0, 160),
+          String(r.meta_description || '').slice(0, 320),
+          String(r.focus_keywords || '').slice(0, 500),
+          String(r.robots_directive || 'index, follow').slice(0, 60),
+          String(r.og_image_url || '/assets/optimized/hero.webp').slice(0, 500),
+          Math.min(1, Math.max(0.1, Number(r.sitemap_priority) || 0.8)),
+          ['daily', 'weekly', 'monthly', 'yearly'].includes(r.change_freq) ? r.change_freq : 'weekly',
+        ]
+      );
+    }
+    const seoRoutes = await queryDb('SELECT * FROM site_seo_routes ORDER BY route_path ASC');
+    return res.json({ ok: true, seoRoutes });
+  } catch (err) {
+    console.error('reset seo routes error:', err.message);
+    return res.status(500).json({ error: 'Failed to reset SEO routes.' });
   }
 });
 

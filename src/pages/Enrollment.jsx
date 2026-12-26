@@ -342,6 +342,7 @@ export default function Enrollment() {
       const applicationId = saved?.requestRef || `BNA-26-${Date.now().toString().slice(-6)}`;
       const record = {
         applicationId,
+        emailed: Boolean(saved?.emailed),
         submittedAt: new Date().toLocaleString('en-PK', {
           dateStyle: 'medium',
           timeStyle: 'short',
@@ -470,6 +471,12 @@ export default function Enrollment() {
                   <p>
                     Submitted on {submittedRecord.submittedAt} • Status:{' '}
                     <strong>Pending Academic Review</strong>
+                    {submittedRecord.emailed && (
+                      <>
+                        {' '}
+                        • Confirmation email sent to <strong>{submittedRecord.data.email}</strong>
+                      </>
+                    )}
                   </p>
                 </div>
                 <div className="bna-enr-app-id">{submittedRecord.applicationId}</div>
