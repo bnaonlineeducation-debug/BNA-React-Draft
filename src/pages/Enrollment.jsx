@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import '../styles/Enrollment.css';
 import { generateEnrollmentPdf } from '../utils/generateEnrollmentPdf';
+import { submitEnrollmentRequest } from '../utils/bnaApi';
 
 const STEPS = [
   { num: '01', title: 'Student Information' },
@@ -205,6 +206,7 @@ export default function Enrollment() {
   const [formData, setFormData] = useState(INITIAL_FORM);
   const [stepError, setStepError] = useState('');
   const [submittedRecord, setSubmittedRecord] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   function updateField(name, value) {
     setFormData((prev) => ({ ...prev, [name]: value }));
@@ -324,34 +326,49 @@ export default function Enrollment() {
     setCurrentStep((prev) => Math.max(0, prev - 1));
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
+    if (isSubmitting) return;
     const err = validateStep(8);
     if (err) {
       setStepError(err);
       return;
     }
 
-    const applicationId = `BNA-26-${Date.now().toString().slice(-6)}`;
-    const record = {
-      applicationId,
-      submittedAt: new Date().toLocaleString('en-PK', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      }),
-      data: { ...formData },
-    };
-
+    setStepError('');
+    setIsSubmitting(true);
     try {
-      const existing = JSON.parse(localStorage.getItem('bna_enrollment_submissions_v1') || '[]');
-      localStorage.setItem('bna_enrollment_submissions_v1', JSON.stringify([record, ...existing]));
-    } catch {
-      // ignore storage errors
-    }
+      const saved = await submitEnrollmentRequest(formData);
+      const applicationId = saved?.requestRef || `BNA-26-${Date.now().toString().slice(-6)}`;
+      const record = {
+        applicationId,
+        submittedAt: new Date().toLocaleString('en-PK', {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        }),
+        data: { ...formData },
+      };
 
-    setSubmittedRecord(record);
-    generateEnrollmentPdf(record);
-    window.scrollTo({ top: 180, behavior: 'smooth' });
+      try {
+        const existing = JSON.parse(localStorage.getItem('bna_enrollment_submissions_v1') || '[]');
+        localStorage.setItem('bna_enrollment_submissions_v1', JSON.stringify([record, ...existing]));
+      } catch {
+        // ignore storage errors
+      }
+
+      setSubmittedRecord(record);
+      generateEnrollmentPdf(record);
+      window.scrollTo({ top: 180, behavior: 'smooth' });
+    } catch (submitErr) {
+      setStepError(
+        submitErr?.message ||
+          'Could not submit your application right now. Please check your connection and try again.'
+      );
+      const formEl = document.getElementById('bna-enrollment-workbench');
+      if (formEl) formEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   function handleNewApplication() {
@@ -1153,9 +1170,12 @@ export default function Enrollment() {
                       <i className="fa-solid fa-arrow-right" aria-hidden="true"></i>
                     </button>
                   ) : (
-                    <button type="submit" className="bna-enr-btn-submit">
-                      <i className="fa-solid fa-paper-plane" aria-hidden="true"></i> SUBMIT
-                      APPLICATION
+                    <button type="submit" className="bna-enr-btn-submit" disabled={isSubmitting}>
+                      <i
+                        className={isSubmitting ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-paper-plane'}
+                        aria-hidden="true"
+                      ></i>{' '}
+                      {isSubmitting ? 'SUBMITTING...' : 'SUBMIT APPLICATION'}
                     </button>
                   )}
                 </div>

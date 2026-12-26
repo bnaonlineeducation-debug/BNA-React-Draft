@@ -900,6 +900,44 @@ export async function fetchAdminOverview() {
   }
 }
 
+export async function submitEnrollmentRequest(payload) {
+  try {
+    return await apiRequest('/api/enrollments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    // Never hide real server errors (400/429/500/503) — let the form show them clearly
+    if (err?.isServerResponse && err.status !== 404) {
+      throw err;
+    }
+    // Pure offline preview fallback: save into the same local store AdminPortal reads
+    const db = readLocalDb();
+    const requestRef = `BNA-26-${Date.now().toString().slice(-6)}`;
+    const newRow = {
+      id: Date.now(),
+      request_ref: requestRef,
+      full_name: String(payload.fullName || '').trim(),
+      father_guardian_name: String(payload.fatherGuardianName || payload.guardianName || '').trim(),
+      email: String(payload.email || '').trim().toLowerCase(),
+      whatsapp: String(payload.studentPhone || payload.whatsapp || '').trim(),
+      school_college: String(payload.schoolCollege || '').trim(),
+      grade: String(payload.currentClass || payload.grade || '').trim(),
+      program: String(payload.program || 'AKU-EB Science Group')
+        .replace(/-/g, ' ')
+        .trim(),
+      subjects_json: Array.isArray(payload.selectedSubjects) ? payload.selectedSubjects : [],
+      status: 'pending',
+      assigned_bna_id: null,
+      assigned_class_code: null,
+      created_at: new Date().toISOString(),
+    };
+    db.enrollments.unshift(newRow);
+    writeLocalDb(db);
+    return { ok: true, id: newRow.id, requestRef, status: 'pending', offline: true };
+  }
+}
+
 export async function approveEnrollmentRequest(enrollmentId, payload) {
   try {
     return await apiRequest(`/api/admin/enrollments/${enrollmentId}/approve`, {

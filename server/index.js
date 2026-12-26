@@ -560,6 +560,104 @@ app.post('/api/auth/login', checkAuthRateLimit, async (req, res) => {
   }
 });
 
+// ---------- Public Student Enrollment Submission ----------
+const enrollmentSubmitAttempts = new Map();
+const ENR_WINDOW_MS = 10 * 60 * 1000;
+const ENR_MAX_ATTEMPTS = 12;
+
+function checkEnrollmentRateLimit(req, res, next) {
+  const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
+  const now = Date.now();
+  const entry = enrollmentSubmitAttempts.get(ip);
+  if (!entry || now - entry.windowStart > ENR_WINDOW_MS) {
+    enrollmentSubmitAttempts.set(ip, { count: 1, windowStart: now });
+    return next();
+  }
+  entry.count += 1;
+  if (entry.count > ENR_MAX_ATTEMPTS) {
+    const retrySec = Math.max(1, Math.ceil((ENR_WINDOW_MS - (now - entry.windowStart)) / 1000));
+    res.setHeader('Retry-After', String(retrySec));
+    return res.status(429).json({
+      error: `Too many enrollment submissions from this network. Please wait ${retrySec} seconds and try again.`,
+    });
+  }
+  return next();
+}
+
+app.post('/api/enrollments', checkEnrollmentRateLimit, async (req, res) => {
+  if (!dbPool) {
+    return res.status(503).json({
+      error: 'Database is not connected on the server yet. Your application could not be saved.',
+    });
+  }
+
+  const body = req.body || {};
+  const fullName = String(body.fullName || '').trim().slice(0, 140);
+  const fatherGuardianName = String(body.fatherGuardianName || body.guardianName || '')
+    .trim()
+    .slice(0, 140);
+  const email = String(body.email || '').trim().toLowerCase().slice(0, 160);
+  const whatsapp = String(body.studentPhone || body.whatsapp || body.parentPhone || '')
+    .trim()
+    .slice(0, 32);
+  const schoolCollege = String(body.schoolCollege || '').trim().slice(0, 190);
+  const grade = String(body.currentClass || body.grade || '').trim().slice(0, 60);
+  const rawProgram = String(body.program || 'AKU-EB Science Group').trim();
+  const program = rawProgram.replace(/-/g, ' ').replace(/\s+/g, ' ').slice(0, 120);
+  const subjects = Array.isArray(body.selectedSubjects)
+    ? body.selectedSubjects.map((s) => String(s || '').trim().slice(0, 80)).filter(Boolean).slice(0, 20)
+    : [];
+
+  if (!fullName || !email || !email.includes('@') || !grade) {
+    return res.status(400).json({
+      error: 'Full name, valid email address, and current class are required.',
+    });
+  }
+
+  const requestRef = `BNA-26-${Date.now().toString().slice(-5)}${crypto.randomInt(10, 99)}`;
+
+  try {
+    const result = await queryDb(
+      `INSERT INTO enrollments
+         (request_ref, full_name, father_guardian_name, email, whatsapp, school_college, grade, program, subjects_json, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
+      [
+        requestRef,
+        fullName,
+        fatherGuardianName,
+        email,
+        whatsapp,
+        schoolCollege,
+        grade,
+        program,
+        JSON.stringify(subjects),
+      ]
+    );
+    return res.status(201).json({
+      ok: true,
+      id: Number(result?.insertId || 0),
+      requestRef,
+      status: 'pending',
+    });
+  } catch (err) {
+    const code = getSafeDbErrorCode(err);
+    console.error('enrollment submit error:', code, err.message);
+    if (err?.code === 'ER_NO_SUCH_TABLE') {
+      return res.status(503).json({
+        error: 'The enrollments table has not been imported into the database yet.',
+      });
+    }
+    if (SAFE_DB_ERROR_CODES.has(code)) {
+      return res.status(503).json({
+        error: 'Database is not reachable right now. Please try submitting again shortly.',
+      });
+    }
+    return res.status(500).json({
+      error: 'Could not save your enrollment request right now. Please try again.',
+    });
+  }
+});
+
 // ---------- Admin-Only Route Guard ----------
 async function requireAdmin(req, res, next) {
   const verifiedUser = await resolveSessionFromHeader(req);
