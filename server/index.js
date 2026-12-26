@@ -178,21 +178,50 @@ const DATABASE_URL = String(process.env.DATABASE_URL || '').trim();
 let dbPool = null;
 let dbMode = 'offline';
 
-if (process.env.DB_NAME && process.env.DB_USER) {
+const DB_HOST_ENV = String(process.env.DB_HOST || '127.0.0.1').trim();
+const DB_PORT_ENV = Number(String(process.env.DB_PORT || '3306').trim()) || 3306;
+const DB_USER_ENV = String(process.env.DB_USER || '').trim();
+const DB_NAME_ENV = String(process.env.DB_NAME || '').trim();
+const DB_PASSWORD_ENV = String(process.env.DB_PASSWORD || '');
+
+if (DB_NAME_ENV && DB_USER_ENV) {
   dbPool = mysql.createPool({
-    host: process.env.DB_HOST || '127.0.0.1',
-    port: Number(process.env.DB_PORT || 3306),
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD || '',
-    database: process.env.DB_NAME,
+    host: DB_HOST_ENV || '127.0.0.1',
+    port: DB_PORT_ENV,
+    user: DB_USER_ENV,
+    password: DB_PASSWORD_ENV,
+    database: DB_NAME_ENV,
     waitForConnections: true,
     connectionLimit: 10,
+    connectTimeout: 8000,
     charset: 'utf8mb4',
   });
   dbMode = 'DB_* env';
 } else if (DATABASE_URL && /^mysqls?:\/\//i.test(DATABASE_URL)) {
-  dbPool = mysql.createPool(DATABASE_URL);
+  dbPool = mysql.createPool({ uri: DATABASE_URL, connectTimeout: 8000 });
   dbMode = 'DATABASE_URL';
+}
+
+const SAFE_DB_ERROR_CODES = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'ETIMEDOUT',
+  'EHOSTUNREACH',
+  'ECONNRESET',
+  'ER_ACCESS_DENIED_ERROR',
+  'ER_ACCESS_DENIED_NO_PASSWORD_ERROR',
+  'ER_DBACCESS_DENIED_ERROR',
+  'ER_BAD_DB_ERROR',
+  'ER_NOT_SUPPORTED_AUTH_MODE',
+  'PROTOCOL_CONNECTION_LOST',
+  'HANDSHAKE_NO_SSL_SUPPORT',
+  'HANDSHAKE_SSL_ERROR',
+]);
+
+function getSafeDbErrorCode(err) {
+  const code = String(err?.code || '').trim().toUpperCase();
+  if (SAFE_DB_ERROR_CODES.has(code)) return code;
+  return 'CONNECTION_FAILED';
 }
 
 async function queryDb(sql, params = []) {
@@ -292,12 +321,21 @@ function buildServerRolePrompt({ verifiedUser, pathname, basePrompt }) {
 // ---------- Routes ----------
 app.get('/api/health', async (_req, res) => {
   let dbConnected = false;
+  let dbErrorCode = null;
+  let schemaReady = false;
   if (dbPool) {
     try {
       await queryDb('SELECT 1 AS ok');
       dbConnected = true;
-    } catch {
+      try {
+        await queryDb('SELECT 1 FROM admins LIMIT 1');
+        schemaReady = true;
+      } catch {
+        schemaReady = false;
+      }
+    } catch (err) {
       dbConnected = false;
+      dbErrorCode = getSafeDbErrorCode(err);
     }
   }
   res.json({
@@ -305,6 +343,8 @@ app.get('/api/health', async (_req, res) => {
     dbConfigured: Boolean(dbPool),
     dbMode,
     dbConnected,
+    ...(dbPool && !dbConnected && dbErrorCode ? { dbErrorCode } : {}),
+    ...(dbConnected ? { schemaReady } : {}),
     adminEnvConfigured: Boolean(ADMIN_ENV_ID && ADMIN_ENV_PASSWORD),
     aiConfigured: Boolean(GROQ_API_KEY),
     model: GROQ_MODEL,
@@ -506,7 +546,16 @@ app.post('/api/auth/login', checkAuthRateLimit, async (req, res) => {
       },
     });
   } catch (err) {
-    console.error('login error:', err.message);
+    const code = getSafeDbErrorCode(err);
+    console.error('login error:', code, err.message);
+    if (SAFE_DB_ERROR_CODES.has(code)) {
+      return res.status(503).json({
+        error:
+          role === 'admin'
+            ? 'Database is not reachable right now. Double-check your Admin ID/password, or fix your Hostinger DB_* variables.'
+            : 'Database is not reachable right now. Please try again once the site database is connected.',
+      });
+    }
     return res.status(500).json({ error: 'Authentication service failed.' });
   }
 });
