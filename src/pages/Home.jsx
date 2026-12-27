@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import AnimatedCounter from '../BNAComponents/AnimatedCounter';
 import LazyImage from '../BNAComponents/LazyImage';
 import BlueprintCtaBlock from '../BNAComponents/BlueprintCtaBlock';
+import BlueprintAlertModal from '../BNAComponents/BlueprintAlertModal';
 import '../styles/Home.css';
 
 /**
@@ -180,7 +181,7 @@ export default function Home() {
       avatar: '/assets/optimized/student-reviews/Ayan Ather.webp',
       comment:
         "It was a great experience. Every teacher was incredibly hardworking. The way Maths' teacher taught mathematics with practical examples was exceptional, and Sir Hadid was a fantastic help in learning English. Physics teacher taught physics deeply, and his shortcut formulae were truly time-saving.",
-      rating: 4.5,
+        rating: 4.5,
       institution: 'BE CIS, NED University',
     },
     {
@@ -200,14 +201,20 @@ export default function Home() {
       avatar: '/assets/optimized/student-reviews/Kinza.webp',
       comment:
         "BNA doesn't feel like a typical online academy. The teaching is engaging, the explanations are clear, and there's always something that makes you think beyond the textbook. It has helped me become more confident and curious about what I'm learning.",
-      rating: 4,
+        rating: 4,
       institution: 'Aga Khan Higher Secondary School, K...',
     },
   ];
 
   return (
-    <main className="bna-home-wrapper">
-      {/* 1. HERO SECTION */}
+    <>
+      <BlueprintAlertModal
+        imageSrc="/assets/optimized/blueprint.webp"
+        imageAlt="BNA Exam Blueprints and Topical Solved Past Papers"
+        mode="always"
+      />
+      <main className="bna-home-wrapper">
+        {/* 1. HERO SECTION */}
       <section className="bna-hero-section">
         <div className="bna-hero-content">
           <p className="bna-hero-kicker">AKU-EB Learning · Grades 9 to 12</p>
@@ -287,6 +294,62 @@ export default function Home() {
         </div>
       </section>
 
+        {/* Founders Section */}
+        {/* 6.5 FOUNDERS SECTION */}
+        <section className="bna-founder-section" aria-labelledby="bna-founder-heading">
+          <div className="bna-founder-card">
+            {/* Left Royal Blue Visual Panel */}
+            <div className="bna-founder-visual">
+              <div className="bna-founder-photo-wrap">
+                <LazyImage
+                  src="/assets/optimized/director.webp"
+                  alt="Junaid Ahmed, Founder & Director of Brilliance Nexus Academy"
+                  className="bna-founder-photo"
+                />
+              </div>
+    
+              <div className="bna-founder-badge-tile" aria-hidden="true">
+                <i className="fa-solid fa-graduation-cap"></i>
+              </div>
+            </div>
+    
+            {/* Right Editorial Content Panel */}
+            <div className="bna-founder-content">
+              <span className="bna-founder-pill">
+                <i className="fa-solid fa-circle-dot" aria-hidden="true"></i> FROM THE FOUNDER
+              </span>
+    
+              <h2 id="bna-founder-heading" className="bna-founder-title">
+                Built Around <br />
+                the Student, <span className="bna-founder-accent">Not</span> <br />
+                <span className="bna-founder-accent">Just the Syllabus.</span>
+              </h2>
+    
+              <p className="bna-founder-lead">
+                Brilliance Nexus Academy is built to make learning more purposeful: understand deeply, practise intelligently, evaluate honestly and keep improving.
+              </p>
+    
+              <hr className="bna-founder-divider" />
+    
+              <div className="bna-founder-footer-row">
+                <div className="bna-founder-bio">
+                  <h3 className="bna-founder-name">Junaid Ahmed</h3>
+                  <p className="bna-founder-role">Founder &amp; Director, Brilliance Nexus Academy</p>
+                  <p className="bna-founder-location">
+                    <i className="fa-solid fa-location-dot" aria-hidden="true"></i> England, UK
+                  </p>
+                  <p className="bna-founder-vision">
+                    Leading BNA&apos;s academic vision around conceptual learning, meaningful assessment, accountability and long-term student growth.
+                  </p>
+                </div>
+    
+                <div className="bna-founder-quote-mark" aria-hidden="true">
+                  <i className="fa-solid fa-quote-right"></i>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
       {/* 2. WHAT WE OFFER */}
       <section className="bna-offer-section">
         <div className="bna-section-tag">WHAT WE OFFER</div>
@@ -432,62 +495,6 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Founders Section */}
-      {/* 6.5 FOUNDERS SECTION */}
-      <section className="bna-founder-section" aria-labelledby="bna-founder-heading">
-        <div className="bna-founder-card">
-          {/* Left Royal Blue Visual Panel */}
-          <div className="bna-founder-visual">
-            <div className="bna-founder-photo-wrap">
-              <LazyImage
-                src="/assets/optimized/director.webp"
-                alt="Junaid Ahmed, Founder & Director of Brilliance Nexus Academy"
-                className="bna-founder-photo"
-              />
-            </div>
-
-            <div className="bna-founder-badge-tile" aria-hidden="true">
-              <i className="fa-solid fa-graduation-cap"></i>
-            </div>
-          </div>
-
-          {/* Right Editorial Content Panel */}
-          <div className="bna-founder-content">
-            <span className="bna-founder-pill">
-              <i className="fa-solid fa-circle-dot" aria-hidden="true"></i> FROM THE FOUNDER
-            </span>
-
-            <h2 id="bna-founder-heading" className="bna-founder-title">
-              Built Around <br />
-              the Student, <span className="bna-founder-accent">Not</span> <br />
-              <span className="bna-founder-accent">Just the Syllabus.</span>
-            </h2>
-
-            <p className="bna-founder-lead">
-              Brilliance Nexus Academy is built to make learning more purposeful: understand deeply, practise intelligently, evaluate honestly and keep improving.
-            </p>
-
-            <hr className="bna-founder-divider" />
-
-            <div className="bna-founder-footer-row">
-              <div className="bna-founder-bio">
-                <h3 className="bna-founder-name">Junaid Ahmed</h3>
-                <p className="bna-founder-role">Founder &amp; Director, Brilliance Nexus Academy</p>
-                <p className="bna-founder-location">
-                  <i className="fa-solid fa-location-dot" aria-hidden="true"></i> England, UK
-                </p>
-                <p className="bna-founder-vision">
-                  Leading BNA&apos;s academic vision around conceptual learning, meaningful assessment, accountability and long-term student growth.
-                </p>
-              </div>
-
-              <div className="bna-founder-quote-mark" aria-hidden="true">
-                <i className="fa-solid fa-quote-right"></i>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
 
       {/* 7. CONTINUE LEARNING BEYOND BNA (YOUTUBE) */}
       <section className="bna-youtube-banner">
@@ -571,6 +578,7 @@ export default function Home() {
           </div>
         </div>
       </section>
-    </main>
+      </main>
+    </>
   );
 }
