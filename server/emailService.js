@@ -29,6 +29,9 @@ function getMailConfig() {
       transportOptions: {
         service: 'gmail',
         auth: { user: smtpUser, pass: smtpPass },
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 10000,
       },
       fromEmail,
     };
@@ -41,6 +44,9 @@ function getMailConfig() {
       port: smtpPort,
       secure: smtpPort === 465,
       auth: { user: smtpUser, pass: smtpPass },
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 10000,
     },
     fromEmail,
   };

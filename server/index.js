@@ -17,6 +17,7 @@ import {
   mapOrderRow,
   mapPastPaperRow,
   mapResourceRow,
+  normalizeEnrollmentRow,
 } from './dbMappers.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -226,6 +227,11 @@ const SAFE_DB_ERROR_CODES = new Set([
   'ER_BAD_DB_ERROR',
   'ER_NOT_SUPPORTED_AUTH_MODE',
   'PROTOCOL_CONNECTION_LOST',
+  'ER_NO_SUCH_TABLE',
+  'ER_BAD_FIELD_ERROR',
+  'ER_NO_DEFAULT_FOR_FIELD',
+  'ER_DATA_TOO_LONG',
+  'ER_DUP_ENTRY',
   'HANDSHAKE_NO_SSL_SUPPORT',
   'HANDSHAKE_SSL_ERROR',
 ]);
@@ -234,6 +240,26 @@ function getSafeDbErrorCode(err) {
   const code = String(err?.code || '').trim().toUpperCase();
   if (SAFE_DB_ERROR_CODES.has(code)) return code;
   return 'CONNECTION_FAILED';
+}
+
+let cachedEnrollmentSchema = null;
+async function detectEnrollmentsSchema() {
+  if (cachedEnrollmentSchema) return cachedEnrollmentSchema;
+  try {
+    const cols = await queryDb('SHOW COLUMNS FROM enrollments');
+    const names = new Set(cols.map((c) => String(c.Field || '').toLowerCase()));
+    if (names.has('request_ref') && names.has('full_name')) {
+      cachedEnrollmentSchema = 'fresh';
+    } else if (names.has('application_no') && names.has('student_name')) {
+      cachedEnrollmentSchema = 'legacy';
+    } else {
+      cachedEnrollmentSchema = 'unknown';
+    }
+    return cachedEnrollmentSchema;
+  } catch (err) {
+    if (err?.code === 'ER_NO_SUCH_TABLE') return 'missing';
+    return 'error';
+  }
 }
 
 async function queryDb(sql, params = []) {
@@ -335,6 +361,8 @@ app.get('/api/health', async (_req, res) => {
   let dbConnected = false;
   let dbErrorCode = null;
   let schemaReady = false;
+  let enrollmentsSchema = null;
+  let enrollmentsCount = null;
   if (dbPool) {
     try {
       await queryDb('SELECT 1 AS ok');
@@ -344,6 +372,15 @@ app.get('/api/health', async (_req, res) => {
         schemaReady = true;
       } catch {
         schemaReady = false;
+      }
+      enrollmentsSchema = await detectEnrollmentsSchema();
+      if (enrollmentsSchema === 'fresh' || enrollmentsSchema === 'legacy') {
+        try {
+          const cntRows = await queryDb('SELECT COUNT(*) AS cnt FROM enrollments');
+          enrollmentsCount = Number(cntRows[0]?.cnt || 0);
+        } catch {
+          enrollmentsCount = null;
+        }
       }
     } catch (err) {
       dbConnected = false;
@@ -356,7 +393,7 @@ app.get('/api/health', async (_req, res) => {
     dbMode,
     dbConnected,
     ...(dbPool && !dbConnected && dbErrorCode ? { dbErrorCode } : {}),
-    ...(dbConnected ? { schemaReady } : {}),
+    ...(dbConnected ? { schemaReady, enrollmentsSchema, enrollmentsCount } : {}),
     adminEnvConfigured: Boolean(ADMIN_ENV_ID && ADMIN_ENV_PASSWORD),
     emailConfigured: isEmailConfigured(),
     aiConfigured: Boolean(GROQ_API_KEY),
@@ -630,22 +667,92 @@ app.post('/api/enrollments', checkEnrollmentRateLimit, async (req, res) => {
   const requestRef = `BNA-26-${Date.now().toString().slice(-5)}${crypto.randomInt(10, 99)}`;
 
   try {
-    const result = await queryDb(
-      `INSERT INTO enrollments
-         (request_ref, full_name, father_guardian_name, email, whatsapp, school_college, grade, program, subjects_json, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
-      [
-        requestRef,
-        fullName,
-        fatherGuardianName,
-        email,
-        whatsapp,
-        schoolCollege,
-        grade,
-        program,
-        JSON.stringify(subjects),
-      ]
-    );
+    const schema = await detectEnrollmentsSchema();
+    let result;
+    if (schema === 'missing') {
+      return res.status(503).json({
+        error: 'The enrollments table has not been imported into the database yet.',
+      });
+    }
+    if (schema === 'legacy') {
+      const genderRaw = String(body.gender || '').trim().toLowerCase();
+      const gender = ['male', 'female', 'prefer-not-to-say'].includes(
+        genderRaw.replace(/\s+/g, '-')
+      )
+        ? genderRaw.replace(/\s+/g, '-')
+        : '';
+      const prefRaw = String(body.preferredContact || '').trim().toLowerCase();
+      const preferredContact =
+        prefRaw.includes('whatsapp')
+          ? 'whatsapp'
+          : prefRaw.includes('phone')
+            ? 'phone'
+            : prefRaw.includes('email')
+              ? 'email'
+              : '';
+      const goals = Array.isArray(body.goals) ? body.goals.join(', ') : String(body.goals || '');
+      const dob = /^\d{4}-\d{2}-\d{2}$/.test(String(body.dob || '').trim())
+        ? String(body.dob).trim()
+        : null;
+      result = await queryDb(
+        `INSERT INTO enrollments
+           (application_no, student_name, father_guardian_name, date_of_birth, gender,
+            current_class, school_college, board, ssc_result, hssc_result, program,
+            subject_selection, heard_about, student_phone, guardian_phone, email, city,
+            preferred_contact, residential_address, area_town, address_city, guardian_name,
+            guardian_relationship, guardian_occupation, guardian_contact, learning_goals,
+            declaration_accepted, student_photo_path, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
+        [
+          requestRef,
+          fullName.slice(0, 120),
+          fatherGuardianName.slice(0, 120),
+          dob,
+          gender,
+          grade,
+          schoolCollege || 'Not Provided',
+          String(body.board || '').slice(0, 80),
+          String(body.sscResult || '').slice(0, 80),
+          String(body.hsscResult || '').slice(0, 80),
+          program.slice(0, 100),
+          subjects.join(', ').slice(0, 500),
+          String(body.heardAbout || '').slice(0, 120),
+          whatsapp.slice(0, 30),
+          String(body.parentPhone || '').slice(0, 30),
+          email,
+          String(body.contactCity || '').slice(0, 100),
+          preferredContact,
+          String(body.residentialAddress || 'Not Provided'),
+          String(body.areaTown || '').slice(0, 120),
+          String(body.addressCity || '').slice(0, 100),
+          String(body.guardianName || fatherGuardianName || '').slice(0, 120),
+          String(body.guardianRelationship || '').slice(0, 80),
+          String(body.guardianOccupation || '').slice(0, 120),
+          String(body.guardianContact || '').slice(0, 30),
+          goals,
+          body.declared ? 1 : 0,
+          String(body.photoName || '').slice(0, 500),
+        ]
+      );
+    } else {
+      result = await queryDb(
+        `INSERT INTO enrollments
+           (request_ref, full_name, father_guardian_name, email, whatsapp, school_college, grade, program, subjects_json, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
+        [
+          requestRef,
+          fullName,
+          fatherGuardianName,
+          email,
+          whatsapp,
+          schoolCollege,
+          grade,
+          program,
+          JSON.stringify(subjects),
+        ]
+      );
+    }
+
     const baseOrigin = normalizeOrigin(APP_URL) || `${req.protocol}://${req.get('host')}`;
     const mailRes = await sendEnrollmentReceivedEmail({
       to: email,
@@ -664,6 +771,7 @@ app.post('/api/enrollments', checkEnrollmentRateLimit, async (req, res) => {
       emailReason: mailRes.sent ? null : mailRes.reason || null,
     });
   } catch (err) {
+    cachedEnrollmentSchema = null;
     const code = getSafeDbErrorCode(err);
     console.error('enrollment submit error:', code, err.message);
     if (err?.code === 'ER_NO_SUCH_TABLE') {
@@ -671,9 +779,19 @@ app.post('/api/enrollments', checkEnrollmentRateLimit, async (req, res) => {
         error: 'The enrollments table has not been imported into the database yet.',
       });
     }
+    if (err?.code === 'ER_BAD_FIELD_ERROR' || err?.code === 'ER_NO_DEFAULT_FOR_FIELD') {
+      return res.status(500).json({
+        error: `Enrollments table column mismatch (${err.code}). Please check db/schema/002_academics_enrollments_classes.sql.`,
+      });
+    }
+    if (err?.code === 'ER_DATA_TOO_LONG') {
+      return res.status(400).json({
+        error: 'One of the form fields is too long. Please shorten it and submit again.',
+      });
+    }
     if (SAFE_DB_ERROR_CODES.has(code)) {
       return res.status(503).json({
-        error: 'Database is not reachable right now. Please try submitting again shortly.',
+        error: `Database error (${code}). Please try submitting again shortly.`,
       });
     }
     return res.status(500).json({
@@ -871,7 +989,7 @@ app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
       live: true,
       emailConfigured: isEmailConfigured(),
       warnings,
-      enrollments,
+      enrollments: enrollments.map(normalizeEnrollmentRow).filter(Boolean),
       orders,
       users,
       classes,
@@ -952,7 +1070,7 @@ app.post('/api/admin/enrollments/:id/approve', requireAdmin, async (req, res) =>
 
   try {
     const rows = await queryDb('SELECT * FROM enrollments WHERE id = ? LIMIT 1', [enrollmentId]);
-    const enr = rows[0];
+    const enr = normalizeEnrollmentRow(rows[0]);
     if (!enr) return res.status(404).json({ error: 'Enrollment request not found.' });
 
     const hash = hashPassword(password);
@@ -989,16 +1107,30 @@ app.post('/api/admin/enrollments/:id/approve', requireAdmin, async (req, res) =>
       loginUrl,
     });
 
-    await queryDb(
-      mailRes.sent
-        ? `UPDATE enrollments
-           SET status = 'approved', assigned_bna_id = ?, assigned_class_code = ?, emailed_at = NOW()
-           WHERE id = ?`
-        : `UPDATE enrollments
-           SET status = 'approved', assigned_bna_id = ?, assigned_class_code = ?
-           WHERE id = ?`,
-      [bnaId, classCode, enrollmentId]
-    );
+    const schema = await detectEnrollmentsSchema();
+    if (schema === 'legacy') {
+      await queryDb(
+        mailRes.sent
+          ? `UPDATE enrollments
+             SET status = 'approved', bna_id = ?, approved_at = NOW(), welcome_email_status = 'sent', welcome_email_sent_at = NOW()
+             WHERE id = ?`
+          : `UPDATE enrollments
+             SET status = 'approved', bna_id = ?, approved_at = NOW()
+             WHERE id = ?`,
+        [bnaId, enrollmentId]
+      );
+    } else {
+      await queryDb(
+        mailRes.sent
+          ? `UPDATE enrollments
+             SET status = 'approved', assigned_bna_id = ?, assigned_class_code = ?, emailed_at = NOW()
+             WHERE id = ?`
+          : `UPDATE enrollments
+             SET status = 'approved', assigned_bna_id = ?, assigned_class_code = ?
+             WHERE id = ?`,
+        [bnaId, classCode, enrollmentId]
+      );
+    }
 
     return res.json({
       ok: true,

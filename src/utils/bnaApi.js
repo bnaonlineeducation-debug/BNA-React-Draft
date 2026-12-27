@@ -914,7 +914,16 @@ export async function submitEnrollmentRequest(payload) {
     if (err?.isServerResponse && err.status !== 404) {
       throw err;
     }
-    // Pure offline preview fallback: save into the same local store AdminPortal reads
+    const isLocalHost =
+      typeof window !== 'undefined' &&
+      /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname || '');
+    if (!isLocalHost) {
+      throw new Error(
+        'Could not reach the enrollment server (/api/enrollments). Please verify the website backend is running and try again.',
+        { cause: err }
+      );
+    }
+    // Pure offline localhost preview fallback: save into the same local store AdminPortal reads
     const db = readLocalDb();
     const requestRef = `BNA-26-${Date.now().toString().slice(-6)}`;
     const newRow = {

@@ -163,3 +163,33 @@ export function mapOrderRow(row, items = []) {
     created_at: row.created_at,
   };
 }
+
+export function normalizeEnrollmentRow(row) {
+  if (!row) return null;
+  const rawSubjects = row.subjects_json ?? row.subject_selection ?? [];
+  const subjects = Array.isArray(rawSubjects)
+    ? rawSubjects
+    : typeof rawSubjects === 'string' && rawSubjects.trim().startsWith('[')
+      ? safeJsonParse(rawSubjects, [])
+      : typeof rawSubjects === 'string' && rawSubjects.trim()
+        ? rawSubjects.split(',').map((s) => s.trim()).filter(Boolean)
+        : [];
+  return {
+    ...row,
+    id: Number(row.id),
+    request_ref: row.request_ref || row.application_no || `ENR-${row.id}`,
+    full_name: row.full_name || row.student_name || '',
+    father_guardian_name: row.father_guardian_name || row.guardian_name || '',
+    email: row.email || '',
+    whatsapp: row.whatsapp || row.student_phone || row.guardian_phone || '',
+    school_college: row.school_college || '',
+    grade: row.grade || row.current_class || '',
+    program: row.program || '',
+    subjects_json: subjects,
+    status: row.status || 'pending',
+    assigned_bna_id: row.assigned_bna_id || row.bna_id || null,
+    assigned_class_code: row.assigned_class_code || null,
+    emailed_at: row.emailed_at || row.welcome_email_sent_at || null,
+    created_at: row.created_at || null,
+  };
+}
