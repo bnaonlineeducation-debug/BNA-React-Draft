@@ -2037,6 +2037,1037 @@ app.post('/api/admin/seo-routes/reset', requireAdmin, async (req, res) => {
   }
 });
 
+// ---------- Teacher & Student Portal Auth Guards & Helpers ----------
+async function requireTeacher(req, res, next) {
+  const verifiedUser = await resolveSessionFromHeader(req);
+  if (!verifiedUser) {
+    return res.status(401).json({ error: 'Please sign in as a Teacher.' });
+  }
+  if (verifiedUser.role !== 'teacher') {
+    return res.status(403).json({ error: 'Teacher account access required.' });
+  }
+  req.teacherUser = verifiedUser;
+  return next();
+}
+
+async function requireStudent(req, res, next) {
+  const verifiedUser = await resolveSessionFromHeader(req);
+  if (!verifiedUser) {
+    return res.status(401).json({ error: 'Please sign in as a Student.' });
+  }
+  if (verifiedUser.role !== 'student') {
+    return res.status(403).json({ error: 'Student account access required.' });
+  }
+  req.studentUser = verifiedUser;
+  return next();
+}
+
+function makePlaceholders(arr) {
+  return arr.map(() => '?').join(',');
+}
+
+function parseJsonSafe(raw, fallback) {
+  if (raw == null) return fallback;
+  if (typeof raw === 'object') return raw;
+  try {
+    return JSON.parse(String(raw));
+  } catch {
+    return fallback;
+  }
+}
+
+function formatDateOnly(val) {
+  if (!val) return '';
+  if (val instanceof Date) return val.toISOString().slice(0, 10);
+  return String(val).slice(0, 10);
+}
+
+let cachedAttemptRecordingCols = null;
+async function hasAttemptRecordingColumns() {
+  if (cachedAttemptRecordingCols !== null) return cachedAttemptRecordingCols;
+  try {
+    const cols = await queryDb('SHOW COLUMNS FROM portal_quiz_attempts');
+    const names = new Set(cols.map((c) => String(c.Field || '').toLowerCase()));
+    cachedAttemptRecordingCols = names.has('recording_key') && names.has('recording_status');
+  } catch {
+    cachedAttemptRecordingCols = false;
+  }
+  return cachedAttemptRecordingCols;
+}
+
+function mapQuizRow(q, qQuestions = [], includeAnswers = true) {
+  return {
+    id: Number(q.id),
+    class_code: q.class_code,
+    subject: q.subject || '',
+    teacher_account_id: q.teacher_account_id,
+    title: q.title || '',
+    instructions: q.instructions || '',
+    time_limit_minutes: Number(q.time_limit_minutes) || 15,
+    mode: q.attempt_mode || 'choice',
+    attempt_mode: q.attempt_mode || 'choice',
+    total_marks: Number(q.total_marks) || 0,
+    due_date: formatDateOnly(q.due_date),
+    status: q.status || 'published',
+    is_active: q.status === 'published',
+    created_at: q.created_at || null,
+    questions: qQuestions.map((qq) => {
+      const base = {
+        id: String(qq.id),
+        prompt: qq.prompt || '',
+        options: [qq.option_a || '', qq.option_b || '', qq.option_c || '', qq.option_d || ''],
+        marks: Number(qq.marks) || 1,
+      };
+      if (includeAnswers) base.correctIndex = Number(qq.correct_index) || 0;
+      return base;
+    }),
+  };
+}
+
+function mapAttemptRow(att, quizById, nameById) {
+  const quiz = quizById.get(Number(att.quiz_id));
+  const answers = parseJsonSafe(att.answers_json, {});
+  const questions = quiz?.questions || [];
+  let correctCount = 0;
+  for (const qq of questions) {
+    const picked = answers?.[qq.id];
+    if (picked !== undefined && Number(picked) === Number(qq.correct_index)) {
+      correctCount += 1;
+    }
+  }
+  const violated = Boolean(att.tab_switch_violated);
+  const status = violated
+    ? 'stopped_tab_switch'
+    : att.auto_submitted_reason === 'timed_out'
+      ? 'timed_out'
+      : 'completed';
+  return {
+    id: Number(att.id),
+    quiz_id: Number(att.quiz_id),
+    class_code: quiz?.class_code || '',
+    student_account_id: att.student_account_id,
+    student_name: nameById.get(String(att.student_account_id).toUpperCase()) || att.student_account_id,
+    mode_used: att.mode_used || 'normal',
+    obtained_marks: Number(att.obtained_marks) || 0,
+    total_marks: Number(att.total_marks) || 0,
+    percentage: Number(att.percentage) || 0,
+    correct_count: correctCount,
+    total_questions: questions.length,
+    tab_switch_violated: violated,
+    status,
+    time_taken_seconds: Number(att.duration_seconds) || 0,
+    recording_key: att.recording_key || '',
+    recording_name: att.recording_name || '',
+    recording_mime: att.recording_mime || 'video/webm',
+    recording_size_bytes: Number(att.recording_size_bytes) || 0,
+    recording_duration_seconds: Number(att.recording_duration_seconds) || 0,
+    recording_status: att.recording_status || 'none',
+    answers,
+    submitted_at: att.submitted_at || null,
+  };
+}
+
+async function teacherOwnsClass(teacherAccountId, classCode) {
+  const rows = await queryDb(
+    `SELECT class_code, subject FROM bna_classes
+     WHERE UPPER(class_code) = UPPER(?) AND UPPER(teacher_account_id) = UPPER(?)
+     LIMIT 1`,
+    [classCode, teacherAccountId]
+  );
+  return rows[0] || null;
+}
+
+async function studentInClass(studentAccountId, classCode) {
+  const rows = await queryDb(
+    `SELECT class_code FROM bna_class_students
+     WHERE UPPER(class_code) = UPPER(?) AND UPPER(student_account_id) = UPPER(?)
+     LIMIT 1`,
+    [classCode, studentAccountId]
+  );
+  return Boolean(rows[0]);
+}
+
+async function upsertAssessmentScore({ classCode, subject, sourceType, sourceRefId, title, assessmentDate, totalMarks, studentAccountId, obtainedMarks, remarks = '' }) {
+  const existing = await queryDb(
+    `SELECT id FROM portal_assessments
+     WHERE UPPER(class_code) = UPPER(?) AND source_type = ? AND source_ref_id = ?
+     LIMIT 1`,
+    [classCode, sourceType, sourceRefId]
+  );
+  let assessmentId = existing[0]?.id ? Number(existing[0].id) : 0;
+  if (!assessmentId) {
+    const ins = await queryDb(
+      `INSERT INTO portal_assessments (class_code, subject, source_type, source_ref_id, title, assessment_date, total_marks)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [classCode, subject || '', sourceType, sourceRefId, title.slice(0, 190), assessmentDate, totalMarks]
+    );
+    assessmentId = Number(ins.insertId);
+  } else {
+    await queryDb(
+      `UPDATE portal_assessments SET title = ?, total_marks = ?, assessment_date = ? WHERE id = ?`,
+      [title.slice(0, 190), totalMarks, assessmentDate, assessmentId]
+    );
+  }
+  await queryDb(
+    `INSERT INTO portal_assessment_scores (assessment_id, student_account_id, obtained_marks, remarks)
+     VALUES (?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE obtained_marks = VALUES(obtained_marks), remarks = VALUES(remarks)`,
+    [assessmentId, studentAccountId, obtainedMarks, String(remarks || '').slice(0, 255)]
+  );
+}
+
+// ---------- Teacher Portal Live MySQL Routes ----------
+app.get('/api/teacher/workspace', requireTeacher, async (req, res) => {
+  if (!dbPool) {
+    return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  }
+  const teacherId = String(req.teacherUser.accountId || '').trim().toUpperCase();
+  const warnings = [];
+  try {
+    const classes = await queryDb(
+      `SELECT class_code, title, grade, subject, teacher_account_id, schedule_text, room_note, status, created_at
+       FROM bna_classes
+       WHERE UPPER(teacher_account_id) = ? AND status <> 'archived'
+       ORDER BY created_at DESC`,
+      [teacherId]
+    );
+
+    if (classes.length === 0) {
+      return res.json({
+        classes: [],
+        roster: [],
+        materials: [],
+        assignments: [],
+        submissions: [],
+        attendance: [],
+        marks: [],
+        quizzes: [],
+        quizAttempts: [],
+      });
+    }
+
+    const codes = classes.map((c) => c.class_code);
+    const codePh = makePlaceholders(codes);
+
+    const [rosterRows, materials, assignmentRows, attRows, markRows, quizRows] = await Promise.all([
+      safeAdminQuery(
+        `SELECT cs.class_code, u.account_id, u.full_name, u.email, u.scope, u.grade
+         FROM bna_class_students cs
+         LEFT JOIN users u ON UPPER(u.account_id) = UPPER(cs.student_account_id)
+         WHERE cs.class_code IN (${codePh})
+         ORDER BY u.full_name ASC, cs.student_account_id ASC`,
+        codes,
+        warnings,
+        'roster'
+      ),
+      safeAdminQuery(
+        `SELECT id, class_code, subject, teacher_account_id, title, description, material_type, file_key, file_name, resource_url, created_at
+         FROM portal_materials
+         WHERE class_code IN (${codePh})
+         ORDER BY created_at DESC`,
+        codes,
+        warnings,
+        'portal_materials'
+      ),
+      safeAdminQuery(
+        `SELECT id, class_code, subject, teacher_account_id, title, instructions, due_date, max_marks, attachment_key, attachment_name, attachment_url, created_at
+         FROM portal_assignments
+         WHERE class_code IN (${codePh})
+         ORDER BY created_at DESC`,
+        codes,
+        warnings,
+        'portal_assignments'
+      ),
+      safeAdminQuery(
+        `SELECT r.class_code, r.student_account_id, s.session_date, r.status
+         FROM portal_attendance_records r
+         INNER JOIN portal_attendance_sessions s ON s.id = r.session_id
+         WHERE r.class_code IN (${codePh})
+         ORDER BY s.session_date ASC`,
+        codes,
+        warnings,
+        'portal_attendance'
+      ),
+      safeAdminQuery(
+        `SELECT CONCAT('as-', a.id, '-', sc.student_account_id) AS id,
+                a.class_code, a.subject, sc.student_account_id,
+                a.title AS test_title, a.assessment_date AS test_date,
+                sc.obtained_marks, a.total_marks, a.source_type
+         FROM portal_assessments a
+         INNER JOIN portal_assessment_scores sc ON sc.assessment_id = a.id
+         WHERE a.class_code IN (${codePh})
+         ORDER BY a.assessment_date ASC, a.id ASC`,
+        codes,
+        warnings,
+        'portal_assessments'
+      ),
+      safeAdminQuery(
+        `SELECT * FROM portal_quizzes WHERE class_code IN (${codePh}) ORDER BY created_at DESC`,
+        codes,
+        warnings,
+        'portal_quizzes'
+      ),
+    ]);
+
+    const roster = rosterRows.map((r) => ({
+      class_code: r.class_code,
+      account_id: r.account_id || '',
+      full_name: r.full_name || r.account_id || 'Student',
+      email: r.email || '',
+      scope: r.scope || r.grade || '',
+    })).filter((r) => r.account_id);
+
+    const nameById = new Map(roster.map((r) => [String(r.account_id).toUpperCase(), r.full_name]));
+
+    const assignments = assignmentRows.map((a) => ({
+      ...a,
+      id: Number(a.id),
+      due_date: formatDateOnly(a.due_date),
+      max_marks: Number(a.max_marks) || 25,
+    }));
+
+    let submissions = [];
+    if (assignments.length > 0) {
+      const aIds = assignments.map((a) => a.id);
+      const subRows = await safeAdminQuery(
+        `SELECT * FROM portal_assignment_submissions WHERE assignment_id IN (${makePlaceholders(aIds)})`,
+        aIds,
+        warnings,
+        'portal_assignment_submissions'
+      );
+      submissions = subRows.map((s) => ({
+        ...s,
+        id: Number(s.id),
+        assignment_id: Number(s.assignment_id),
+        returned_marks: s.obtained_marks !== null && s.obtained_marks !== undefined ? Number(s.obtained_marks) : null,
+      }));
+    }
+
+    let quizzes = [];
+    let quizAttempts = [];
+    if (quizRows.length > 0) {
+      const qIds = quizRows.map((q) => Number(q.id));
+      const qPh = makePlaceholders(qIds);
+      const [questionRows, attemptRows] = await Promise.all([
+        safeAdminQuery(
+          `SELECT * FROM portal_quiz_questions WHERE quiz_id IN (${qPh}) ORDER BY sort_order ASC, id ASC`,
+          qIds,
+          warnings,
+          'portal_quiz_questions'
+        ),
+        safeAdminQuery(
+          `SELECT * FROM portal_quiz_attempts WHERE quiz_id IN (${qPh}) ORDER BY submitted_at DESC`,
+          qIds,
+          warnings,
+          'portal_quiz_attempts'
+        ),
+      ]);
+
+      const qsByQuiz = new Map();
+      for (const qq of questionRows) {
+        const key = Number(qq.quiz_id);
+        if (!qsByQuiz.has(key)) qsByQuiz.set(key, []);
+        qsByQuiz.get(key).push(qq);
+      }
+
+      const rawQuizById = new Map();
+      for (const q of quizRows) {
+        rawQuizById.set(Number(q.id), { ...q, questions: qsByQuiz.get(Number(q.id)) || [] });
+      }
+      quizzes = quizRows.map((q) => mapQuizRow(q, qsByQuiz.get(Number(q.id)) || [], true));
+      quizAttempts = attemptRows.map((att) => mapAttemptRow(att, rawQuizById, nameById));
+    }
+
+    return res.json({
+      classes,
+      roster,
+      materials: materials.map((m) => ({ ...m, id: Number(m.id) })),
+      assignments,
+      submissions,
+      attendance: attRows.map((a) => ({
+        class_code: a.class_code,
+        student_account_id: a.student_account_id,
+        session_date: formatDateOnly(a.session_date),
+        status: a.status,
+      })),
+      marks: markRows.map((m) => ({
+        ...m,
+        test_date: formatDateOnly(m.test_date),
+        obtained_marks: Number(m.obtained_marks) || 0,
+        total_marks: Number(m.total_marks) || 0,
+      })),
+      quizzes,
+      quizAttempts,
+      warnings,
+    });
+  } catch (err) {
+    console.error('teacher workspace error:', err.message);
+    return res.status(500).json({ error: 'Failed to load teacher workspace.' });
+  }
+});
+
+app.post('/api/teacher/materials', requireTeacher, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected.' });
+  const classCode = String(req.body?.classCode || '').trim().toUpperCase();
+  const title = String(req.body?.title || '').trim();
+  const description = String(req.body?.description || '').trim();
+  const resourceUrl = String(req.body?.resourceUrl || '').trim();
+  const fileName = String(req.body?.fileName || '').trim();
+  const materialType = String(req.body?.materialType || 'PDF Notes').trim();
+  const subject = String(req.body?.subject || '').trim();
+
+  if (!classCode || !title) {
+    return res.status(400).json({ error: 'Class code and material title are required.' });
+  }
+  try {
+    const owned = await teacherOwnsClass(req.teacherUser.accountId, classCode);
+    if (!owned) return res.status(403).json({ error: 'You are not assigned to this class.' });
+
+    const ins = await queryDb(
+      `INSERT INTO portal_materials (class_code, teacher_account_id, subject, title, description, material_type, file_name, resource_url)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        owned.class_code,
+        req.teacherUser.accountId,
+        subject || owned.subject || '',
+        title.slice(0, 190),
+        description,
+        materialType.slice(0, 60),
+        fileName.slice(0, 255),
+        resourceUrl.slice(0, 500),
+      ]
+    );
+    return res.status(201).json({ ok: true, id: Number(ins.insertId) });
+  } catch (err) {
+    console.error('teacher material error:', err.message);
+    return res.status(500).json({ error: 'Failed to publish material.' });
+  }
+});
+
+app.post('/api/teacher/assignments', requireTeacher, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected.' });
+  const classCode = String(req.body?.classCode || '').trim().toUpperCase();
+  const title = String(req.body?.title || '').trim();
+  const instructions = String(req.body?.instructions || '').trim();
+  const dueDate = req.body?.dueDate ? formatDateOnly(req.body.dueDate) : null;
+  const maxMarks = Math.max(1, Number(req.body?.maxMarks) || 25);
+  const attachmentUrl = String(req.body?.attachmentUrl || '').trim();
+  const attachmentName = String(req.body?.attachmentName || '').trim();
+  const subject = String(req.body?.subject || '').trim();
+
+  if (!classCode || !title) {
+    return res.status(400).json({ error: 'Class code and assignment title are required.' });
+  }
+  try {
+    const owned = await teacherOwnsClass(req.teacherUser.accountId, classCode);
+    if (!owned) return res.status(403).json({ error: 'You are not assigned to this class.' });
+
+    const ins = await queryDb(
+      `INSERT INTO portal_assignments (class_code, teacher_account_id, subject, title, instructions, due_date, max_marks, attachment_name, attachment_url)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        owned.class_code,
+        req.teacherUser.accountId,
+        subject || owned.subject || '',
+        title.slice(0, 190),
+        instructions,
+        dueDate || null,
+        maxMarks,
+        attachmentName.slice(0, 255),
+        attachmentUrl.slice(0, 500),
+      ]
+    );
+    return res.status(201).json({ ok: true, id: Number(ins.insertId) });
+  } catch (err) {
+    console.error('teacher assignment error:', err.message);
+    return res.status(500).json({ error: 'Failed to create assignment.' });
+  }
+});
+
+app.post('/api/teacher/assignments/:assignmentId/return-marks', requireTeacher, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected.' });
+  const assignmentId = Number(req.params.assignmentId);
+  const studentAccountId = String(req.body?.studentAccountId || '').trim().toUpperCase();
+  const obtainedMarks = Number(req.body?.obtainedMarks);
+  const feedback = String(req.body?.feedback || '').trim();
+
+  if (!Number.isInteger(assignmentId) || assignmentId <= 0 || !studentAccountId || Number.isNaN(obtainedMarks)) {
+    return res.status(400).json({ error: 'Valid assignment ID, student ID, and marks are required.' });
+  }
+  try {
+    const rows = await queryDb('SELECT * FROM portal_assignments WHERE id = ? LIMIT 1', [assignmentId]);
+    const asn = rows[0];
+    if (!asn) return res.status(404).json({ error: 'Assignment not found.' });
+    const owned = await teacherOwnsClass(req.teacherUser.accountId, asn.class_code);
+    if (!owned) return res.status(403).json({ error: 'You are not assigned to this class.' });
+
+    await queryDb(
+      `INSERT INTO portal_assignment_submissions
+         (assignment_id, student_account_id, submission_note, obtained_marks, teacher_feedback, status, returned_at)
+       VALUES (?, ?, 'Graded by Teacher', ?, ?, 'returned', NOW())
+       ON DUPLICATE KEY UPDATE
+         obtained_marks = VALUES(obtained_marks),
+         teacher_feedback = VALUES(teacher_feedback),
+         status = 'returned',
+         returned_at = NOW()`,
+      [assignmentId, studentAccountId, obtainedMarks, feedback]
+    );
+
+    await upsertAssessmentScore({
+      classCode: asn.class_code,
+      subject: asn.subject || '',
+      sourceType: 'assignment',
+      sourceRefId: assignmentId,
+      title: `${asn.title} (Assignment)`,
+      assessmentDate: new Date().toISOString().slice(0, 10),
+      totalMarks: Number(asn.max_marks) || 25,
+      studentAccountId,
+      obtainedMarks,
+      remarks: feedback,
+    });
+
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('return marks error:', err.message);
+    return res.status(500).json({ error: 'Failed to return assignment marks.' });
+  }
+});
+
+app.post('/api/teacher/quizzes', requireTeacher, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected.' });
+  const classCode = String(req.body?.classCode || '').trim().toUpperCase();
+  const title = String(req.body?.title || '').trim();
+  const instructions = String(req.body?.instructions || '').trim();
+  const subject = String(req.body?.subject || '').trim();
+  const timeLimitMinutes = Math.min(360, Math.max(1, Number(req.body?.timeLimitMinutes) || 15));
+  const rawMode = String(req.body?.mode || 'choice').toLowerCase();
+  const attemptMode = ['strict', 'normal', 'choice'].includes(rawMode) ? rawMode : 'choice';
+  const rawQuestions = Array.isArray(req.body?.questions) ? req.body.questions : [];
+
+  if (!classCode || !title || rawQuestions.length === 0) {
+    return res.status(400).json({ error: 'Class code, quiz title, and at least one MCQ are required.' });
+  }
+
+  try {
+    const owned = await teacherOwnsClass(req.teacherUser.accountId, classCode);
+    if (!owned) return res.status(403).json({ error: 'You are not assigned to this class.' });
+
+    const cleanQs = rawQuestions.map((q) => {
+      const opts = Array.isArray(q.options) ? q.options : [];
+      return {
+        prompt: String(q.prompt || '').trim(),
+        option_a: String(opts[0] || '').trim().slice(0, 500),
+        option_b: String(opts[1] || '').trim().slice(0, 500),
+        option_c: String(opts[2] || '').trim().slice(0, 500),
+        option_d: String(opts[3] || '').trim().slice(0, 500),
+        correct_index: Math.max(0, Math.min(3, Number(q.correctIndex) || 0)),
+        marks: Math.max(1, Number(q.marks) || 1),
+      };
+    });
+    const totalMarks = cleanQs.reduce((sum, q) => sum + q.marks, 0);
+
+    const ins = await queryDb(
+      `INSERT INTO portal_quizzes
+         (class_code, teacher_account_id, subject, title, instructions, time_limit_minutes, attempt_mode, total_marks, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'published')`,
+      [
+        owned.class_code,
+        req.teacherUser.accountId,
+        subject || owned.subject || '',
+        title.slice(0, 190),
+        instructions,
+        timeLimitMinutes,
+        attemptMode,
+        totalMarks,
+      ]
+    );
+    const quizId = Number(ins.insertId);
+
+    const createdQuestions = [];
+    for (let i = 0; i < cleanQs.length; i++) {
+      const qq = cleanQs[i];
+      const qIns = await queryDb(
+        `INSERT INTO portal_quiz_questions
+           (quiz_id, sort_order, prompt, option_a, option_b, option_c, option_d, correct_index, marks)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [quizId, i, qq.prompt, qq.option_a, qq.option_b, qq.option_c, qq.option_d, qq.correct_index, qq.marks]
+      );
+      createdQuestions.push({ id: Number(qIns.insertId), ...qq });
+    }
+
+    const quiz = mapQuizRow(
+      {
+        id: quizId,
+        class_code: owned.class_code,
+        subject: subject || owned.subject || '',
+        teacher_account_id: req.teacherUser.accountId,
+        title,
+        instructions,
+        time_limit_minutes: timeLimitMinutes,
+        attempt_mode: attemptMode,
+        total_marks: totalMarks,
+        status: 'published',
+        created_at: new Date().toISOString(),
+      },
+      createdQuestions,
+      true
+    );
+    return res.status(201).json({ ok: true, quiz });
+  } catch (err) {
+    console.error('create quiz error:', err.message);
+    return res.status(500).json({ error: 'Failed to create quiz.' });
+  }
+});
+
+app.patch('/api/teacher/quizzes/:quizId', requireTeacher, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected.' });
+  const quizId = Number(req.params.quizId);
+  if (!Number.isInteger(quizId) || quizId <= 0) return res.status(400).json({ error: 'Invalid quiz ID.' });
+  try {
+    const rows = await queryDb('SELECT class_code FROM portal_quizzes WHERE id = ? LIMIT 1', [quizId]);
+    if (!rows[0]) return res.status(404).json({ error: 'Quiz not found.' });
+    const owned = await teacherOwnsClass(req.teacherUser.accountId, rows[0].class_code);
+    if (!owned) return res.status(403).json({ error: 'You are not assigned to this class.' });
+
+    const status = req.body?.isActive ? 'published' : 'closed';
+    await queryDb('UPDATE portal_quizzes SET status = ? WHERE id = ?', [status, quizId]);
+    return res.json({ ok: true, status, is_active: status === 'published' });
+  } catch (err) {
+    console.error('toggle quiz error:', err.message);
+    return res.status(500).json({ error: 'Failed to update quiz status.' });
+  }
+});
+
+app.delete('/api/teacher/quizzes/:quizId', requireTeacher, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected.' });
+  const quizId = Number(req.params.quizId);
+  if (!Number.isInteger(quizId) || quizId <= 0) return res.status(400).json({ error: 'Invalid quiz ID.' });
+  try {
+    const rows = await queryDb('SELECT class_code FROM portal_quizzes WHERE id = ? LIMIT 1', [quizId]);
+    if (!rows[0]) return res.status(404).json({ error: 'Quiz not found.' });
+    const owned = await teacherOwnsClass(req.teacherUser.accountId, rows[0].class_code);
+    if (!owned) return res.status(403).json({ error: 'You are not assigned to this class.' });
+
+    await queryDb('DELETE FROM portal_quizzes WHERE id = ?', [quizId]);
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('delete quiz error:', err.message);
+    return res.status(500).json({ error: 'Failed to delete quiz.' });
+  }
+});
+
+app.post('/api/teacher/attendance', requireTeacher, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected.' });
+  const classCode = String(req.body?.classCode || '').trim().toUpperCase();
+  const sessionDate = formatDateOnly(req.body?.sessionDate || new Date());
+  const records = Array.isArray(req.body?.records) ? req.body.records : [];
+  if (!classCode || !sessionDate || records.length === 0) {
+    return res.status(400).json({ error: 'Class code, session date, and attendance records are required.' });
+  }
+  try {
+    const owned = await teacherOwnsClass(req.teacherUser.accountId, classCode);
+    if (!owned) return res.status(403).json({ error: 'You are not assigned to this class.' });
+
+    await queryDb(
+      `INSERT INTO portal_attendance_sessions (class_code, session_date, marked_by_teacher_id)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE marked_by_teacher_id = VALUES(marked_by_teacher_id)`,
+      [owned.class_code, sessionDate, req.teacherUser.accountId]
+    );
+    const sessRows = await queryDb(
+      `SELECT id FROM portal_attendance_sessions WHERE class_code = ? AND session_date = ? LIMIT 1`,
+      [owned.class_code, sessionDate]
+    );
+    const sessionId = Number(sessRows[0].id);
+
+    const allowedStatuses = new Set(['present', 'absent', 'late', 'excused']);
+    for (const r of records) {
+      const sid = String(r.studentAccountId || '').trim().toUpperCase();
+      const st = String(r.status || 'present').toLowerCase();
+      if (!sid) continue;
+      await queryDb(
+        `INSERT INTO portal_attendance_records (session_id, class_code, student_account_id, status)
+         VALUES (?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE status = VALUES(status)`,
+        [sessionId, owned.class_code, sid, allowedStatuses.has(st) ? st : 'present']
+      );
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('save attendance error:', err.message);
+    return res.status(500).json({ error: 'Failed to save attendance.' });
+  }
+});
+
+app.post('/api/teacher/marks', requireTeacher, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected.' });
+  const classCode = String(req.body?.classCode || '').trim().toUpperCase();
+  const subject = String(req.body?.subject || '').trim();
+  const testTitle = String(req.body?.testTitle || '').trim();
+  const testDate = formatDateOnly(req.body?.testDate || new Date());
+  const totalMarks = Math.max(1, Number(req.body?.totalMarks) || 25);
+  const entries = Array.isArray(req.body?.entries) ? req.body.entries : [];
+
+  if (!classCode || !testTitle || entries.length === 0) {
+    return res.status(400).json({ error: 'Class code, test title, and student scores are required.' });
+  }
+  try {
+    const owned = await teacherOwnsClass(req.teacherUser.accountId, classCode);
+    if (!owned) return res.status(403).json({ error: 'You are not assigned to this class.' });
+
+    const ins = await queryDb(
+      `INSERT INTO portal_assessments (class_code, subject, source_type, title, assessment_date, total_marks)
+       VALUES (?, ?, 'test', ?, ?, ?)`,
+      [owned.class_code, subject || owned.subject || '', testTitle.slice(0, 190), testDate, totalMarks]
+    );
+    const assessmentId = Number(ins.insertId);
+    for (const item of entries) {
+      const sid = String(item.studentAccountId || '').trim().toUpperCase();
+      const score = Number(item.obtainedMarks);
+      if (!sid || Number.isNaN(score)) continue;
+      await queryDb(
+        `INSERT INTO portal_assessment_scores (assessment_id, student_account_id, obtained_marks, remarks)
+         VALUES (?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE obtained_marks = VALUES(obtained_marks)`,
+        [assessmentId, sid, score, String(item.remarks || '').slice(0, 255)]
+      );
+    }
+    return res.status(201).json({ ok: true, id: assessmentId });
+  } catch (err) {
+    console.error('save marks error:', err.message);
+    return res.status(500).json({ error: 'Failed to save marks.' });
+  }
+});
+
+// ---------- Student Portal Live MySQL Routes ----------
+app.get('/api/student/dashboard', requireStudent, async (req, res) => {
+  if (!dbPool) {
+    return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+  }
+  const studentId = String(req.studentUser.accountId || '').trim().toUpperCase();
+  const warnings = [];
+  try {
+    const classRows = await queryDb(
+      `SELECT c.class_code, c.title, c.grade, c.subject, c.teacher_account_id, c.schedule_text, c.room_note, c.status,
+              u.full_name AS teacher_name
+       FROM bna_class_students cs
+       INNER JOIN bna_classes c ON c.class_code = cs.class_code
+       LEFT JOIN users u ON UPPER(u.account_id) = UPPER(c.teacher_account_id)
+       WHERE UPPER(cs.student_account_id) = ? AND c.status <> 'archived'
+       ORDER BY c.created_at DESC`,
+      [studentId]
+    );
+
+    if (classRows.length === 0) {
+      return res.json({
+        classes: [],
+        materials: [],
+        assignments: [],
+        attendance: [],
+        marks: [],
+        quizzes: [],
+        quizAttempts: [],
+      });
+    }
+
+    const codes = classRows.map((c) => c.class_code);
+    const codePh = makePlaceholders(codes);
+
+    const [materials, assignmentRows, attRows, markRows, quizRows] = await Promise.all([
+      safeAdminQuery(
+        `SELECT id, class_code, subject, teacher_account_id, title, description, material_type, file_key, file_name, resource_url, created_at
+         FROM portal_materials
+         WHERE class_code IN (${codePh})
+         ORDER BY created_at DESC`,
+        codes,
+        warnings,
+        'portal_materials'
+      ),
+      safeAdminQuery(
+        `SELECT a.id, a.class_code, a.subject, a.teacher_account_id, a.title, a.instructions, a.due_date, a.max_marks,
+                a.attachment_key, a.attachment_name, a.attachment_url, a.created_at,
+                s.submitted_at, s.submission_note, s.file_name AS submission_file_name,
+                s.file_url AS submission_file_url, s.obtained_marks AS returned_marks, s.teacher_feedback
+         FROM portal_assignments a
+         LEFT JOIN portal_assignment_submissions s
+           ON s.assignment_id = a.id AND UPPER(s.student_account_id) = ?
+         WHERE a.class_code IN (${codePh})
+         ORDER BY a.created_at DESC`,
+        [studentId, ...codes],
+        warnings,
+        'portal_assignments'
+      ),
+      safeAdminQuery(
+        `SELECT r.class_code, r.student_account_id, s.session_date, r.status
+         FROM portal_attendance_records r
+         INNER JOIN portal_attendance_sessions s ON s.id = r.session_id
+         WHERE UPPER(r.student_account_id) = ?
+         ORDER BY s.session_date ASC`,
+        [studentId],
+        warnings,
+        'portal_attendance'
+      ),
+      safeAdminQuery(
+        `SELECT CONCAT('as-', a.id, '-', sc.student_account_id) AS id,
+                a.class_code, a.subject, sc.student_account_id,
+                a.title AS test_title, a.assessment_date AS test_date,
+                sc.obtained_marks, a.total_marks, a.source_type
+         FROM portal_assessments a
+         INNER JOIN portal_assessment_scores sc ON sc.assessment_id = a.id
+         WHERE UPPER(sc.student_account_id) = ?
+         ORDER BY a.assessment_date ASC`,
+        [studentId],
+        warnings,
+        'portal_assessments'
+      ),
+      safeAdminQuery(
+        `SELECT * FROM portal_quizzes WHERE class_code IN (${codePh}) AND status = 'published' ORDER BY created_at DESC`,
+        codes,
+        warnings,
+        'portal_quizzes'
+      ),
+    ]);
+
+    const nameById = new Map([[studentId, req.studentUser.fullName || studentId]]);
+    let quizzes = [];
+    let quizAttempts = [];
+
+    if (quizRows.length > 0) {
+      const qIds = quizRows.map((q) => Number(q.id));
+      const qPh = makePlaceholders(qIds);
+      const [questionRows, attemptRows] = await Promise.all([
+        safeAdminQuery(
+          `SELECT * FROM portal_quiz_questions WHERE quiz_id IN (${qPh}) ORDER BY sort_order ASC, id ASC`,
+          qIds,
+          warnings,
+          'portal_quiz_questions'
+        ),
+        safeAdminQuery(
+          `SELECT * FROM portal_quiz_attempts WHERE quiz_id IN (${qPh}) AND UPPER(student_account_id) = ? ORDER BY submitted_at DESC`,
+          [...qIds, studentId],
+          warnings,
+          'portal_quiz_attempts'
+        ),
+      ]);
+      const qsByQuiz = new Map();
+      for (const qq of questionRows) {
+        const key = Number(qq.quiz_id);
+        if (!qsByQuiz.has(key)) qsByQuiz.set(key, []);
+        qsByQuiz.get(key).push(qq);
+      }
+      const rawQuizById = new Map();
+      for (const q of quizRows) {
+        rawQuizById.set(Number(q.id), { ...q, questions: qsByQuiz.get(Number(q.id)) || [] });
+      }
+      // Never leak correctIndex to student browser before submission
+      quizzes = quizRows.map((q) => mapQuizRow(q, qsByQuiz.get(Number(q.id)) || [], false));
+      quizAttempts = attemptRows.map((att) => mapAttemptRow(att, rawQuizById, nameById));
+    }
+
+    return res.json({
+      classes: classRows.map((c) => ({ ...c, teacher_name: c.teacher_name || c.teacher_account_id })),
+      materials: materials.map((m) => ({ ...m, id: Number(m.id) })),
+      assignments: assignmentRows.map((a) => ({
+        ...a,
+        id: Number(a.id),
+        due_date: formatDateOnly(a.due_date),
+        max_marks: Number(a.max_marks) || 25,
+        returned_marks: a.returned_marks !== null && a.returned_marks !== undefined ? Number(a.returned_marks) : null,
+        submission_note: a.submission_note || '',
+        submission_file_name: a.submission_file_name || '',
+        submission_file_url: a.submission_file_url || '',
+        teacher_feedback: a.teacher_feedback || '',
+      })),
+      attendance: attRows.map((a) => ({
+        class_code: a.class_code,
+        student_account_id: a.student_account_id,
+        session_date: formatDateOnly(a.session_date),
+        status: a.status,
+      })),
+      marks: markRows.map((m) => ({
+        ...m,
+        test_date: formatDateOnly(m.test_date),
+        obtained_marks: Number(m.obtained_marks) || 0,
+        total_marks: Number(m.total_marks) || 0,
+      })),
+      quizzes,
+      quizAttempts,
+      warnings,
+    });
+  } catch (err) {
+    console.error('student dashboard error:', err.message);
+    return res.status(500).json({ error: 'Failed to load student dashboard.' });
+  }
+});
+
+app.post('/api/student/assignments/:assignmentId/submit', requireStudent, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected.' });
+  const assignmentId = Number(req.params.assignmentId);
+  const studentId = String(req.studentUser.accountId || '').trim().toUpperCase();
+  const submissionNote = String(req.body?.submissionNote || 'Submitted').trim();
+  const fileName = String(req.body?.fileName || '').trim();
+  const fileUrl = String(req.body?.fileUrl || '').trim();
+
+  if (!Number.isInteger(assignmentId) || assignmentId <= 0) {
+    return res.status(400).json({ error: 'Invalid assignment ID.' });
+  }
+  try {
+    const rows = await queryDb('SELECT class_code FROM portal_assignments WHERE id = ? LIMIT 1', [assignmentId]);
+    if (!rows[0]) return res.status(404).json({ error: 'Assignment not found.' });
+    const enrolled = await studentInClass(studentId, rows[0].class_code);
+    if (!enrolled) return res.status(403).json({ error: 'You are not enrolled in this class.' });
+
+    await queryDb(
+      `INSERT INTO portal_assignment_submissions (assignment_id, student_account_id, submission_note, file_name, file_url, status, submitted_at)
+       VALUES (?, ?, ?, ?, ?, 'submitted', NOW())
+       ON DUPLICATE KEY UPDATE
+         submission_note = VALUES(submission_note),
+         file_name = IF(VALUES(file_name) <> '', VALUES(file_name), file_name),
+         file_url = IF(VALUES(file_url) <> '', VALUES(file_url), file_url),
+         submitted_at = NOW()`,
+      [assignmentId, studentId, submissionNote, fileName.slice(0, 255), fileUrl.slice(0, 500)]
+    );
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('student submission error:', err.message);
+    return res.status(500).json({ error: 'Failed to submit assignment.' });
+  }
+});
+
+app.post('/api/student/quizzes/:quizId/attempt', requireStudent, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected.' });
+  const quizId = Number(req.params.quizId);
+  const studentId = String(req.studentUser.accountId || '').trim().toUpperCase();
+  if (!Number.isInteger(quizId) || quizId <= 0) {
+    return res.status(400).json({ error: 'Invalid quiz ID.' });
+  }
+  try {
+    const qRows = await queryDb('SELECT * FROM portal_quizzes WHERE id = ? LIMIT 1', [quizId]);
+    const quiz = qRows[0];
+    if (!quiz) return res.status(404).json({ error: 'Quiz not found.' });
+    if (quiz.status !== 'published') return res.status(403).json({ error: 'This quiz is closed.' });
+
+    const enrolled = await studentInClass(studentId, quiz.class_code);
+    if (!enrolled) return res.status(403).json({ error: 'You are not enrolled in this class.' });
+
+    const questions = await queryDb(
+      `SELECT * FROM portal_quiz_questions WHERE quiz_id = ? ORDER BY sort_order ASC, id ASC`,
+      [quizId]
+    );
+    const answers = req.body?.answers && typeof req.body.answers === 'object' ? req.body.answers : {};
+    let obtained = 0;
+    let totalMarks = 0;
+    let correctCount = 0;
+    for (const qq of questions) {
+      const qMarks = Number(qq.marks) || 1;
+      totalMarks += qMarks;
+      const picked = answers[String(qq.id)];
+      if (picked !== undefined && Number(picked) === Number(qq.correct_index)) {
+        obtained += qMarks;
+        correctCount += 1;
+      }
+    }
+    const percentage = totalMarks > 0 ? Math.round((obtained / totalMarks) * 100) : 0;
+    const violated = Boolean(req.body?.tabSwitchViolated);
+    const timedOut = Boolean(req.body?.timedOut);
+    const modeUsed = String(req.body?.modeUsed || (quiz.attempt_mode === 'strict' ? 'strict' : 'normal')).toLowerCase() === 'strict' ? 'strict' : 'normal';
+    const reason = violated ? 'tab_switch' : timedOut ? 'timed_out' : null;
+    const durationSeconds = Math.max(0, Number(req.body?.timeTakenSeconds) || 0);
+
+    const hasRecCols = await hasAttemptRecordingColumns();
+    let attemptId = 0;
+    if (hasRecCols) {
+      const ins = await queryDb(
+        `INSERT INTO portal_quiz_attempts
+           (quiz_id, student_account_id, mode_used, answers_json, obtained_marks, total_marks, percentage, tab_switch_violated, auto_submitted_reason, duration_seconds,
+            recording_key, recording_name, recording_mime, recording_size_bytes, recording_duration_seconds, recording_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          quizId,
+          studentId,
+          modeUsed,
+          JSON.stringify(answers),
+          obtained,
+          totalMarks,
+          percentage,
+          violated ? 1 : 0,
+          reason,
+          durationSeconds,
+          req.body?.recording_key ? String(req.body.recording_key).slice(0, 190) : null,
+          String(req.body?.recording_name || '').slice(0, 255),
+          String(req.body?.recording_mime || 'video/webm').slice(0, 120),
+          Math.max(0, Number(req.body?.recording_size_bytes) || 0),
+          Math.max(0, Number(req.body?.recording_duration_seconds) || 0),
+          ['none', 'recorded', 'camera_denied', 'error'].includes(String(req.body?.recording_status))
+            ? String(req.body.recording_status)
+            : 'none',
+        ]
+      );
+      attemptId = Number(ins.insertId);
+    } else {
+      const ins = await queryDb(
+        `INSERT INTO portal_quiz_attempts
+           (quiz_id, student_account_id, mode_used, answers_json, obtained_marks, total_marks, percentage, tab_switch_violated, auto_submitted_reason, duration_seconds)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          quizId,
+          studentId,
+          modeUsed,
+          JSON.stringify(answers),
+          obtained,
+          totalMarks,
+          percentage,
+          violated ? 1 : 0,
+          reason,
+          durationSeconds,
+        ]
+      );
+      attemptId = Number(ins.insertId);
+    }
+
+    await upsertAssessmentScore({
+      classCode: quiz.class_code,
+      subject: quiz.subject || '',
+      sourceType: 'quiz',
+      sourceRefId: quizId,
+      title: `${quiz.title} (Quiz)`,
+      assessmentDate: new Date().toISOString().slice(0, 10),
+      totalMarks: totalMarks || 1,
+      studentAccountId: studentId,
+      obtainedMarks: obtained,
+    });
+
+    const attempt = {
+      id: attemptId,
+      quiz_id: quizId,
+      class_code: quiz.class_code,
+      student_account_id: studentId,
+      student_name: req.studentUser.fullName || studentId,
+      mode_used: modeUsed,
+      obtained_marks: obtained,
+      total_marks: totalMarks,
+      percentage,
+      correct_count: correctCount,
+      total_questions: questions.length,
+      tab_switch_violated: violated,
+      status: violated ? 'stopped_tab_switch' : timedOut ? 'timed_out' : 'completed',
+      time_taken_seconds: durationSeconds,
+      recording_key: req.body?.recording_key || '',
+      recording_name: req.body?.recording_name || '',
+      recording_mime: req.body?.recording_mime || 'video/webm',
+      recording_size_bytes: Number(req.body?.recording_size_bytes) || 0,
+      recording_duration_seconds: Number(req.body?.recording_duration_seconds) || 0,
+      recording_status: req.body?.recording_status || 'none',
+      answers,
+      submitted_at: new Date().toISOString(),
+    };
+    return res.status(201).json({ ok: true, attempt });
+  } catch (err) {
+    console.error('submit quiz attempt error:', err.message);
+    return res.status(500).json({ error: 'Failed to submit quiz attempt.' });
+  }
+});
+
 // Secure Server-Side BNA AI Proxy (Role & ID verified server-side only)
 async function handleBnaAiRequest(req, res) {
   if (!GROQ_API_KEY) {
