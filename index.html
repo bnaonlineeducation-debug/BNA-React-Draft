@@ -15,7 +15,8 @@
     />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <meta name="author" content="Brilliance Nexus Academy" />
-    <meta name="theme-color" content="#0b2c68" />
+    <meta name="theme-color" content="#faf9f6" />
+    <meta name="color-scheme" content="light dark" />
 
     <!-- OpenGraph Social Metadata -->
     <meta property="og:type" content="website" />
@@ -91,6 +92,8 @@
           if (localStorage.getItem('bna_theme') === 'dark') {
             document.documentElement.classList.add('dark-theme');
             document.documentElement.setAttribute('data-theme', 'dark');
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', '#111622');
           }
         } catch (e) {}
       })();

@@ -11,8 +11,15 @@ export default function ConstellationBg() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+
     const ctx = canvas.getContext('2d');
-    let animationFrameId;
+    if (!ctx) return;
+    let animationFrameId = 0;
+    let resizeTimer = 0;
+    let isVisible = !document.hidden;
+
+    const isMobile = () => window.innerWidth < 768;
 
     const resizeCanvas = () => {
       canvas.width = window.innerWidth;
@@ -20,36 +27,52 @@ export default function ConstellationBg() {
     };
 
     resizeCanvas();
-    window.addEventListener('resize', resizeCanvas);
 
-    // Particle network configuration
     const particles = [];
-    const particleCount = Math.floor((window.innerWidth * window.innerHeight) / 18000);
+    const buildParticles = () => {
+      particles.length = 0;
+      const cap = isMobile() ? 18 : 42;
+      const raw = Math.floor((window.innerWidth * window.innerHeight) / (isMobile() ? 24000 : 30000));
+      const particleCount = Math.max(10, Math.min(cap, raw));
+      const speed = isMobile() ? 0.28 : 0.36;
 
-    for (let i = 0; i < particleCount; i++) {
-      particles.push({
-        x: Math.random() * canvas.width,
-        y: Math.random() * canvas.height,
-        vx: (Math.random() - 0.5) * 0.6,
-        vy: (Math.random() - 0.5) * 0.6,
-        radius: Math.random() * 2 + 1.5
-      });
-    }
+      for (let i = 0; i < particleCount; i++) {
+        particles.push({
+          x: Math.random() * canvas.width,
+          y: Math.random() * canvas.height,
+          vx: (Math.random() - 0.5) * speed,
+          vy: (Math.random() - 0.5) * speed,
+          radius: Math.random() * 1.4 + 1.1,
+        });
+      }
+    };
+
+    buildParticles();
+
+    const handleResize = () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        resizeCanvas();
+        buildParticles();
+      }, 180);
+    };
+
+    const maxDist = isMobile() ? 110 : 140;
 
     const render = () => {
+      if (!isVisible) return;
       const isDark = document.documentElement.classList.contains('dark-theme');
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      // Theme-aware particle & line colors
-      const particleColor = isDark ? 'rgba(96, 165, 250, 0.35)' : 'rgba(30, 58, 138, 0.25)';
-      const lineColor = isDark ? 'rgba(59, 130, 246, 0.08)' : 'rgba(30, 58, 138, 0.06)';
+      // Calm theme-aware particle & line colors
+      const particleColor = isDark ? 'rgba(148, 179, 224, 0.26)' : 'rgba(15, 52, 120, 0.19)';
+      const lineColor = isDark ? 'rgba(148, 179, 224, 0.065)' : 'rgba(15, 52, 120, 0.05)';
 
-      // Update & draw particles
-      particles.forEach((p, index) => {
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
         p.x += p.vx;
         p.y += p.vy;
 
-        // Bounce off screen edges
         if (p.x < 0 || p.x > canvas.width) p.vx *= -1;
         if (p.y < 0 || p.y > canvas.height) p.vy *= -1;
 
@@ -58,32 +81,45 @@ export default function ConstellationBg() {
         ctx.fillStyle = particleColor;
         ctx.fill();
 
-        // Connect nearby particles with lines like the reference image
-        for (let j = index + 1; j < particles.length; j++) {
+        for (let j = i + 1; j < particles.length; j++) {
           const p2 = particles[j];
           const dx = p.x - p2.x;
           const dy = p.y - p2.y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
+          const distSq = dx * dx + dy * dy;
 
-          if (dist < 130) {
+          if (distSq < maxDist * maxDist) {
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
             ctx.lineTo(p2.x, p2.y);
             ctx.strokeStyle = lineColor;
-            ctx.lineWidth = 1;
+            ctx.lineWidth = 0.9;
             ctx.stroke();
           }
         }
-      });
+      }
 
       animationFrameId = requestAnimationFrame(render);
     };
 
+    const handleVisibility = () => {
+      isVisible = !document.hidden;
+      if (isVisible) {
+        cancelAnimationFrame(animationFrameId);
+        render();
+      } else {
+        cancelAnimationFrame(animationFrameId);
+      }
+    };
+
+    window.addEventListener('resize', handleResize, { passive: true });
+    document.addEventListener('visibilitychange', handleVisibility);
     render();
 
     return () => {
       cancelAnimationFrame(animationFrameId);
-      window.removeEventListener('resize', resizeCanvas);
+      clearTimeout(resizeTimer);
+      window.removeEventListener('resize', handleResize);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
 

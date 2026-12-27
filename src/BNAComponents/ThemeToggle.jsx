@@ -20,6 +20,10 @@ export default function ThemeToggle({ compact = false }) {
   useEffect(() => {
     document.documentElement.classList.toggle('dark-theme', isDark);
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', isDark ? '#111622' : '#faf9f6');
+    }
     try {
       localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
     } catch {

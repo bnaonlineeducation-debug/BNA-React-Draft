@@ -456,43 +456,118 @@
   text-decoration: none;
 }
 
-/* Dark Theme Support */
+/* Dark Theme Support — Relaxing Twilight Slate */
 :is(.dark-theme, [data-theme="dark"]) .bna-auth-page {
-  color: #e2e8f0;
+  color: var(--bna-text-primary);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-auth-card,
-:is(.dark-theme, [data-theme="dark"]) .bna-portal-shell,
-:is(.dark-theme, [data-theme="dark"]) .bna-auth-role-btn {
-  background: rgba(15, 23, 42, 0.94);
-  border-color: rgba(148, 163, 184, 0.25);
-  color: #f8fafc;
+:is(.dark-theme, [data-theme="dark"]) .bna-portal-shell {
+  background: var(--bna-surface);
+  border: 1px solid var(--bna-border-strong);
+  box-shadow: var(--bna-shadow-md);
 }
 
+:is(.dark-theme, [data-theme="dark"]) .bna-auth-aside,
+:is(.dark-theme, [data-theme="dark"]) .bna-portal-banner {
+  background: linear-gradient(155deg, #16233d 0%, #1f355c 100%);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-auth-role-btn {
+  background: var(--bna-surface-subtle);
+  border-color: var(--bna-border-strong);
+  color: var(--bna-text-primary);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-auth-role-btn i,
+:is(.dark-theme, [data-theme="dark"]) .bna-auth-kicker,
+:is(.dark-theme, [data-theme="dark"]) .bna-auth-active-banner small,
+:is(.dark-theme, [data-theme="dark"]) .bna-portal-card i {
+  color: var(--bna-primary);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-auth-role-btn.is-selected {
+  background: rgba(223, 186, 94, 0.14);
+  border-color: var(--bna-gold);
+  color: var(--bna-text-primary);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-auth-role-btn.is-selected i {
+  color: var(--bna-gold);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-auth-active-banner {
+  background: rgba(126, 176, 245, 0.1);
+  border-color: rgba(126, 176, 245, 0.26);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-auth-active-banner strong,
 :is(.dark-theme, [data-theme="dark"]) .bna-auth-head h2,
 :is(.dark-theme, [data-theme="dark"]) .bna-auth-field label,
 :is(.dark-theme, [data-theme="dark"]) .bna-auth-check,
 :is(.dark-theme, [data-theme="dark"]) .bna-portal-card h3 {
-  color: #e2e8f0;
+  color: var(--bna-text-primary);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-auth-mini-btn {
+  background: var(--bna-surface-elevated);
+  border-color: var(--bna-border-strong);
+  color: var(--bna-text-primary);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-auth-mini-btn.is-primary {
+  background: linear-gradient(135deg, #254b8f 0%, #3a6fc4 100%);
+  border-color: transparent;
+  color: #f4f7fb;
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-auth-head p,
 :is(.dark-theme, [data-theme="dark"]) .bna-auth-role-label,
 :is(.dark-theme, [data-theme="dark"]) .bna-auth-footer-note,
-:is(.dark-theme, [data-theme="dark"]) .bna-portal-card p {
-  color: #94a3b8;
+:is(.dark-theme, [data-theme="dark"]) .bna-portal-card p,
+:is(.dark-theme, [data-theme="dark"]) .bna-auth-pw-toggle {
+  color: var(--bna-text-muted);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-auth-field input,
 :is(.dark-theme, [data-theme="dark"]) .bna-portal-card {
-  background: #0b1324;
-  color: #f8fafc;
-  border-color: rgba(148, 163, 184, 0.25);
+  background: var(--bna-surface-subtle);
+  color: var(--bna-text-primary);
+  border-color: var(--bna-border-strong);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-auth-field input:focus {
+  background: var(--bna-surface-elevated);
+  border-color: var(--bna-primary);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-auth-alert.is-error {
+  background: rgba(248, 113, 113, 0.14);
+  border-color: rgba(248, 113, 113, 0.34);
+  color: #fca5a5;
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-auth-alert.is-success {
+  background: rgba(74, 222, 128, 0.14);
+  border-color: rgba(74, 222, 128, 0.32);
+  color: #86efac;
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-auth-footer-note {
+  border-top-color: var(--bna-border);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-auth-footer-note a,
 :is(.dark-theme, [data-theme="dark"]) .bna-portal-link {
-  color: #facc15;
+  color: var(--bna-gold);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-auth-submit-btn,
+:is(.dark-theme, [data-theme="dark"]) .bna-portal-signout-btn {
+  background: var(--bna-gold);
+  color: var(--bna-gold-ink);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
 }
 
 @media (max-width: 900px) {
@@ -512,5 +587,11 @@
   .bna-portal-banner,
   .bna-portal-grid {
     padding: 1.4rem 1.15rem;
+  }
+  .bna-auth-role-btn,
+  .bna-auth-submit-btn,
+  .bna-auth-mini-btn,
+  .bna-portal-signout-btn {
+    min-height: 44px;
   }
 }

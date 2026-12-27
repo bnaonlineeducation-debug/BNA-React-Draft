@@ -724,16 +724,43 @@
   cursor: pointer;
 }
 
-/* Dark Theme Support */
+/* Relaxing Twilight Dark Theme Support */
 :is(.dark-theme, [data-theme="dark"]) .bna-bp-page {
-  color: #e2e8f0;
+  color: var(--bna-text-primary);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-bp-hero-title,
 :is(.dark-theme, [data-theme="dark"]) .bna-bp-library-head h2,
 :is(.dark-theme, [data-theme="dark"]) .bna-bp-seo-guide h3,
-:is(.dark-theme, [data-theme="dark"]) .bna-bp-alert-content h2 {
-  color: #f8fafc;
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-alert-content h2,
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-cta-inline strong {
+  color: var(--bna-text-primary);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-hero-title span,
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-eyebrow,
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-price,
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-seo-guide a,
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-cta-inline-link {
+  color: var(--bna-primary);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-hero-subtitle,
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-library-head p,
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-filter-col label,
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-status-strip,
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-card-desc,
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-avail,
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-seo-guide p,
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-cta-inline span,
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-alert-content p {
+  color: var(--bna-text-secondary);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-hero-badge {
+  background: var(--bna-surface);
+  border-color: var(--bna-border-strong);
+  color: var(--bna-primary);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-bp-filter-bar,
@@ -741,17 +768,58 @@
 :is(.dark-theme, [data-theme="dark"]) .bna-bp-seo-guide,
 :is(.dark-theme, [data-theme="dark"]) .bna-bp-alert-card,
 :is(.dark-theme, [data-theme="dark"]) .bna-bp-empty {
-  background: rgba(15, 23, 42, 0.94);
-  border-color: rgba(148, 163, 184, 0.22);
+  background: var(--bna-surface);
+  border-color: var(--bna-border);
+  box-shadow: var(--bna-glass-highlight), var(--bna-shadow);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-card-banner,
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-cta-box {
+  background: linear-gradient(135deg, #162848 0%, #1d3a6b 100%);
+  border: 1px solid var(--bna-border);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-price-row {
+  border-top-color: var(--bna-border);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-tag {
+  background: var(--bna-pill-bg);
+  color: var(--bna-text-secondary);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-bp-filter-col select,
 :is(.dark-theme, [data-theme="dark"]) .bna-bp-search-input,
 :is(.dark-theme, [data-theme="dark"]) .bna-bp-search-input input,
-:is(.dark-theme, [data-theme="dark"]) .bna-bp-reset-btn {
-  background: #0b1324;
-  color: #f8fafc;
-  border-color: rgba(148, 163, 184, 0.25);
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-reset-btn,
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-btn-secondary,
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-btn-ghost,
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-alert-close {
+  background: var(--bna-surface-subtle);
+  color: var(--bna-text-primary);
+  border-color: var(--bna-border-strong);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-btn-nopreview {
+  background: var(--bna-surface-subtle);
+  color: var(--bna-text-muted);
+  border-color: var(--bna-border);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-btn-outline {
+  background: var(--bna-gold-soft);
+  border-color: rgba(223, 186, 94, 0.45);
+  color: #f0d78c;
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-cta-inline {
+  background: var(--bna-primary-soft);
+  border-color: rgba(126, 176, 245, 0.24);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-bp-alert-tag {
+  background: var(--bna-gold-soft);
+  color: #f0d27a;
 }
 
 @media (max-width: 960px) {
@@ -770,6 +838,13 @@
   .bna-bp-filter-bar,
   .bna-bp-grid {
     grid-template-columns: 1fr;
+  }
+  .bna-bp-btn-primary,
+  .bna-bp-btn-secondary,
+  .bna-bp-btn-outline,
+  .bna-bp-btn-addcart,
+  .bna-bp-btn-nopreview {
+    min-height: 44px;
   }
 }
 

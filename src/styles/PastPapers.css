@@ -628,15 +628,29 @@
   border: 0;
 }
 
-/* Dark Theme Support */
+/* Relaxing Twilight Dark Theme Support */
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-page {
-  color: #e2e8f0;
+  color: var(--bna-text-primary);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-hero-title,
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-picker-head h2,
-:is(.dark-theme, [data-theme="dark"]) .bna-pp-card-title {
-  color: #f8fafc;
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-card-title,
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-modal-head strong {
+  color: var(--bna-text-primary);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-hero-subtitle,
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-picker-head p,
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-grade-bottom,
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-stat-cell span,
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-crumb-right,
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-filter-item label,
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-showing-text,
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-card-meta,
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-audio-soon,
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-modal-head small {
+  color: var(--bna-text-secondary);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-badge,
@@ -645,22 +659,80 @@
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-filter-card,
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-card,
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-grade-card,
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-empty,
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-modal {
-  background: rgba(15, 23, 42, 0.92);
-  border-color: rgba(148, 163, 184, 0.2);
+  background: var(--bna-surface);
+  border-color: var(--bna-border);
+  box-shadow: var(--bna-glass-highlight), var(--bna-shadow);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-grade-card::after {
+  opacity: 0.14;
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-stat-cell {
+  border-right-color: var(--bna-border);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-card-meta {
+  border-bottom-color: var(--bna-border);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-audio-box,
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-pill-grade {
+  background: var(--bna-primary-soft);
+  border-color: var(--bna-border-strong);
+  color: var(--bna-primary);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-pill-paper.is-p1 {
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-pill-paper.is-p2 {
+  background: rgba(192, 132, 252, 0.15);
+  color: #d8b4fe;
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-pill-status.is-available {
+  background: rgba(74, 222, 128, 0.14);
+  color: #86efac;
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-pill-status.is-soon {
+  background: var(--bna-gold-soft);
+  color: #f0d27a;
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-search-box input,
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-filter-item select {
-  background: #0b1324;
-  color: #f8fafc;
-  border-color: rgba(148, 163, 184, 0.25);
+  background: var(--bna-surface-subtle);
+  color: var(--bna-text-primary);
+  border-color: var(--bna-border-strong);
 }
 
-:is(.dark-theme, [data-theme="dark"]) .bna-pp-btn-view {
-  background: #131e36;
-  color: #e2e8f0;
-  border-color: rgba(148, 163, 184, 0.25);
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-btn-view,
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-reset-btn,
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-modal-close {
+  background: var(--bna-surface-elevated);
+  color: var(--bna-text-primary);
+  border-color: var(--bna-border-strong);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-btn-view.is-disabled,
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-btn-download.is-disabled {
+  background: var(--bna-surface-subtle);
+  color: var(--bna-text-muted);
+  border-color: var(--bna-border);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-modal-head {
+  border-bottom-color: var(--bna-border);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-modal-body {
+  background: var(--bna-bg-primary);
 }
 
 /* Responsive */
@@ -682,6 +754,16 @@
   .bna-pp-stats-bar {
     grid-template-columns: 1fr;
   }
+  .bna-pp-stat-cell {
+    border-right: 0;
+    padding: 0.45rem 0;
+  }
+  .bna-pp-btn-view,
+  .bna-pp-btn-download,
+  .bna-pp-reset-btn,
+  .bna-pp-cat-tab {
+    min-height: 44px;
+  }
 }
 
 .bna-pp-seo-guide {
@@ -689,43 +771,43 @@
   margin: 0 auto;
   padding: 1.5rem 1.75rem;
   border-radius: 18px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.05);
+  background: var(--bna-surface);
+  border: 1px solid var(--bna-border);
+  box-shadow: var(--bna-shadow);
 }
 
 .bna-pp-seo-guide h2 {
   margin: 0 0 0.55rem;
   font-family: "Alice", serif;
   font-size: 1.35rem;
-  color: #071e46;
+  color: var(--bna-text-primary);
 }
 
 .bna-pp-seo-guide p {
   margin: 0;
   font-size: 0.88rem;
   line-height: 1.7;
-  color: #475569;
+  color: var(--bna-text-secondary);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-seo-guide {
-  background: #131e36;
-  border-color: rgba(148, 163, 184, 0.2);
+  background: var(--bna-surface);
+  border-color: var(--bna-border);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-seo-guide h2 {
-  color: #f8fafc;
+  color: var(--bna-text-primary);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-seo-guide p {
-  color: #cbd5e1;
+  color: var(--bna-text-secondary);
 }
 
 /* Two-Row Category Layout (Yearly Past Papers + Model Papers) */
 .bna-pp-category-section.is-second-row {
   margin-top: 3rem;
   padding-top: 2.5rem;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--bna-border);
 }
 
 .bna-pp-cat-switch {
@@ -734,14 +816,14 @@
   gap: 0.25rem;
   padding: 0.25rem;
   border-radius: 10px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--bna-surface);
+  border: 1px solid var(--bna-border);
 }
 
 .bna-pp-cat-tab {
   border: 0;
   background: transparent;
-  color: #475569;
+  color: var(--bna-text-secondary);
   font-family: inherit;
   font-size: 0.78rem;
   font-weight: 600;
@@ -761,16 +843,16 @@
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-category-section.is-second-row {
-  border-top-color: rgba(148, 163, 184, 0.2);
+  border-top-color: var(--bna-border);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-cat-switch {
-  background: rgba(15, 23, 42, 0.92);
-  border-color: rgba(148, 163, 184, 0.2);
+  background: var(--bna-surface);
+  border-color: var(--bna-border);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-cat-tab {
-  color: #cbd5e1;
+  color: var(--bna-text-secondary);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-cat-tab.is-active {

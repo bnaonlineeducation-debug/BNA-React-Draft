@@ -553,17 +553,37 @@
   color: #64748b;
 }
 
-/* Dark Theme Support */
+/* Dark Theme Support — Relaxing Twilight Slate */
 :is(.dark-theme, [data-theme="dark"]) .bna-crs-page {
-  color: #e2e8f0;
+  color: var(--bna-text-primary);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-crs-hero-title,
 :is(.dark-theme, [data-theme="dark"]) .bna-crs-stat-cell strong,
 :is(.dark-theme, [data-theme="dark"]) .bna-crs-grade-btn,
 :is(.dark-theme, [data-theme="dark"]) .bna-crs-list-head h2,
-:is(.dark-theme, [data-theme="dark"]) .bna-crs-card-title {
-  color: #f8fafc;
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-card-title,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-modal-head h3,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-now-playing h4,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-lesson-list strong,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-lesson-title {
+  color: var(--bna-text-primary);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-hero-subtitle,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-card-desc,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-card-meta,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-now-playing p,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-filter-group label {
+  color: var(--bna-text-secondary);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-stat-cell span,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-grade-btn small,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-list-head span,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-lesson-item small,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-search-box i {
+  color: var(--bna-text-muted);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-crs-badge,
@@ -572,21 +592,91 @@
 :is(.dark-theme, [data-theme="dark"]) .bna-crs-grade-bar,
 :is(.dark-theme, [data-theme="dark"]) .bna-crs-filter-card,
 :is(.dark-theme, [data-theme="dark"]) .bna-crs-card,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-empty,
 :is(.dark-theme, [data-theme="dark"]) .bna-crs-modal {
-  background: rgba(15, 23, 42, 0.92);
-  border-color: rgba(148, 163, 184, 0.2);
+  background: var(--bna-surface);
+  border-color: var(--bna-border);
+  box-shadow: var(--bna-shadow-sm);
 }
 
-:is(.dark-theme, [data-theme="dark"]) .bna-crs-grade-btn {
-  background: #131e36;
-  border-color: rgba(148, 163, 184, 0.22);
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-badge,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-card-meta i,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-empty i,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-now-playing small {
+  color: var(--bna-primary);
 }
 
-:is(.dark-theme, [data-theme="dark"]) .bna-crs-search-box input,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-stat-cell,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-card-meta,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-modal-head,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-player-pane {
+  border-color: var(--bna-border);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-grade-btn,
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-lesson-item {
+  background: var(--bna-surface-subtle);
+  border-color: var(--bna-border);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-grade-btn:hover {
+  border-color: var(--bna-primary);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-grade-btn.is-active {
+  background: linear-gradient(135deg, #254b8f 0%, #3a6fc4 100%);
+  color: #f4f7fb;
+  border-color: transparent;
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-grade-btn.is-active small {
+  color: rgba(244, 247, 251, 0.85);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-lesson-item.is-selected {
+  background: rgba(126, 176, 245, 0.14);
+  border-color: rgba(126, 176, 245, 0.45);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-modal-close {
+  background: var(--bna-surface-elevated);
+  border-color: var(--bna-border-strong);
+  color: var(--bna-text-primary);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-search-box input {
+  background: transparent;
+  color: var(--bna-text-primary);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-search-box input::placeholder {
+  color: var(--bna-text-muted);
+}
+
 :is(.dark-theme, [data-theme="dark"]) .bna-crs-filter-group select {
-  background: #0b1324;
-  color: #f8fafc;
-  border-color: rgba(148, 163, 184, 0.25);
+  background: var(--bna-surface-subtle);
+  color: var(--bna-text-primary);
+  border-color: var(--bna-border-strong);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-reset-btn {
+  background: rgba(248, 113, 113, 0.14);
+  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.28);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-reset-btn:hover {
+  background: rgba(248, 113, 113, 0.22);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-tag-grade {
+  background: rgba(126, 176, 245, 0.14);
+  color: var(--bna-primary);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-crs-tag-subject {
+  background: rgba(248, 113, 113, 0.14);
+  color: #fca5a5;
 }
 
 /* Responsive */
@@ -602,7 +692,7 @@
   }
   .bna-crs-player-pane {
     border-right: 0;
-    border-bottom: 1px solid #e2e8f0;
+    border-bottom: 1px solid var(--bna-border);
   }
 }
 
@@ -612,5 +702,23 @@
   .bna-crs-stats-bar,
   .bna-crs-grade-bar {
     grid-template-columns: 1fr;
+  }
+  .bna-crs-stat-cell {
+    border-right: 0;
+    border-bottom: 1px solid var(--bna-border);
+    padding: 0.6rem 0;
+  }
+  .bna-crs-stat-cell:last-child {
+    border-bottom: 0;
+  }
+  .bna-crs-grade-btn,
+  .bna-crs-reset-btn,
+  .bna-crs-watch-btn,
+  .bna-crs-filter-group select {
+    min-height: 44px;
+  }
+  .bna-crs-modal-close {
+    width: 40px;
+    height: 40px;
   }
 }
