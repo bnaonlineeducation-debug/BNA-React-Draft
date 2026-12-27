@@ -59,6 +59,8 @@ export default function LegalPage({ type = 'privacy' }) {
   return (
     <main
       style={{
+        position: 'relative',
+        zIndex: 2,
         maxWidth: '820px',
         margin: '0 auto',
         padding: '2.5rem 1.5rem 5rem',

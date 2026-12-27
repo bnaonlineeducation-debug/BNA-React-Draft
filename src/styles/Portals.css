@@ -69,6 +69,7 @@
 
 /* ---------- Root Canvas ---------- */
 .bna-p-page {
+  position: relative;
   min-height: calc(100vh - 100px);
   background-color: var(--p-canvas);
   color: var(--p-text);

@@ -10,6 +10,11 @@
   padding-bottom: 4rem;
 }
 
+.bna-courses-page {
+  position: relative;
+  z-index: 2;
+}
+
 .bna-crs-container {
   max-width: 1180px;
   margin: 0 auto;

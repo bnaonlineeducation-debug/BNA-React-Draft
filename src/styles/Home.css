@@ -3,6 +3,8 @@
    ========================================================================== */
 
 .bna-home-wrapper {
+  position: relative;
+  z-index: 2;
   margin: 0 auto;
   max-width: 1320px;
   padding: 0 1.5rem;

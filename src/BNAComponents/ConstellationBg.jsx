@@ -11,19 +11,24 @@ export default function ConstellationBg() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+
+    const reduceMotion = Boolean(
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    );
     let animationFrameId = 0;
     let resizeTimer = 0;
     let isVisible = !document.hidden;
 
     const isMobile = () => window.innerWidth < 768;
+    let maxDist = isMobile() ? 120 : 155;
 
     const resizeCanvas = () => {
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
+      maxDist = isMobile() ? 120 : 155;
     };
 
     resizeCanvas();
@@ -31,10 +36,12 @@ export default function ConstellationBg() {
     const particles = [];
     const buildParticles = () => {
       particles.length = 0;
-      const cap = isMobile() ? 18 : 42;
-      const raw = Math.floor((window.innerWidth * window.innerHeight) / (isMobile() ? 24000 : 30000));
-      const particleCount = Math.max(10, Math.min(cap, raw));
-      const speed = isMobile() ? 0.28 : 0.36;
+      const cap = isMobile() ? 24 : 58;
+      const raw = Math.floor(
+        (window.innerWidth * window.innerHeight) / (isMobile() ? 18000 : 22000)
+      );
+      const particleCount = Math.max(14, Math.min(cap, raw));
+      const speed = isMobile() ? 0.34 : 0.44;
 
       for (let i = 0; i < particleCount; i++) {
         particles.push({
@@ -42,39 +49,37 @@ export default function ConstellationBg() {
           y: Math.random() * canvas.height,
           vx: (Math.random() - 0.5) * speed,
           vy: (Math.random() - 0.5) * speed,
-          radius: Math.random() * 1.4 + 1.1,
+          radius: Math.random() * 1.6 + 1.2,
         });
       }
     };
 
     buildParticles();
 
-    const handleResize = () => {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => {
-        resizeCanvas();
-        buildParticles();
-      }, 180);
-    };
+    const drawFrame = (advance) => {
+      const root = document.documentElement;
+      const isDark =
+        root.classList.contains('dark-theme') ||
+        root.getAttribute('data-theme') === 'dark';
 
-    const maxDist = isMobile() ? 110 : 140;
-
-    const render = () => {
-      if (!isVisible) return;
-      const isDark = document.documentElement.classList.contains('dark-theme');
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      // Calm theme-aware particle & line colors
-      const particleColor = isDark ? 'rgba(148, 179, 224, 0.26)' : 'rgba(15, 52, 120, 0.19)';
-      const lineColor = isDark ? 'rgba(148, 179, 224, 0.065)' : 'rgba(15, 52, 120, 0.05)';
+      const particleColor = isDark
+        ? 'rgba(148, 186, 240, 0.42)'
+        : 'rgba(15, 52, 120, 0.32)';
+      const lineRgb = isDark ? '148, 186, 240' : '15, 52, 120';
+      const maxLineAlpha = isDark ? 0.18 : 0.14;
+      const maxDistSq = maxDist * maxDist;
 
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
-        p.x += p.vx;
-        p.y += p.vy;
+        if (advance) {
+          p.x += p.vx;
+          p.y += p.vy;
 
-        if (p.x < 0 || p.x > canvas.width) p.vx *= -1;
-        if (p.y < 0 || p.y > canvas.height) p.vy *= -1;
+          if (p.x < 0 || p.x > canvas.width) p.vx *= -1;
+          if (p.y < 0 || p.y > canvas.height) p.vy *= -1;
+        }
 
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
@@ -87,27 +92,43 @@ export default function ConstellationBg() {
           const dy = p.y - p2.y;
           const distSq = dx * dx + dy * dy;
 
-          if (distSq < maxDist * maxDist) {
+          if (distSq < maxDistSq) {
+            const alpha = (1 - distSq / maxDistSq) * maxLineAlpha;
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
             ctx.lineTo(p2.x, p2.y);
-            ctx.strokeStyle = lineColor;
+            ctx.strokeStyle = `rgba(${lineRgb}, ${alpha.toFixed(3)})`;
             ctx.lineWidth = 0.9;
             ctx.stroke();
           }
         }
       }
+    };
 
-      animationFrameId = requestAnimationFrame(render);
+    const render = () => {
+      if (!isVisible) return;
+      drawFrame(!reduceMotion);
+      if (!reduceMotion) {
+        animationFrameId = requestAnimationFrame(render);
+      }
+    };
+
+    const handleResize = () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        resizeCanvas();
+        buildParticles();
+        if (reduceMotion) {
+          drawFrame(false);
+        }
+      }, 180);
     };
 
     const handleVisibility = () => {
       isVisible = !document.hidden;
+      cancelAnimationFrame(animationFrameId);
       if (isVisible) {
-        cancelAnimationFrame(animationFrameId);
         render();
-      } else {
-        cancelAnimationFrame(animationFrameId);
       }
     };
 
