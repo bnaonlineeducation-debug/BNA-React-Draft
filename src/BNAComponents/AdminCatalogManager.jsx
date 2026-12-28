@@ -1,21 +1,34 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  buildPastPaperSeoSlug,
   deleteCatalogBlueprint,
   deleteCatalogPastPaper,
   deleteCatalogResource,
+  fetchAdminProtectedFileBlobUrl,
   saveCatalogBlueprint,
   saveCatalogPastPaper,
   saveCatalogResource,
+  slugifySeoDocName,
   syncDefaultCatalogToDb,
+  uploadCatalogFile,
 } from '../utils/bnaApi';
 import {
   CATALOG_EVENT,
   formatBytes,
-  generateFileKey,
+  getDbFile,
   getDbFileObjectUrl,
   listDbFilesMeta,
-  saveDbFile,
 } from '../utils/bnaCatalogStore';
+
+function pickBestPastPaperSlug(paper, fileName) {
+  const fromFile = slugifySeoDocName(fileName || '', '');
+  const isGeneric =
+    !fromFile ||
+    fromFile.length < 6 ||
+    /^(doc|document|file|scan|img|image|pdf|download|untitled|paper)[-_0-9]*$/.test(fromFile);
+  if (!isGeneric) return fromFile;
+  return buildPastPaperSeoSlug(paper);
+}
 
 const GRADES = ['SSC I', 'SSC II', 'HSSC I', 'HSSC II'];
 const BOARDS = ['AKUEB', 'FBISE', 'BIEK / BSEK'];
@@ -149,6 +162,8 @@ export default function AdminCatalogManager({
   const [filesMeta, setFilesMeta] = useState([]);
   const [resolvedPdfUrls, setResolvedPdfUrls] = useState({});
   const [previewModal, setPreviewModal] = useState(null); // { title, url, isBlob, isAudio, isImage }
+  const [migrating, setMigrating] = useState(false);
+  const [migrateStatus, setMigrateStatus] = useState('');
 
   async function refreshFilesMeta() {
     const list = await listDbFilesMeta();
@@ -206,8 +221,10 @@ export default function AdminCatalogManager({
   }, [pastPapers, resources, blueprints]);
 
   function resolvePdfHref(key, fallbackUrl) {
+    if (fallbackUrl && !fallbackUrl.startsWith('db://') && !fallbackUrl.startsWith('/api/admin/files/')) {
+      return fallbackUrl;
+    }
     if (key && resolvedPdfUrls[key]) return resolvedPdfUrls[key];
-    if (fallbackUrl && !fallbackUrl.startsWith('db://')) return fallbackUrl;
     return '';
   }
 
@@ -219,9 +236,19 @@ export default function AdminCatalogManager({
   }
 
   async function openStoredFilePreview(title, key, fallbackUrl, kind = 'pdf') {
-    let url = fallbackUrl || '';
+    let url = '';
     let isBlob = false;
-    if (key) {
+    if (fallbackUrl && fallbackUrl.startsWith('/api/admin/files/')) {
+      try {
+        url = await fetchAdminProtectedFileBlobUrl(fallbackUrl);
+        isBlob = true;
+      } catch (err) {
+        onToast?.(err?.message || 'Unable to load protected file.');
+        return;
+      }
+    } else if (fallbackUrl && !fallbackUrl.startsWith('db://')) {
+      url = fallbackUrl;
+    } else if (key) {
       const objUrl = await getDbFileObjectUrl(key);
       if (objUrl) {
         url = objUrl;
@@ -301,18 +328,26 @@ export default function AdminCatalogManager({
     try {
       const next = { ...ppForm };
       if (ppPdfFile) {
-        const key = generateFileKey('pp-pdf', ppPdfFile.name);
-        await saveDbFile(key, ppPdfFile);
-        next.fileKey = key;
-        next.fileName = ppPdfFile.name;
-        if (!next.fileUrl) next.fileUrl = `db://${key}`;
+        const slugBase = pickBestPastPaperSlug(next, ppPdfFile.name);
+        const uploaded = await uploadCatalogFile(ppPdfFile, {
+          slugBase,
+          category: next.paperCategory === 'model' ? 'model-paper' : 'past-paper',
+          scope: 'public',
+        });
+        next.fileKey = uploaded.key;
+        next.fileName = uploaded.fileName;
+        next.fileUrl = uploaded.url;
       }
       if (ppAudioFile) {
-        const key = generateFileKey('pp-audio', ppAudioFile.name);
-        await saveDbFile(key, ppAudioFile);
-        next.audioKey = key;
-        next.audioName = ppAudioFile.name;
-        if (!next.audioUrl) next.audioUrl = `db://${key}`;
+        const slugBase = buildPastPaperSeoSlug(next, 'listening-audio');
+        const uploaded = await uploadCatalogFile(ppAudioFile, {
+          slugBase,
+          category: 'listening-audio',
+          scope: 'public',
+        });
+        next.audioKey = uploaded.key;
+        next.audioName = uploaded.fileName;
+        next.audioUrl = uploaded.url;
       }
       await saveCatalogPastPaper(next);
       setPpForm(emptyPastPaper());
@@ -320,7 +355,15 @@ export default function AdminCatalogManager({
       setPpAudioFile(null);
       await refreshFilesMeta();
       await onChanged?.();
-      onToast?.(ppForm.id ? 'Past Paper updated in database.' : 'New Past Paper added to website & database.');
+      onToast?.(
+        next.fileUrl && next.fileUrl.startsWith('/files/')
+          ? `Saved! Live SEO link: ${next.fileUrl}`
+          : ppForm.id
+            ? 'Past Paper updated in database.'
+            : 'New Past Paper added to website & database.'
+      );
+    } catch (err) {
+      onToast?.(err?.message || 'Failed to upload or save past paper.');
     } finally {
       setSaving(false);
     }
@@ -342,18 +385,26 @@ export default function AdminCatalogManager({
     try {
       const next = { ...resForm };
       if (resPreviewFile) {
-        const key = generateFileKey('res-preview', resPreviewFile.name);
-        await saveDbFile(key, resPreviewFile);
-        next.previewKey = key;
-        next.previewFileName = resPreviewFile.name;
-        if (!next.previewUrl) next.previewUrl = `db://${key}`;
+        const slugBase = slugifySeoDocName(`${next.title} ${next.grade || ''} preview`);
+        const uploaded = await uploadCatalogFile(resPreviewFile, {
+          slugBase,
+          category: 'resource-preview',
+          scope: 'public',
+        });
+        next.previewKey = uploaded.key;
+        next.previewFileName = uploaded.fileName;
+        next.previewUrl = uploaded.url;
       }
       if (resFullFile) {
-        const key = generateFileKey('res-full', resFullFile.name);
-        await saveDbFile(key, resFullFile);
-        next.fileKey = key;
-        next.fileName = resFullFile.name;
-        if (!next.fileUrl) next.fileUrl = `db://${key}`;
+        const slugBase = slugifySeoDocName(`${next.title} ${next.grade || ''} full`);
+        const uploaded = await uploadCatalogFile(resFullFile, {
+          slugBase,
+          category: 'resource-full',
+          scope: 'protected',
+        });
+        next.fileKey = uploaded.key;
+        next.fileName = uploaded.fileName;
+        next.fileUrl = uploaded.url;
       }
       await saveCatalogResource(next);
       setResForm(emptyResource());
@@ -361,7 +412,15 @@ export default function AdminCatalogManager({
       setResFullFile(null);
       await refreshFilesMeta();
       await onChanged?.();
-      onToast?.(resForm.id ? 'Resource updated in database.' : 'New Resource added to website & database.');
+      onToast?.(
+        next.previewUrl && next.previewUrl.startsWith('/files/')
+          ? `Saved! Preview SEO link: ${next.previewUrl}`
+          : resForm.id
+            ? 'Resource updated in database.'
+            : 'New Resource added to website & database.'
+      );
+    } catch (err) {
+      onToast?.(err?.message || 'Failed to upload or save resource.');
     } finally {
       setSaving(false);
     }
@@ -383,25 +442,39 @@ export default function AdminCatalogManager({
     try {
       const next = { ...bpForm };
       if (bpImageFile) {
-        const key = generateFileKey('bp-img', bpImageFile.name);
-        await saveDbFile(key, bpImageFile);
-        next.imageKey = key;
-        next.imageName = bpImageFile.name;
+        const slugBase = slugifySeoDocName(`${next.title} ${next.grade || ''} cover`);
+        const uploaded = await uploadCatalogFile(bpImageFile, {
+          slugBase,
+          category: 'blueprint-cover',
+          scope: 'public',
+        });
+        next.imageKey = uploaded.key;
+        next.imageName = uploaded.fileName;
+        next.image = uploaded.url;
+        next.imageUrl = uploaded.url;
       }
       if (bpPreviewFile) {
-        const key = generateFileKey('bp-preview', bpPreviewFile.name);
-        await saveDbFile(key, bpPreviewFile);
-        next.previewKey = key;
-        next.previewFileName = bpPreviewFile.name;
+        const slugBase = slugifySeoDocName(`${next.title} ${next.grade || ''} ${next.edition || ''} preview`);
+        const uploaded = await uploadCatalogFile(bpPreviewFile, {
+          slugBase,
+          category: 'blueprint-preview',
+          scope: 'public',
+        });
+        next.previewKey = uploaded.key;
+        next.previewFileName = uploaded.fileName;
+        next.previewUrl = uploaded.url;
         next.hasPreview = true;
-        if (!next.previewUrl) next.previewUrl = `db://${key}`;
       }
       if (bpFullFile) {
-        const key = generateFileKey('bp-full', bpFullFile.name);
-        await saveDbFile(key, bpFullFile);
-        next.fileKey = key;
-        next.fileName = bpFullFile.name;
-        if (!next.fileUrl) next.fileUrl = `db://${key}`;
+        const slugBase = slugifySeoDocName(`${next.title} ${next.grade || ''} ${next.edition || ''} full`);
+        const uploaded = await uploadCatalogFile(bpFullFile, {
+          slugBase,
+          category: 'blueprint-full',
+          scope: 'protected',
+        });
+        next.fileKey = uploaded.key;
+        next.fileName = uploaded.fileName;
+        next.fileUrl = uploaded.url;
       }
       await saveCatalogBlueprint(next);
       setBpForm(emptyBlueprint());
@@ -410,7 +483,15 @@ export default function AdminCatalogManager({
       setBpFullFile(null);
       await refreshFilesMeta();
       await onChanged?.();
-      onToast?.(bpForm.id ? 'Blueprint updated in database.' : 'New Blueprint added to website & database.');
+      onToast?.(
+        next.previewUrl && next.previewUrl.startsWith('/files/')
+          ? `Saved! Preview SEO link: ${next.previewUrl}`
+          : bpForm.id
+            ? 'Blueprint updated in database.'
+            : 'New Blueprint added to website & database.'
+      );
+    } catch (err) {
+      onToast?.(err?.message || 'Failed to upload or save blueprint.');
     } finally {
       setSaving(false);
     }
@@ -424,6 +505,210 @@ export default function AdminCatalogManager({
     onToast?.('Blueprint removed.');
   }
 
+  const isLocalOnlyUrl = (url, key) => Boolean(key) && (!url || String(url).startsWith('db://'));
+
+  const localOnlyItems = useMemo(() => {
+    const pp = pastPapers.filter(
+      (p) => isLocalOnlyUrl(p.fileUrl, p.fileKey) || isLocalOnlyUrl(p.audioUrl, p.audioKey)
+    );
+    const res = resources.filter(
+      (r) => isLocalOnlyUrl(r.previewUrl, r.previewKey) || isLocalOnlyUrl(r.fileUrl, r.fileKey)
+    );
+    const bp = blueprints.filter(
+      (b) =>
+        isLocalOnlyUrl(b.imageUrl || b.image, b.imageKey) ||
+        isLocalOnlyUrl(b.previewUrl, b.previewKey) ||
+        isLocalOnlyUrl(b.fileUrl, b.fileKey)
+    );
+    return { pp, res, bp, total: pp.length + res.length + bp.length };
+  }, [pastPapers, resources, blueprints]);
+
+  async function uploadIndexedDbKey(key, fallbackName, { slugBase, category, scope }) {
+    const record = await getDbFile(key);
+    if (!record || !record.buffer) return null;
+    const blob = new Blob([record.buffer], {
+      type: record.mimeType || 'application/octet-stream',
+    });
+    const file = new File([blob], record.name || fallbackName || key, {
+      type: record.mimeType || 'application/octet-stream',
+    });
+    return uploadCatalogFile(file, { slugBase, category, scope });
+  }
+
+  async function handleMigrateLocalFilesToServer() {
+    if (migrating || localOnlyItems.total === 0) return;
+    setMigrating(true);
+    let uploadedCount = 0;
+    let missingCount = 0;
+    try {
+      let step = 0;
+      for (const p of localOnlyItems.pp) {
+        step += 1;
+        setMigrateStatus(`Migrating item ${step} of ${localOnlyItems.total} (${p.subject} ${p.year})...`);
+        const next = { ...p };
+        let changed = false;
+        if (isLocalOnlyUrl(p.fileUrl, p.fileKey)) {
+          const uploaded = await uploadIndexedDbKey(p.fileKey, p.fileName, {
+            slugBase: pickBestPastPaperSlug(p, p.fileName),
+            category: p.paperCategory === 'model' ? 'model-paper' : 'past-paper',
+            scope: 'public',
+          });
+          if (uploaded) {
+            next.fileKey = uploaded.key;
+            next.fileName = uploaded.fileName;
+            next.fileUrl = uploaded.url;
+            uploadedCount += 1;
+            changed = true;
+          } else {
+            missingCount += 1;
+          }
+        }
+        if (isLocalOnlyUrl(p.audioUrl, p.audioKey)) {
+          const uploaded = await uploadIndexedDbKey(p.audioKey, p.audioName, {
+            slugBase: buildPastPaperSeoSlug(p, 'listening-audio'),
+            category: 'listening-audio',
+            scope: 'public',
+          });
+          if (uploaded) {
+            next.audioKey = uploaded.key;
+            next.audioName = uploaded.fileName;
+            next.audioUrl = uploaded.url;
+            uploadedCount += 1;
+            changed = true;
+          } else {
+            missingCount += 1;
+          }
+        }
+        if (changed) {
+          await saveCatalogPastPaper(next);
+        }
+      }
+
+      for (const r of localOnlyItems.res) {
+        step += 1;
+        setMigrateStatus(`Migrating item ${step} of ${localOnlyItems.total} (${r.title})...`);
+        const next = { ...r };
+        let changed = false;
+        if (isLocalOnlyUrl(r.previewUrl, r.previewKey)) {
+          const uploaded = await uploadIndexedDbKey(r.previewKey, r.previewFileName, {
+            slugBase: slugifySeoDocName(`${r.title} ${r.grade || ''} preview`),
+            category: 'resource-preview',
+            scope: 'public',
+          });
+          if (uploaded) {
+            next.previewKey = uploaded.key;
+            next.previewFileName = uploaded.fileName;
+            next.previewUrl = uploaded.url;
+            uploadedCount += 1;
+            changed = true;
+          } else {
+            missingCount += 1;
+          }
+        }
+        if (isLocalOnlyUrl(r.fileUrl, r.fileKey)) {
+          const uploaded = await uploadIndexedDbKey(r.fileKey, r.fileName, {
+            slugBase: slugifySeoDocName(`${r.title} ${r.grade || ''} full`),
+            category: 'resource-full',
+            scope: 'protected',
+          });
+          if (uploaded) {
+            next.fileKey = uploaded.key;
+            next.fileName = uploaded.fileName;
+            next.fileUrl = uploaded.url;
+            uploadedCount += 1;
+            changed = true;
+          } else {
+            missingCount += 1;
+          }
+        }
+        if (changed) {
+          await saveCatalogResource(next);
+        }
+      }
+
+      for (const b of localOnlyItems.bp) {
+        step += 1;
+        setMigrateStatus(`Migrating item ${step} of ${localOnlyItems.total} (${b.title})...`);
+        const next = { ...b };
+        let changed = false;
+        if (isLocalOnlyUrl(b.imageUrl || b.image, b.imageKey)) {
+          const uploaded = await uploadIndexedDbKey(b.imageKey, b.imageName, {
+            slugBase: slugifySeoDocName(`${b.title} ${b.grade || ''} cover`),
+            category: 'blueprint-cover',
+            scope: 'public',
+          });
+          if (uploaded) {
+            next.imageKey = uploaded.key;
+            next.imageName = uploaded.fileName;
+            next.image = uploaded.url;
+            next.imageUrl = uploaded.url;
+            uploadedCount += 1;
+            changed = true;
+          } else {
+            missingCount += 1;
+          }
+        }
+        if (isLocalOnlyUrl(b.previewUrl, b.previewKey)) {
+          const uploaded = await uploadIndexedDbKey(b.previewKey, b.previewFileName, {
+            slugBase: slugifySeoDocName(`${b.title} ${b.grade || ''} ${b.edition || ''} preview`),
+            category: 'blueprint-preview',
+            scope: 'public',
+          });
+          if (uploaded) {
+            next.previewKey = uploaded.key;
+            next.previewFileName = uploaded.fileName;
+            next.previewUrl = uploaded.url;
+            next.hasPreview = true;
+            uploadedCount += 1;
+            changed = true;
+          } else {
+            missingCount += 1;
+          }
+        }
+        if (isLocalOnlyUrl(b.fileUrl, b.fileKey)) {
+          const uploaded = await uploadIndexedDbKey(b.fileKey, b.fileName, {
+            slugBase: slugifySeoDocName(`${b.title} ${b.grade || ''} ${b.edition || ''} full`),
+            category: 'blueprint-full',
+            scope: 'protected',
+          });
+          if (uploaded) {
+            next.fileKey = uploaded.key;
+            next.fileName = uploaded.fileName;
+            next.fileUrl = uploaded.url;
+            uploadedCount += 1;
+            changed = true;
+          } else {
+            missingCount += 1;
+          }
+        }
+        if (changed) {
+          await saveCatalogBlueprint(next);
+        }
+      }
+
+      await refreshFilesMeta();
+      await onChanged?.();
+      if (missingCount > 0) {
+        onToast?.(
+          `Migrated ${uploadedCount} file(s) to permanent /files/ SEO links. ${missingCount} file(s) were not found in this browser — re-upload those from their Edit button.`
+        );
+      } else {
+        onToast?.(`Migrated all ${uploadedCount} file(s) to permanent /files/ SEO links!`);
+      }
+    } catch (err) {
+      if (err?.status === 404 || err?.isOffline) {
+        onToast?.(
+          'Live server upload endpoint (/api/admin/files/upload) is not deployed yet. Push & redeploy on Hostinger first, then click Migrate again.'
+        );
+      } else {
+        onToast?.(err?.message || 'Migration stopped. Check your connection and try again.');
+      }
+    } finally {
+      setMigrating(false);
+      setMigrateStatus('');
+    }
+  }
+
   return (
     <div className="bna-form-stack">
       <div className="bna-page-heading" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
@@ -433,25 +718,73 @@ export default function AdminCatalogManager({
             Add or edit Past Papers, Resources, and Blueprints with uploaded PDFs, audio, and covers saved in the database.
           </p>
         </div>
-        <button
-          type="button"
-          className="bna-btn bna-btn-primary bna-btn-sm"
-          onClick={async () => {
-            try {
-              const res = await syncDefaultCatalogToDb();
-              const ins = res?.inserted || {};
-              await onChanged?.();
-              onToast?.(
-                `Synced to MySQL: +${ins.pastPapers || 0} Past Papers, +${ins.resources || 0} Resources, +${ins.blueprints || 0} Blueprints.`
-              );
-            } catch (err) {
-              onToast?.(err?.message || 'Failed to sync starter cards into database.');
-            }
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          {localOnlyItems.total > 0 && (
+            <button
+              type="button"
+              className="bna-btn bna-btn-primary bna-btn-sm"
+              disabled={migrating}
+              onClick={handleMigrateLocalFilesToServer}
+            >
+              <i className={`fa-solid ${migrating ? 'fa-spinner fa-spin' : 'fa-link'}`} aria-hidden="true"></i>{' '}
+              {migrating
+                ? migrateStatus || 'Migrating...'
+                : `Migrate ${localOnlyItems.total} Local File(s) to SEO Links`}
+            </button>
+          )}
+          <button
+            type="button"
+            className="bna-btn bna-btn-secondary bna-btn-sm"
+            onClick={async () => {
+              try {
+                const res = await syncDefaultCatalogToDb();
+                const ins = res?.inserted || {};
+                await onChanged?.();
+                onToast?.(
+                  `Synced to MySQL: +${ins.pastPapers || 0} Past Papers, +${ins.resources || 0} Resources, +${ins.blueprints || 0} Blueprints.`
+                );
+              } catch (err) {
+                onToast?.(err?.message || 'Failed to sync starter cards into database.');
+              }
+            }}
+          >
+            <i className="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Load Starter Cards into MySQL
+          </button>
+        </div>
+      </div>
+
+      {localOnlyItems.total > 0 && (
+        <div
+          className="bna-notice"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '1rem',
+            flexWrap: 'wrap',
           }}
         >
-          <i className="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Load Starter Cards into MySQL
-        </button>
-      </div>
+          <div>
+            <strong>
+              {localOnlyItems.total} item{localOnlyItems.total === 1 ? '' : 's'} still using temporary browser-only links (blob: / db://)
+            </strong>
+            <div className="bna-meta-line" style={{ marginTop: 4 }}>
+              These PDFs only open in the browser where they were originally uploaded. Click{' '}
+              <strong>Migrate to SEO Links</strong> to move them straight into MySQL with permanent{' '}
+              <span className="bna-mono">/files/...pdf</span> links for all devices and Google Search.
+            </div>
+          </div>
+          <button
+            type="button"
+            className="bna-btn bna-btn-primary bna-btn-sm"
+            disabled={migrating}
+            onClick={handleMigrateLocalFilesToServer}
+          >
+            <i className={`fa-solid ${migrating ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'}`} aria-hidden="true"></i>{' '}
+            {migrating ? 'Migrating...' : 'Migrate to SEO Links Now'}
+          </button>
+        </div>
+      )}
 
       {/* Live Catalog KPI Strip */}
       <div className="bna-kpi-row">
@@ -697,15 +1030,20 @@ export default function AdminCatalogManager({
                 {(ppPdfFile || ppForm.fileName) && (
                   <span className="bna-meta-line bna-mono">
                     {ppPdfFile
-                      ? `Ready to save: ${ppPdfFile.name} (${formatBytes(ppPdfFile.size)})`
+                      ? `Auto SEO Link: /files/${pickBestPastPaperSlug(ppForm, ppPdfFile.name)}.pdf (${formatBytes(ppPdfFile.size)})`
                       : `Stored: ${ppForm.fileName}`}
+                  </span>
+                )}
+                {!ppPdfFile && ppForm.subject && (
+                  <span className="bna-meta-line bna-mono">
+                    Auto SEO Link: /files/{pickBestPastPaperSlug(ppForm, ppForm.fileName)}.pdf
                   </span>
                 )}
                 <input
                   type="text"
                   className="bna-input bna-input-sm"
                   style={{ width: '100%' }}
-                  placeholder="Or paste external PDF URL (/past-papers/... or https://...)"
+                  placeholder="Auto-filled on upload, or paste external PDF URL"
                   value={ppForm.fileUrl}
                   onChange={(e) => setPpForm({ ...ppForm, fileUrl: e.target.value })}
                 />
@@ -1089,7 +1427,7 @@ export default function AdminCatalogManager({
                 {(resPreviewFile || resForm.previewFileName) && (
                   <span className="bna-meta-line bna-mono">
                     {resPreviewFile
-                      ? `Ready to save: ${resPreviewFile.name} (${formatBytes(resPreviewFile.size)})`
+                      ? `Auto SEO Link: /files/${slugifySeoDocName(`${resForm.title || 'resource'} ${resForm.grade || ''} preview`)}.pdf (${formatBytes(resPreviewFile.size)})`
                       : `Stored: ${resForm.previewFileName}`}
                   </span>
                 )}
@@ -1097,7 +1435,7 @@ export default function AdminCatalogManager({
                   type="text"
                   className="bna-input bna-input-sm"
                   style={{ width: '100%' }}
-                  placeholder="Or paste preview PDF URL"
+                  placeholder="Auto-filled on upload, or paste preview PDF URL"
                   value={resForm.previewUrl}
                   onChange={(e) => setResForm({ ...resForm, previewUrl: e.target.value })}
                 />
@@ -1521,7 +1859,7 @@ export default function AdminCatalogManager({
                 {(bpPreviewFile || bpForm.previewFileName) && (
                   <span className="bna-meta-line bna-mono">
                     {bpPreviewFile
-                      ? `Ready: ${bpPreviewFile.name}`
+                      ? `Auto SEO Link: /files/${slugifySeoDocName(`${bpForm.title || 'blueprint'} ${bpForm.grade || ''} ${bpForm.edition || ''} preview`)}.pdf`
                       : `Stored: ${bpForm.previewFileName}`}
                   </span>
                 )}
