@@ -79,6 +79,88 @@ export const PAPER_CATEGORIES = {
   },
 };
 
+export const GRADE_SLUGS = {
+  'SSC I': 'grade-9',
+  'SSC II': 'grade-10',
+  'HSSC I': 'grade-11',
+  'HSSC II': 'grade-12',
+};
+
+export const SLUG_TO_GRADE = {
+  'grade-9': 'SSC I',
+  'grade-10': 'SSC II',
+  'grade-11': 'HSSC I',
+  'grade-12': 'HSSC II',
+};
+
+export function getPapersPath(grade, category = 'yearly') {
+  if (!grade) return '/past-papers';
+  const slug = GRADE_SLUGS[grade];
+  if (!slug) return '/past-papers';
+  return category === 'model' ? `/model-papers/${slug}` : `/past-papers/${slug}`;
+}
+
+export function getPapersRouteSeo(pathname) {
+  const match = String(pathname || '').match(/^\/(past-papers|model-papers)\/(grade-(?:9|10|11|12))\/?$/);
+  if (!match) return null;
+  const categoryKey = match[1] === 'model-papers' ? 'model' : 'yearly';
+  const gradeKey = SLUG_TO_GRADE[match[2]];
+  if (!gradeKey) return null;
+
+  const theme = GRADE_THEMES[gradeKey];
+  const catMeta = PAPER_CATEGORIES[categoryKey];
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const path = `/${match[1]}/${match[2]}`;
+
+  return {
+    title: `${theme.className} (${theme.gradeLabel}) AKUEB ${catMeta.heroTitleSuffix} | BNA`,
+    description: `Free ${theme.className} (${theme.gradeLabel}) AKUEB ${catMeta.shortLabel.toLowerCase()} organized by subject, year, Paper I (MCQs), Paper II (CRQs/ERQs), and English listening audio.`,
+    keywords: `AKUEB, AKUEB ${catMeta.shortLabel}, ${theme.className} ${catMeta.shortLabel}, ${theme.gradeLabel} ${catMeta.shortLabel} AKUEB, ${theme.className} ${theme.gradeLabel} AKUEB`,
+    robots: 'index, follow',
+    ogType: 'website',
+    ogImage: '/assets/optimized/topical.webp',
+    canonicalUrl: origin ? `${origin}${path}` : undefined,
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'CollectionPage',
+          name: `AKUEB ${theme.className} (${theme.gradeLabel}) ${catMeta.heroTitleSuffix}`,
+          description: `Free ${theme.className} (${theme.gradeLabel}) AKUEB ${catMeta.shortLabel.toLowerCase()} filtered by board, subject, year, Paper I MCQs, and Paper II CRQs/ERQs.`,
+          educationalLevel: `${theme.className} (${theme.gradeLabel})`,
+          provider: {
+            '@type': 'EducationalOrganization',
+            name: 'Brilliance Nexus Academy',
+          },
+        },
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            {
+              '@type': 'ListItem',
+              position: 1,
+              name: 'Home',
+              item: origin ? `${origin}/` : '/',
+            },
+            {
+              '@type': 'ListItem',
+              position: 2,
+              name: 'Past Papers & Model Papers',
+              item: origin ? `${origin}/past-papers` : '/past-papers',
+            },
+            {
+              '@type': 'ListItem',
+              position: 3,
+              name: `${theme.className} ${catMeta.shortLabel}`,
+              item: origin ? `${origin}${path}` : path,
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
 export const INITIAL_PAST_PAPERS = [
   // SSC I (Grade 9)
   {

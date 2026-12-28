@@ -70,6 +70,9 @@ function AppShell() {
         <Route path="/blueprints" element={<Blueprint />} />
         <Route path="/blueprint" element={<Navigate to="/blueprints" replace />} />
         <Route path="/past-papers" element={<PastPapers />} />
+        <Route path="/past-papers/:gradeSlug" element={<PastPapers category="yearly" />} />
+        <Route path="/model-papers" element={<Navigate to="/past-papers" replace />} />
+        <Route path="/model-papers/:gradeSlug" element={<PastPapers category="model" />} />
         <Route path="/cart" element={<Cart />} />
         <Route path="/bna-ai" element={<BnaAiPage />} />
         <Route path="/enrollment" element={<Enrollment />} />

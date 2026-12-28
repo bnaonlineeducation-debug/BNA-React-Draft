@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { applyPageSeo } from '../utils/seo';
+import { getPapersRouteSeo } from '../data/pastPapersData';
 import { fetchPublicSettings, getSiteSettingsSync, SETTINGS_EVENT } from '../utils/bnaApi';
 
 const SITE_NAME = 'Brilliance Nexus Academy';
@@ -212,8 +213,10 @@ export default function SeoHead() {
       seoRoutes.find((r) => r.route_path === pathname) ||
       (pathname.startsWith('/blog/') ? seoRoutes.find((r) => r.route_path === '/blog') : null);
 
+    const dynamicPapersSeo = getPapersRouteSeo(pathname);
     const matched =
       ROUTE_SEO[pathname] ||
+      dynamicPapersSeo ||
       (pathname.startsWith('/blog/') ? ROUTE_SEO['/blog'] : ROUTE_SEO['/']);
 
     const merged = override

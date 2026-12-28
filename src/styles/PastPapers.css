@@ -3,9 +3,10 @@
    ========================================================================== */
 
 .bna-pp-page {
-  --grade-accent: #0f5fd7;
-  --grade-soft: #eff6ff;
-  --grade-border: #bfdbfe;
+  --grade-accent: var(--grade-accent-light, #0f5fd7);
+  --grade-soft: var(--grade-soft-light, #eff6ff);
+  --grade-border: var(--grade-border-light, #bfdbfe);
+  --grade-tint: var(--grade-tint-light, #ffffff);
   position: relative;
   z-index: 2;
   font-family: "Poppins", sans-serif;
@@ -95,6 +96,9 @@
 }
 
 .bna-pp-grade-card {
+  --grade-accent: var(--grade-accent-light, #0f5fd7);
+  --grade-soft: var(--grade-soft-light, #eff6ff);
+  --grade-tint: var(--grade-tint-light, #ffffff);
   position: relative;
   overflow: hidden;
   display: flex;
@@ -106,6 +110,8 @@
   background: var(--grade-tint, #ffffff);
   box-shadow: 0 12px 28px rgba(15, 23, 42, 0.05);
   cursor: pointer;
+  text-decoration: none;
+  color: inherit;
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
@@ -245,6 +251,7 @@
   font-weight: 700;
   font-size: 0.85rem;
   cursor: pointer;
+  text-decoration: none;
 }
 
 .bna-pp-crumb-right {
@@ -686,15 +693,15 @@
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-grade-card::after {
-  opacity: 0.22;
+  opacity: 0.7;
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-grade-num {
-  color: #f0d27a;
+  color: var(--grade-accent);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-grade-bottom i {
-  color: #f0d27a;
+  color: var(--grade-accent);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-subj-icon,
@@ -863,6 +870,10 @@
   padding: 0.42rem 0.85rem;
   border-radius: 8px;
   cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   transition: background 0.18s ease, color 0.18s ease;
 }
 
