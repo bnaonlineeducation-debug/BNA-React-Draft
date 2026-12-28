@@ -9,6 +9,8 @@ import {
 } from '../utils/bnaApi';
 import { BarColumnChart, DonutRingChart, TrendLineChart } from '../BNAComponents/PortalCharts';
 import QuizCameraRecorder from '../BNAComponents/QuizCameraRecorder';
+import studentStudioBanner from '../assets/images/student_studio_banner_1798445443955.jpg';
+import reportVisualImg from '../assets/images/academy_report_visual_1798445444850.jpg';
 import '../styles/Portals.css';
 
 function formatDayName(dateStr) {
@@ -55,7 +57,8 @@ export default function StudentPortal() {
     quizAttempts: [],
   });
   const [selectedClassCode, setSelectedClassCode] = useState('all');
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'assignments' | 'quizzes' | 'attendance' | 'materials'
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'reports' | 'assignments' | 'quizzes' | 'attendance' | 'materials'
+  const [reportFilter, setReportFilter] = useState('all'); // 'all' | 'test' | 'quiz' | 'assignment' | 'below80'
   const [toast, setToast] = useState('');
 
   // Assignment Submission State
@@ -387,6 +390,94 @@ export default function StudentPortal() {
     return { p, l, ab, totalAtt, attPct, avgMarks, quizAvg, pendingAsn };
   }, [scopedAttendance, scoreTrendData, scopedQuizAttempts, scopedAssignments]);
 
+  // Consolidated Test Reports across Tests, Quizzes, and Graded Assignments
+  const testReportItems = useMemo(() => {
+    const items = [];
+    const seenKeys = new Set();
+
+    scopedMarks.forEach((m, idx) => {
+      const total = Number(m.total_marks) || 0;
+      const obtained = Number(m.obtained_marks) || 0;
+      const pct = total > 0 ? Math.round((obtained / total) * 100) : 0;
+      const type = String(m.source_type || 'test').toLowerCase();
+      const key = `${m.class_code || ''}|${String(m.test_title || '').trim().toLowerCase()}|${type}`;
+      seenKeys.add(key);
+      items.push({
+        id: `mark-${m.id || idx}`,
+        title: m.test_title || 'Assessment',
+        classCode: m.class_code || '',
+        type: type === 'quiz' ? 'quiz' : type === 'assignment' ? 'assignment' : 'test',
+        obtained,
+        total,
+        percentage: pct,
+        date: m.test_date || m.created_at || '',
+        note: m.remarks || '',
+      });
+    });
+
+    scopedQuizAttempts.forEach((att, idx) => {
+      const quiz = dashboard.quizzes.find((q) => q.id === att.quiz_id);
+      const title = quiz?.title || att.quiz_title || att.quiz_id || 'Quiz';
+      const key = `${att.class_code || ''}|${String(title).trim().toLowerCase()}|quiz`;
+      if (seenKeys.has(key)) return;
+      items.push({
+        id: `quiz-${att.id || idx}`,
+        title,
+        classCode: att.class_code || '',
+        type: 'quiz',
+        obtained: Number(att.obtained_marks) || 0,
+        total: Number(att.total_marks) || 0,
+        percentage: Number(att.percentage) || 0,
+        date: att.submitted_at || '',
+        note: att.tab_switch_violated
+          ? 'Stopped (Strict Mode tab switch)'
+          : att.status === 'timed_out'
+            ? 'Auto-submitted on timer'
+            : `${att.mode_used || 'normal'} mode`,
+      });
+    });
+
+    scopedAssignments.forEach((asn) => {
+      if (asn.returned_marks === null || asn.returned_marks === undefined) return;
+      const total = Number(asn.max_marks) || 0;
+      const obtained = Number(asn.returned_marks) || 0;
+      const pct = total > 0 ? Math.round((obtained / total) * 100) : 0;
+      const key = `${asn.class_code || ''}|${String(asn.title || '').trim().toLowerCase()}|assignment`;
+      if (seenKeys.has(key)) return;
+      items.push({
+        id: `asn-${asn.id}`,
+        title: asn.title || 'Assignment',
+        classCode: asn.class_code || '',
+        type: 'assignment',
+        obtained,
+        total,
+        percentage: pct,
+        date: asn.submitted_at || asn.due_date || '',
+        note: asn.teacher_feedback || '',
+      });
+    });
+
+    return items.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  }, [scopedMarks, scopedQuizAttempts, scopedAssignments, dashboard.quizzes]);
+
+  const reportSummary = useMemo(() => {
+    const totalCount = testReportItems.length;
+    const avg =
+      totalCount > 0
+        ? Math.round(testReportItems.reduce((sum, item) => sum + item.percentage, 0) / totalCount)
+        : 0;
+    const onTrackCount = testReportItems.filter((item) => item.percentage >= 80).length;
+    const belowCount = testReportItems.filter((item) => item.percentage < 80).length;
+    const lowAttendance = stats.totalAtt > 0 && stats.attPct < 75;
+    return { totalCount, avg, onTrackCount, belowCount, lowAttendance };
+  }, [testReportItems, stats.totalAtt, stats.attPct]);
+
+  const filteredReportItems = useMemo(() => {
+    if (reportFilter === 'below80') return testReportItems.filter((i) => i.percentage < 80);
+    if (reportFilter === 'all') return testReportItems;
+    return testReportItems.filter((i) => i.type === reportFilter);
+  }, [testReportItems, reportFilter]);
+
   if (!session || session.role !== 'student') return null;
 
   const activeClassObj =
@@ -512,6 +603,31 @@ export default function StudentPortal() {
     setTimeout(() => setToast(''), 2600);
   }
 
+  function exportReportCsv() {
+    const header = ['Assessment', 'Class', 'Type', 'Obtained', 'Total', 'Percentage', 'Status', 'Date', 'Notes'];
+    const rows = testReportItems.map((item) => [
+      `"${String(item.title).replace(/"/g, '""')}"`,
+      item.classCode,
+      item.type,
+      item.obtained,
+      item.total,
+      `${item.percentage}%`,
+      item.percentage >= 80 ? 'On Track' : 'Needs Attention (<80%)',
+      String(item.date || '').slice(0, 10),
+      `"${String(item.note || '').replace(/"/g, '""')}"`,
+    ]);
+    const csv = [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `BNA-Test-Report-${session.accountId}-${selectedClassCode}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setToast('Test report CSV downloaded.');
+    setTimeout(() => setToast(''), 2600);
+  }
+
   const currentQuestion = activeQuizRun?.quiz?.questions?.[currentQIdx] || null;
   const quizProgressPct =
     activeQuizRun && activeQuizRun.quiz.questions.length > 0
@@ -548,39 +664,107 @@ export default function StudentPortal() {
           </button>
         </div>
 
-        {/* Classroom Header Banner */}
-        <section className="bna-class-banner">
-          <div>
-            <div className="bna-class-banner-kicker">
-              {activeClassObj ? `${activeClassObj.subject} · ${activeClassObj.grade}` : 'Brilliance Nexus Academy'}
-            </div>
-            <h1>{activeClassObj ? activeClassObj.title : `Welcome back, ${session.fullName}`}</h1>
-            <div className="bna-class-banner-meta">
-              <span className="bna-mono">{session.accountId}</span>
-              <span>·</span>
-              <span>
+        {/* Student Studio Header Banner with Real Imagery */}
+        <section className="bna-studio-hero-banner">
+          <img
+            src={studentStudioBanner}
+            alt="Warm student study desk with amber lamp and open notebook"
+            className="bna-studio-hero-img"
+            referrerPolicy="no-referrer"
+            onError={(e) => {
+              e.currentTarget.style.display = 'none';
+            }}
+          />
+          <div className="bna-studio-hero-scrim" aria-hidden="true" />
+          <div className="bna-studio-hero-body">
+            <div>
+              <div className="bna-studio-eyebrow">
                 {activeClassObj
-                  ? `Instructor: ${activeClassObj.teacher_name || activeClassObj.teacher_account_id}`
-                  : `${dashboard.classes.length} enrolled subject class(es)`}
-              </span>
-              {activeClassObj?.schedule_text && (
-                <>
-                  <span>·</span>
-                  <span>{activeClassObj.schedule_text}</span>
-                </>
-              )}
+                  ? `Student Studio · ${activeClassObj.subject} · ${activeClassObj.grade}`
+                  : 'BNA Student Studio · Live Learning Space'}
+              </div>
+              <h1 className="bna-studio-hero-title">
+                {activeClassObj ? activeClassObj.title : `Welcome back, ${session.fullName}`}
+              </h1>
+              <p className="bna-studio-hero-sub">
+                {activeClassObj
+                  ? `Instructor: ${activeClassObj.teacher_name || activeClassObj.teacher_account_id}${activeClassObj.schedule_text ? ` · ${activeClassObj.schedule_text}` : ''}`
+                  : `${dashboard.classes.length} enrolled subject class(es) · Track assignments, timed quizzes, attendance, and test reports in one calm workspace.`}
+              </p>
             </div>
-          </div>
-          <div className="bna-banner-actions">
-            <button
-              type="button"
-              className="bna-btn bna-btn-gold"
-              onClick={() => setActiveTab('quizzes')}
-            >
-              <i className="fa-solid fa-stopwatch" aria-hidden="true"></i> Open Quizzes
-            </button>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-end' }}>
+              <div className="bna-studio-hero-metrics">
+                <div className="bna-studio-metric">
+                  <span>Attendance</span>
+                  <strong>{stats.totalAtt ? `${stats.attPct}%` : '—'}</strong>
+                </div>
+                <div className="bna-studio-metric">
+                  <span>Test Avg</span>
+                  <strong>{reportSummary.totalCount ? `${reportSummary.avg}%` : '—'}</strong>
+                </div>
+                <div className="bna-studio-metric">
+                  <span>Pending</span>
+                  <strong>{stats.pendingAsn}</strong>
+                </div>
+              </div>
+              <div className="bna-studio-hero-actions">
+                <button
+                  type="button"
+                  className="bna-btn bna-btn-crystal bna-btn-sm"
+                  onClick={() => setActiveTab('reports')}
+                >
+                  <i className="fa-solid fa-file-lines" aria-hidden="true"></i> Test Reports
+                </button>
+                <button
+                  type="button"
+                  className="bna-btn bna-btn-gold bna-btn-sm"
+                  onClick={() => setActiveTab('quizzes')}
+                >
+                  <i className="fa-solid fa-stopwatch" aria-hidden="true"></i> Open Quizzes
+                </button>
+              </div>
+            </div>
           </div>
         </section>
+
+        {/* Supportive Personal Target Notice (<80% Assessment or <75% Attendance) */}
+        {(reportSummary.belowCount > 0 || reportSummary.lowAttendance) && (
+          <div className="bna-alert-banner is-soft no-print" role="status">
+            <div className="bna-alert-banner-main">
+              <div className="bna-alert-icon-wrap" aria-hidden="true">
+                <i className="fa-solid fa-triangle-exclamation"></i>
+              </div>
+              <div>
+                <h4>Stay on Track Notice</h4>
+                <p>
+                  {reportSummary.belowCount > 0 && (
+                    <>
+                      <strong>{reportSummary.belowCount}</strong> test/quiz/assignment result(s) are below the{' '}
+                      <strong>80%</strong> academy target.{' '}
+                    </>
+                  )}
+                  {reportSummary.lowAttendance && (
+                    <>
+                      Your attendance is currently <strong>{stats.attPct}%</strong> (target is <strong>75%</strong>).{' '}
+                    </>
+                  )}
+                  Your subject teacher receives these progress alerts so they can help you catch up early.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="bna-btn bna-btn-secondary bna-btn-sm"
+              onClick={() => {
+                setReportFilter(reportSummary.belowCount > 0 ? 'below80' : 'all');
+                setActiveTab('reports');
+              }}
+            >
+              Review Report
+            </button>
+          </div>
+        )}
 
         {/* Subject Class Section Switcher */}
         {dashboard.classes.length > 0 && (
@@ -618,9 +802,10 @@ export default function StudentPortal() {
         )}
 
         {/* Navigation Tabs */}
-        <nav className="bna-tabs-bar" aria-label="Student Sections">
+        <nav className="bna-tabs-bar no-print" aria-label="Student Sections">
           {[
             { id: 'overview', label: 'Overview' },
+            { id: 'reports', label: 'Test Reports', count: reportSummary.totalCount },
             { id: 'assignments', label: 'Assignments', count: scopedAssignments.length },
             { id: 'quizzes', label: 'Quizzes & Results', count: scopedQuizzes.length },
             { id: 'attendance', label: 'Attendance', count: `${stats.attPct}%` },
@@ -694,6 +879,193 @@ export default function StudentPortal() {
               </div>
             </div>
           </>
+        )}
+
+        {/* 1B. CONSOLIDATED TEST REPORTS */}
+        {activeTab === 'reports' && (
+          <section className="bna-form-stack">
+            <div className="bna-report-header-card">
+              <div className="bna-report-header-copy">
+                <div>
+                  <div className="bna-studio-eyebrow" style={{ color: 'var(--p-accent)' }}>
+                    Academic Progress Ledger · {session.accountId}
+                  </div>
+                  <h2 style={{ margin: '2px 0 6px', fontFamily: 'var(--p-font-display)', fontSize: '1.55rem' }}>
+                    Consolidated Test Reports
+                  </h2>
+                  <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--p-text-secondary)' }}>
+                    Tests, quizzes, and graded assignments combined into one printable report. Academy targets:{' '}
+                    <strong>80%+</strong> on every assessment and <strong>75%+</strong> attendance.
+                  </p>
+                </div>
+                <div className="bna-toolbar-group no-print">
+                  <button
+                    type="button"
+                    className="bna-btn bna-btn-primary bna-btn-sm"
+                    onClick={exportReportCsv}
+                    disabled={testReportItems.length === 0}
+                  >
+                    <i className="fa-solid fa-download" aria-hidden="true"></i> Export CSV
+                  </button>
+                  <button
+                    type="button"
+                    className="bna-btn bna-btn-secondary bna-btn-sm"
+                    onClick={() => window.print()}
+                  >
+                    <i className="fa-solid fa-print" aria-hidden="true"></i> Print Report
+                  </button>
+                </div>
+              </div>
+              <div className="bna-report-header-media">
+                <img
+                  src={reportVisualImg}
+                  alt="Neatly arranged academic test report papers on a calm dark desk"
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="bna-report-kpi-grid">
+              <div className="bna-report-kpi">
+                <span className="bna-report-kpi-label">Consolidated Average</span>
+                <span className="bna-report-kpi-value">
+                  {reportSummary.totalCount ? `${reportSummary.avg}%` : '—'}
+                </span>
+                <span className="bna-report-kpi-note">
+                  {reportSummary.totalCount} graded record(s)
+                </span>
+              </div>
+              <div className="bna-report-kpi">
+                <span className="bna-report-kpi-label">On Track (≥80%)</span>
+                <span className="bna-report-kpi-value" style={{ color: 'var(--p-green)' }}>
+                  {reportSummary.onTrackCount}
+                </span>
+                <span className="bna-report-kpi-note">Meeting academy target</span>
+              </div>
+              <div className="bna-report-kpi">
+                <span className="bna-report-kpi-label">Below 80%</span>
+                <span
+                  className="bna-report-kpi-value"
+                  style={{ color: reportSummary.belowCount > 0 ? 'var(--p-red)' : 'var(--p-text)' }}
+                >
+                  {reportSummary.belowCount}
+                </span>
+                <span className="bna-report-kpi-note">
+                  {reportSummary.belowCount > 0 ? 'Needs teacher review' : 'All scores on track'}
+                </span>
+              </div>
+              <div className="bna-report-kpi">
+                <span className="bna-report-kpi-label">Attendance vs 75%</span>
+                <span
+                  className="bna-report-kpi-value"
+                  style={{ color: reportSummary.lowAttendance ? 'var(--p-red)' : 'var(--p-green)' }}
+                >
+                  {stats.totalAtt ? `${stats.attPct}%` : '—'}
+                </span>
+                <span className="bna-report-kpi-note">
+                  {stats.totalAtt === 0
+                    ? 'No sessions yet'
+                    : reportSummary.lowAttendance
+                      ? 'Below 75% target'
+                      : 'Healthy attendance'}
+                </span>
+              </div>
+            </div>
+
+            <div className="bna-surface-flush">
+              <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--p-border)' }}>
+                <div className="bna-toolbar">
+                  <h3 style={{ margin: 0, fontFamily: 'var(--p-font-body)', fontSize: '1rem' }}>
+                    Detailed Assessment Breakdown ({filteredReportItems.length})
+                  </h3>
+                  <div className="bna-seg-group no-print" role="group" aria-label="Filter test reports">
+                    {[
+                      { id: 'all', label: 'All' },
+                      { id: 'test', label: 'Tests' },
+                      { id: 'quiz', label: 'Quizzes' },
+                      { id: 'assignment', label: 'Assignments' },
+                      { id: 'below80', label: `Below 80% (${reportSummary.belowCount})` },
+                    ].map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        className={`bna-seg-btn ${reportFilter === f.id ? 'is-active' : ''}`}
+                        onClick={() => setReportFilter(f.id)}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div className="bna-table-wrap">
+                <table className="bna-table">
+                  <thead>
+                    <tr>
+                      <th>Assessment</th>
+                      <th>Type</th>
+                      <th className="is-num">Score</th>
+                      <th>Progress</th>
+                      <th className="is-num">%</th>
+                      <th>Status</th>
+                      <th>Date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredReportItems.map((item) => {
+                      const onTrack = item.percentage >= 80;
+                      return (
+                        <tr key={item.id} className={!onTrack ? 'bna-flag-row' : ''}>
+                          <td>
+                            <span className="bna-table-primary">{item.title}</span>
+                            <span className="bna-table-sub">
+                              {item.classCode}
+                              {item.note ? ` · ${item.note}` : ''}
+                            </span>
+                          </td>
+                          <td style={{ textTransform: 'capitalize' }}>{item.type}</td>
+                          <td className="is-num bna-mono">
+                            {item.obtained}/{item.total}
+                          </td>
+                          <td style={{ minWidth: 110 }}>
+                            <div className="bna-progress-track" aria-hidden="true">
+                              <div
+                                className={`bna-progress-fill ${onTrack ? 'is-ok' : 'is-risk'}`}
+                                style={{ width: `${Math.min(100, Math.max(0, item.percentage))}%` }}
+                              />
+                            </div>
+                          </td>
+                          <td className="is-num bna-mono" style={{ fontWeight: 700 }}>
+                            {item.percentage}%
+                          </td>
+                          <td>
+                            <span className={`bna-status-text ${onTrack ? 'is-green' : 'is-red'}`}>
+                              <i
+                                className={`fa-solid ${onTrack ? 'fa-circle-check' : 'fa-triangle-exclamation'}`}
+                                aria-hidden="true"
+                              ></i>
+                              {onTrack ? 'On Track' : 'Needs Attention'}
+                            </span>
+                          </td>
+                          <td className="bna-mono">{formatDateLabel(item.date)}</td>
+                        </tr>
+                      );
+                    })}
+                    {filteredReportItems.length === 0 && (
+                      <tr>
+                        <td colSpan={7} className="bna-empty-state">
+                          No test report entries match this filter yet.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
         )}
 
         {/* 2. GCR-STYLE ASSIGNMENTS */}

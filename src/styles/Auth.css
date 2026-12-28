@@ -470,7 +470,8 @@
 
 :is(.dark-theme, [data-theme="dark"]) .bna-auth-aside,
 :is(.dark-theme, [data-theme="dark"]) .bna-portal-banner {
-  background: linear-gradient(155deg, #16233d 0%, #1f355c 100%);
+  background: linear-gradient(155deg, #22201a 0%, #2f2a20 100%);
+  border-right: 1px solid var(--bna-border);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-auth-role-btn {
@@ -487,7 +488,7 @@
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-auth-role-btn.is-selected {
-  background: rgba(223, 186, 94, 0.14);
+  background: rgba(240, 210, 122, 0.15);
   border-color: var(--bna-gold);
   color: var(--bna-text-primary);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
@@ -498,8 +499,8 @@
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-auth-active-banner {
-  background: rgba(126, 176, 245, 0.1);
-  border-color: rgba(126, 176, 245, 0.26);
+  background: rgba(240, 210, 122, 0.11);
+  border-color: rgba(240, 210, 122, 0.28);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-auth-active-banner strong,
@@ -517,9 +518,9 @@
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-auth-mini-btn.is-primary {
-  background: linear-gradient(135deg, #254b8f 0%, #3a6fc4 100%);
+  background: var(--bna-primary-grad);
   border-color: transparent;
-  color: #f4f7fb;
+  color: var(--bna-btn-ink);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-auth-head p,

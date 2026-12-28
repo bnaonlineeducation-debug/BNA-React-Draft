@@ -60,42 +60,42 @@
 [data-theme='dark'] {
   color-scheme: dark;
 
-  /* Relaxing Twilight Slate Dark Theme — calm, low-glare for late-night studying */
-  --bna-bg-primary: #111622;
-  --bna-bg-secondary: #161d2c;
-  --bna-surface: #1b2436;
-  --bna-surface-elevated: #212c42;
-  --bna-surface-subtle: #151c2a;
-  --bna-text-primary: #e6e9ef;
-  --bna-text-secondary: #a8b3c7;
-  --bna-text-muted: #8895ab;
+  /* Warm Charcoal, Soft White & Soft Yellow Dark Theme — calm & low-glare */
+  --bna-bg-primary: #161614;
+  --bna-bg-secondary: #1c1b18;
+  --bna-surface: #23221e;
+  --bna-surface-elevated: #2b2924;
+  --bna-surface-subtle: #191815;
+  --bna-text-primary: #f5f2e8;
+  --bna-text-secondary: #d4cdb9;
+  --bna-text-muted: #a69e89;
 
-  /* Softer, low-strain academic accents */
-  --bna-primary: #7eb0f5;
-  --bna-primary-hover: #9bc4fa;
-  --bna-primary-soft: rgba(126, 176, 245, 0.12);
-  --bna-accent: #e5be5c;
-  --bna-gold: #dfba5e;
-  --bna-gold-soft: rgba(223, 186, 94, 0.13);
+  /* Soft yellow & warm ivory academic accents */
+  --bna-primary: #f0d27a;
+  --bna-primary-hover: #f7df99;
+  --bna-primary-soft: rgba(240, 210, 122, 0.14);
+  --bna-accent: #f3d67d;
+  --bna-gold: #e7c666;
+  --bna-gold-soft: rgba(231, 198, 102, 0.15);
 
-  /* Soft hairline borders & diffused shadows */
-  --bna-border: rgba(212, 220, 236, 0.1);
-  --bna-border-strong: rgba(212, 220, 236, 0.18);
-  --bna-shadow: 0 14px 36px -12px rgba(4, 8, 18, 0.52);
-  --bna-shadow-hover: 0 20px 44px -12px rgba(4, 8, 18, 0.65);
-  --bna-glass-bg: rgba(22, 29, 44, 0.82);
-  --bna-glass-border: rgba(212, 220, 236, 0.12);
-  --bna-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
-  --bna-pill-bg: rgba(36, 47, 70, 0.72);
-  --bna-signin-grad: linear-gradient(135deg, #e7c46a 0%, #c99a2a 100%);
-  --bna-primary-grad: linear-gradient(135deg, #2b4f8c 0%, #3d6cb8 100%);
-  --bna-section-grad: linear-gradient(180deg, rgba(24, 32, 48, 0.9) 0%, rgba(19, 25, 39, 0.94) 100%);
-  --bna-btn-ink: #0f1522;
-  --bna-gold-ink: #171307;
+  /* Soft warm hairline borders & crystal glassmorphism */
+  --bna-border: rgba(255, 248, 224, 0.11);
+  --bna-border-strong: rgba(255, 248, 224, 0.21);
+  --bna-shadow: 0 14px 36px -12px rgba(6, 5, 2, 0.54);
+  --bna-shadow-hover: 0 20px 44px -12px rgba(6, 5, 2, 0.68);
+  --bna-glass-bg: rgba(28, 27, 24, 0.84);
+  --bna-glass-border: rgba(255, 246, 214, 0.14);
+  --bna-glass-highlight: inset 0 1px 0 rgba(255, 249, 230, 0.08);
+  --bna-pill-bg: rgba(45, 42, 35, 0.82);
+  --bna-signin-grad: linear-gradient(135deg, #f5d87e 0%, #d8b24c 100%);
+  --bna-primary-grad: linear-gradient(135deg, #f0d27a 0%, #d4ae48 100%);
+  --bna-section-grad: linear-gradient(180deg, rgba(35, 34, 30, 0.92) 0%, rgba(25, 24, 21, 0.96) 100%);
+  --bna-btn-ink: #1a1608;
+  --bna-gold-ink: #1a1608;
   --bna-ambient-bg:
-    radial-gradient(ellipse 75% 45% at 10% -6%, rgba(126, 176, 245, 0.095), transparent 62%),
-    radial-gradient(ellipse 65% 42% at 92% 4%, rgba(223, 186, 94, 0.07), transparent 60%),
-    radial-gradient(circle at 1px 1px, rgba(212, 220, 236, 0.045) 1px, transparent 0);
+    radial-gradient(ellipse 75% 45% at 10% -6%, rgba(240, 210, 122, 0.09), transparent 62%),
+    radial-gradient(ellipse 65% 42% at 92% 4%, rgba(255, 248, 226, 0.055), transparent 60%),
+    radial-gradient(circle at 1px 1px, rgba(255, 246, 214, 0.045) 1px, transparent 0);
 }
 
 *,
@@ -190,12 +190,12 @@ button:active:not(:disabled),
 }
 
 .dark-theme ::-webkit-scrollbar-thumb {
-  background: rgba(168, 179, 199, 0.2);
+  background: rgba(240, 214, 138, 0.22);
   background-clip: content-box;
 }
 
 .dark-theme ::-webkit-scrollbar-thumb:hover {
-  background: rgba(168, 179, 199, 0.36);
+  background: rgba(240, 214, 138, 0.42);
   background-clip: content-box;
 }
 

@@ -22,7 +22,7 @@ export default function ThemeToggle({ compact = false }) {
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
     const themeMeta = document.querySelector('meta[name="theme-color"]');
     if (themeMeta) {
-      themeMeta.setAttribute('content', isDark ? '#111622' : '#faf9f6');
+      themeMeta.setAttribute('content', isDark ? '#161614' : '#faf9f6');
     }
     try {
       localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');

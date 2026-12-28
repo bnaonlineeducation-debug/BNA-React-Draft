@@ -65,10 +65,10 @@ export default function ConstellationBg() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       const particleColor = isDark
-        ? 'rgba(148, 186, 240, 0.42)'
+        ? 'rgba(240, 214, 138, 0.40)'
         : 'rgba(15, 52, 120, 0.32)';
-      const lineRgb = isDark ? '148, 186, 240' : '15, 52, 120';
-      const maxLineAlpha = isDark ? 0.18 : 0.14;
+      const lineRgb = isDark ? '240, 214, 138' : '15, 52, 120';
+      const maxLineAlpha = isDark ? 0.16 : 0.14;
       const maxDistSq = maxDist * maxDist;
 
       for (let i = 0; i < particles.length; i++) {

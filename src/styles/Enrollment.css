@@ -726,8 +726,8 @@
 :is(.dark-theme, [data-theme="dark"]) .bna-enr-app-id,
 :is(.dark-theme, [data-theme="dark"]) .bna-enr-select-all-btn {
   background: var(--bna-primary-soft);
-  border-color: rgba(126, 176, 245, 0.28);
-  color: #a8caf7;
+  border-color: rgba(240, 210, 122, 0.32);
+  color: var(--bna-primary);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-enr-pillar-tile,
@@ -742,29 +742,30 @@
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-enr-sheet {
-  border-color: rgba(126, 176, 245, 0.28);
+  border-color: rgba(240, 210, 122, 0.28);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-enr-sidebar {
-  background: #141d2e;
+  background: #1b1a16;
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-enr-review-card,
 :is(.dark-theme, [data-theme="dark"]) .bna-enr-panel-banner {
-  background: linear-gradient(135deg, #162848 0%, #1d3a6b 100%);
+  background: linear-gradient(135deg, #25221b 0%, #312c22 100%);
+  border: 1px solid var(--bna-border-strong);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-enr-prog-card.is-selected {
   background: var(--bna-gold-soft);
   border-color: var(--bna-gold);
-  box-shadow: 0 8px 22px rgba(223, 186, 94, 0.14);
+  box-shadow: 0 8px 22px rgba(240, 210, 122, 0.14);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-enr-check-card.is-checked,
 :is(.dark-theme, [data-theme="dark"]) .bna-enr-declaration-box,
 :is(.dark-theme, [data-theme="dark"]) .bna-enr-info-banner {
   background: var(--bna-primary-soft);
-  border-color: rgba(126, 176, 245, 0.3);
+  border-color: rgba(240, 210, 122, 0.3);
   color: var(--bna-text-primary);
 }
 

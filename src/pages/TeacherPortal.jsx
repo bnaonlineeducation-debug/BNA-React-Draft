@@ -15,6 +15,8 @@ import {
 } from '../utils/bnaApi';
 import { BarColumnChart } from '../BNAComponents/PortalCharts';
 import { formatBytes, getDbFileObjectUrl } from '../utils/bnaCatalogStore';
+import facultyStudioBanner from '../assets/images/faculty_studio_banner_1798445444847.jpg';
+import reportVisualImg from '../assets/images/academy_report_visual_1798445444850.jpg';
 import '../styles/Portals.css';
 
 function formatDayName(dateStr) {
@@ -69,7 +71,7 @@ export default function TeacherPortal() {
     quizAttempts: [],
   });
   const [selectedClassCode, setSelectedClassCode] = useState('');
-  const [activeTab, setActiveTab] = useState('stream'); // 'stream' | 'assignments' | 'materials' | 'quizzes' | 'attendance' | 'history'
+  const [activeTab, setActiveTab] = useState('stream'); // 'stream' | 'alerts' | 'assignments' | 'materials' | 'quizzes' | 'attendance' | 'history'
   const [toast, setToast] = useState('');
   const [recordingPreview, setRecordingPreview] = useState(null); // { att, url }
 
@@ -239,6 +241,130 @@ export default function TeacherPortal() {
   const classMarks = useMemo(
     () => workspace.marks.filter((m) => m.class_code === activeClass?.class_code),
     [workspace.marks, activeClass]
+  );
+
+  // Real-Time Out-of-Track Alert Engine (<80% test/quiz/assignment OR <75% attendance)
+  const outOfTrackAll = useMemo(() => {
+    const classMap = new Map(workspace.classes.map((c) => [c.class_code, c]));
+    const quizMap = new Map(workspace.quizzes.map((q) => [q.id, q]));
+    const assignmentMap = new Map(workspace.assignments.map((a) => [a.id, a]));
+    const flagged = [];
+
+    workspace.roster.forEach((student) => {
+      const cls = classMap.get(student.class_code);
+      const lowScores = [];
+
+      // 1) Recorded Marks / Tests
+      workspace.marks
+        .filter((m) => m.class_code === student.class_code && m.student_account_id === student.account_id)
+        .forEach((m) => {
+          const total = Number(m.total_marks) || 0;
+          const obtained = Number(m.obtained_marks) || 0;
+          const pct = total > 0 ? Math.round((obtained / total) * 100) : 0;
+          if (total > 0 && pct < 80) {
+            lowScores.push({
+              type: m.source_type || 'test',
+              title: m.test_title || 'Test',
+              obtained,
+              total,
+              percentage: pct,
+              date: m.test_date || '',
+            });
+          }
+        });
+
+      // 2) Quiz Attempts
+      workspace.quizAttempts
+        .filter((a) => a.class_code === student.class_code && a.student_account_id === student.account_id)
+        .forEach((att) => {
+          const pct = Number(att.percentage) || 0;
+          if (pct < 80) {
+            const quiz = quizMap.get(att.quiz_id);
+            lowScores.push({
+              type: 'quiz',
+              title: quiz?.title || att.quiz_title || 'Quiz',
+              obtained: Number(att.obtained_marks) || 0,
+              total: Number(att.total_marks) || 0,
+              percentage: pct,
+              date: att.submitted_at || '',
+            });
+          }
+        });
+
+      // 3) Returned Assignment Grades (avoid duplicating if already logged in marks)
+      workspace.submissions
+        .filter(
+          (s) =>
+            s.student_account_id === student.account_id &&
+            s.returned_marks !== null &&
+            s.returned_marks !== undefined
+        )
+        .forEach((sub) => {
+          const asn = assignmentMap.get(sub.assignment_id);
+          if (!asn || asn.class_code !== student.class_code) return;
+          const total = Number(asn.max_marks) || 0;
+          const obtained = Number(sub.returned_marks) || 0;
+          const pct = total > 0 ? Math.round((obtained / total) * 100) : 0;
+          if (total > 0 && pct < 80) {
+            const alreadyListed = lowScores.some(
+              (ls) => ls.title.toLowerCase() === String(asn.title || '').toLowerCase()
+            );
+            if (!alreadyListed) {
+              lowScores.push({
+                type: 'assignment',
+                title: asn.title || 'Assignment',
+                obtained,
+                total,
+                percentage: pct,
+                date: sub.submitted_at || asn.due_date || '',
+              });
+            }
+          }
+        });
+
+      // 4) Class Attendance Percentage (<75% when at least 1 session exists)
+      const attRows = workspace.attendance.filter(
+        (a) => a.class_code === student.class_code && a.student_account_id === student.account_id
+      );
+      const present = attRows.filter((a) => a.status === 'present').length;
+      const late = attRows.filter((a) => a.status === 'late').length;
+      const absent = attRows.filter((a) => a.status === 'absent').length;
+      const totalSessions = attRows.length;
+      const attPct = totalSessions > 0 ? Math.round(((present + late * 0.5) / totalSessions) * 100) : null;
+      const lowAttendance = totalSessions > 0 && attPct < 75;
+
+      if (lowScores.length > 0 || lowAttendance) {
+        flagged.push({
+          key: `${student.class_code}|${student.account_id}`,
+          classCode: student.class_code,
+          subject: cls?.subject || student.class_code,
+          grade: cls?.grade || '',
+          accountId: student.account_id,
+          fullName: student.full_name,
+          lowScores,
+          lowAttendance,
+          attPct,
+          totalSessions,
+          absent,
+          reasons: [
+            ...(lowScores.length > 0 ? [`${lowScores.length} score(s) < 80%`] : []),
+            ...(lowAttendance ? [`Attendance ${attPct}% (< 75%)`] : []),
+          ],
+        });
+      }
+    });
+
+    return flagged;
+  }, [workspace]);
+
+  const outOfTrackStudents = useMemo(
+    () => outOfTrackAll.filter((item) => item.classCode === activeClass?.class_code),
+    [outOfTrackAll, activeClass]
+  );
+
+  const outOfTrackIdSet = useMemo(
+    () => new Set(outOfTrackStudents.map((item) => item.accountId)),
+    [outOfTrackStudents]
   );
 
   const availableMonths = useMemo(() => {
@@ -607,53 +733,121 @@ export default function TeacherPortal() {
               })}
             </div>
 
-            {/* Google Classroom-style Active Class Banner */}
-            <section className="bna-class-banner">
-              <div>
-                <div className="bna-class-banner-kicker">
-                  {activeClass.subject} · {activeClass.grade}
+            {/* Faculty Studio Header Banner with Real Imagery */}
+            <section className="bna-studio-hero-banner">
+              <img
+                src={facultyStudioBanner}
+                alt="Modern faculty teaching desk with cream lesson folios and brass pen"
+                className="bna-studio-hero-img"
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+              <div className="bna-studio-hero-scrim" aria-hidden="true" />
+              <div className="bna-studio-hero-body">
+                <div>
+                  <div className="bna-studio-eyebrow">
+                    BNA Faculty Studio · {activeClass.subject} · {activeClass.grade}
+                  </div>
+                  <h1 className="bna-studio-hero-title">{activeClass.title}</h1>
+                  <p className="bna-studio-hero-sub">
+                    <span className="bna-mono">{activeClass.class_code}</span> · {classRoster.length} enrolled
+                    student(s)
+                    {activeClass.schedule_text ? ` · ${activeClass.schedule_text}` : ''}
+                  </p>
                 </div>
-                <h1>{activeClass.title}</h1>
-                <div className="bna-class-banner-meta">
-                  <span className="bna-mono">{activeClass.class_code}</span>
-                  <span>·</span>
-                  <span>{classRoster.length} enrolled students</span>
-                  {activeClass.schedule_text && (
-                    <>
-                      <span>·</span>
-                      <span>{activeClass.schedule_text}</span>
-                    </>
-                  )}
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-end' }}>
+                  <div className="bna-studio-hero-metrics">
+                    <div className="bna-studio-metric">
+                      <span>Roster</span>
+                      <strong>{classRoster.length}</strong>
+                    </div>
+                    <div className="bna-studio-metric">
+                      <span>Quizzes</span>
+                      <strong>{classQuizzes.length}</strong>
+                    </div>
+                    <div className="bna-studio-metric">
+                      <span>Alerts</span>
+                      <strong style={{ color: outOfTrackStudents.length > 0 ? '#fca5a5' : '#86efac' }}>
+                        {outOfTrackStudents.length}
+                      </strong>
+                    </div>
+                  </div>
+                  <div className="bna-studio-hero-actions">
+                    <button
+                      type="button"
+                      className="bna-btn bna-btn-gold bna-btn-sm"
+                      onClick={() => {
+                        setActiveTab('assignments');
+                        setShowAsnComposer(true);
+                      }}
+                    >
+                      <i className="fa-solid fa-plus" aria-hidden="true"></i> New Assignment
+                    </button>
+                    <button
+                      type="button"
+                      className="bna-btn bna-btn-crystal bna-btn-sm"
+                      onClick={() => {
+                        setActiveTab('quizzes');
+                        setShowQuizBuilder(true);
+                      }}
+                    >
+                      <i className="fa-solid fa-stopwatch" aria-hidden="true"></i> New Quiz
+                    </button>
+                    <button
+                      type="button"
+                      className="bna-btn bna-btn-crystal bna-btn-sm"
+                      onClick={() => setActiveTab('alerts')}
+                    >
+                      <i className="fa-solid fa-bell" aria-hidden="true"></i> Alerts ({outOfTrackStudents.length})
+                    </button>
+                  </div>
                 </div>
-              </div>
-              <div className="bna-banner-actions">
-                <button
-                  type="button"
-                  className="bna-btn bna-btn-gold"
-                  onClick={() => {
-                    setActiveTab('assignments');
-                    setShowAsnComposer(true);
-                  }}
-                >
-                  <i className="fa-solid fa-plus" aria-hidden="true"></i> New Assignment
-                </button>
-                <button
-                  type="button"
-                  className="bna-btn bna-btn-secondary"
-                  onClick={() => {
-                    setActiveTab('quizzes');
-                    setShowQuizBuilder(true);
-                  }}
-                >
-                  <i className="fa-solid fa-stopwatch" aria-hidden="true"></i> New Quiz
-                </button>
               </div>
             </section>
+
+            {/* Out-of-Track Teacher Notification Banner (<80% Score or <75% Attendance) */}
+            {outOfTrackAll.length > 0 && (
+              <div className="bna-alert-banner" role="alert">
+                <div className="bna-alert-banner-main">
+                  <div className="bna-alert-icon-wrap" aria-hidden="true">
+                    <i className="fa-solid fa-triangle-exclamation"></i>
+                  </div>
+                  <div>
+                    <h4>
+                      Out-of-Track Student Alert —{' '}
+                      {outOfTrackStudents.length > 0
+                        ? `${outOfTrackStudents.length} student(s) in ${activeClass.subject}`
+                        : `${outOfTrackAll.length} student(s) across your other class(es)`}
+                    </h4>
+                    <p>
+                      {outOfTrackStudents.length > 0
+                        ? outOfTrackStudents
+                            .slice(0, 3)
+                            .map((s) => `${s.fullName} (${s.reasons.join(', ')})`)
+                            .join(' · ')
+                        : 'Switch to your affected class tab or open Alerts to inspect every student below 80% score or 75% attendance.'}
+                      {outOfTrackStudents.length > 3 ? ` · +${outOfTrackStudents.length - 3} more` : ''}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="bna-btn bna-btn-danger bna-btn-sm"
+                  onClick={() => setActiveTab('alerts')}
+                >
+                  <i className="fa-solid fa-eye" aria-hidden="true"></i> Inspect Alerts
+                </button>
+              </div>
+            )}
 
             {/* Section Tabs */}
             <nav className="bna-tabs-bar" aria-label="Classroom Sections">
               {[
                 { id: 'stream', label: 'Stream', count: streamActivity.length },
+                { id: 'alerts', label: 'Out-of-Track Alerts', count: outOfTrackStudents.length, isAlert: outOfTrackStudents.length > 0 },
                 { id: 'assignments', label: 'Assignments', count: classAssignments.length },
                 { id: 'materials', label: 'Materials History', count: classMaterials.length },
                 { id: 'quizzes', label: 'Quizzes & Results', count: classQuizzes.length },
@@ -667,10 +861,162 @@ export default function TeacherPortal() {
                   onClick={() => setActiveTab(tab.id)}
                 >
                   <span>{tab.label}</span>
-                  <span className="bna-tab-count">{tab.count}</span>
+                  <span className={tab.isAlert ? 'bna-alert-count-chip' : 'bna-tab-count'}>
+                    {tab.count}
+                  </span>
                 </button>
               ))}
             </nav>
+
+            {/* TAB 1B: OUT-OF-TRACK STUDENT ALERTS */}
+            {activeTab === 'alerts' && (
+              <section className="bna-form-stack">
+                <div className="bna-report-header-card">
+                  <div className="bna-report-header-copy">
+                    <div>
+                      <div className="bna-studio-eyebrow" style={{ color: 'var(--p-accent)' }}>
+                        Early Warning System · {activeClass.class_code}
+                      </div>
+                      <h2 style={{ margin: '2px 0 6px', fontFamily: 'var(--p-font-display)', fontSize: '1.5rem' }}>
+                        Out-of-Track Students ({outOfTrackStudents.length})
+                      </h2>
+                      <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--p-text-secondary)' }}>
+                        Automatically flags any student scoring below <strong>80%</strong> on any test, quiz, or
+                        graded assignment, or falling below <strong>75%</strong> attendance in this class.
+                      </p>
+                    </div>
+                    <div className="bna-toolbar-group">
+                      <button
+                        type="button"
+                        className="bna-btn bna-btn-secondary bna-btn-sm"
+                        onClick={() => setActiveTab('attendance')}
+                      >
+                        <i className="fa-solid fa-calendar-check" aria-hidden="true"></i> Open Attendance
+                      </button>
+                      <button
+                        type="button"
+                        className="bna-btn bna-btn-primary bna-btn-sm"
+                        onClick={() => setActiveTab('history')}
+                      >
+                        <i className="fa-solid fa-pen-to-square" aria-hidden="true"></i> Open Marks Ledger
+                      </button>
+                    </div>
+                  </div>
+                  <div className="bna-report-header-media">
+                    <img
+                      src={reportVisualImg}
+                      alt="Editorial academic reports and ruler on a dark desk"
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {outOfTrackStudents.length === 0 ? (
+                  <div className="bna-surface bna-empty-state">
+                    <i
+                      className="fa-solid fa-circle-check"
+                      style={{ color: 'var(--p-green)', marginRight: 8 }}
+                      aria-hidden="true"
+                    ></i>
+                    All students in <strong>{activeClass.subject}</strong> are currently on track (≥80% scores and
+                    ≥75% attendance).
+                  </div>
+                ) : (
+                  <div className="bna-surface-flush">
+                    <div className="bna-table-wrap">
+                      <table className="bna-table">
+                        <thead>
+                          <tr>
+                            <th>Student</th>
+                            <th>Trigger Reason(s)</th>
+                            <th>Scores Below 80%</th>
+                            <th className="is-num">Attendance</th>
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {outOfTrackStudents.map((st) => (
+                            <tr key={st.key} className="bna-flag-row">
+                              <td>
+                                <span className="bna-table-primary">{st.fullName}</span>
+                                <span className="bna-table-sub bna-mono">{st.accountId}</span>
+                              </td>
+                              <td>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: '0.8rem' }}>
+                                  {st.reasons.map((r, i) => (
+                                    <span key={i}>{r}</span>
+                                  ))}
+                                </div>
+                              </td>
+                              <td>
+                                {st.lowScores.length === 0 ? (
+                                  <span style={{ color: 'var(--p-text-muted)', fontSize: '0.8rem' }}>None</span>
+                                ) : (
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                    {st.lowScores.map((ls, i) => (
+                                      <div key={i} style={{ fontSize: '0.8rem' }}>
+                                        <strong style={{ textTransform: 'capitalize' }}>{ls.type}:</strong>{' '}
+                                        {ls.title} —{' '}
+                                        <span className="bna-mono" style={{ color: 'var(--p-red)', fontWeight: 700 }}>
+                                          {ls.obtained}/{ls.total} ({ls.percentage}%)
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="is-num bna-mono">
+                                {st.totalSessions > 0 ? (
+                                  <span
+                                    style={{
+                                      color: st.lowAttendance ? 'var(--p-red)' : 'var(--p-green)',
+                                      fontWeight: 700,
+                                    }}
+                                  >
+                                    {st.attPct}% ({st.totalSessions - st.absent}/{st.totalSessions})
+                                  </span>
+                                ) : (
+                                  <span style={{ color: 'var(--p-text-muted)' }}>—</span>
+                                )}
+                              </td>
+                              <td>
+                                <span className="bna-status-text is-red">
+                                  <i className="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                                  Out of Track
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {outOfTrackAll.length > outOfTrackStudents.length && (
+                  <div className="bna-surface">
+                    <div className="bna-surface-head">
+                      <div>
+                        <h3>Flagged Students in Other Assigned Classes ({outOfTrackAll.length - outOfTrackStudents.length})</h3>
+                        <p>Switch to the class card above to open its attendance or marks directly</p>
+                      </div>
+                    </div>
+                    <div className="bna-meta-line" style={{ gap: 12 }}>
+                      {outOfTrackAll
+                        .filter((s) => s.classCode !== activeClass.class_code)
+                        .map((s) => (
+                          <span key={s.key}>
+                            <strong>{s.fullName}</strong> ({s.subject}: {s.reasons.join(', ')})
+                          </span>
+                        ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
 
             {/* TAB 1: CLASS STREAM & OVERVIEW */}
             {activeTab === 'stream' && (
@@ -1843,9 +2189,19 @@ export default function TeacherPortal() {
                             recorded > 0 ? Math.round(((pCount + lCount * 0.5) / recorded) * 100) : 0;
 
                           return (
-                            <tr key={st.account_id}>
+                            <tr key={st.account_id} className={outOfTrackIdSet.has(st.account_id) ? 'bna-flag-row' : ''}>
                               <td className="is-sticky">
-                                <span className="bna-table-primary">{st.full_name}</span>
+                                <span className="bna-table-primary">
+                                  {st.full_name}
+                                  {outOfTrackIdSet.has(st.account_id) && (
+                                    <span
+                                      className="bna-status-text is-red"
+                                      style={{ marginLeft: 8, fontSize: '0.7rem' }}
+                                    >
+                                      · Out of Track
+                                    </span>
+                                  )}
+                                </span>
                                 <span className="bna-table-sub bna-mono">{st.account_id}</span>
                               </td>
                               {row.map((status, i) => (

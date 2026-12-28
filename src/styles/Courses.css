@@ -629,18 +629,18 @@
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-crs-grade-btn.is-active {
-  background: linear-gradient(135deg, #254b8f 0%, #3a6fc4 100%);
-  color: #f4f7fb;
+  background: var(--bna-primary-grad);
+  color: var(--bna-btn-ink);
   border-color: transparent;
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-crs-grade-btn.is-active small {
-  color: rgba(244, 247, 251, 0.85);
+  color: rgba(26, 22, 8, 0.8);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-crs-lesson-item.is-selected {
-  background: rgba(126, 176, 245, 0.14);
-  border-color: rgba(126, 176, 245, 0.45);
+  background: var(--bna-primary-soft);
+  border-color: rgba(240, 210, 122, 0.45);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-crs-modal-close {
@@ -675,7 +675,7 @@
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-crs-tag-grade {
-  background: rgba(126, 176, 245, 0.14);
+  background: var(--bna-primary-soft);
   color: var(--bna-primary);
 }
 

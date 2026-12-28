@@ -18,6 +18,7 @@ import AdminEditorialControl from '../BNAComponents/AdminEditorialControl';
 import AdminSeoSettings from '../BNAComponents/AdminSeoSettings';
 import { formatBytes, getDbFileObjectUrl, listDbFilesMeta } from '../utils/bnaCatalogStore';
 import { buildOrderPdfBlobUrl, downloadOrderPdf } from '../utils/generateOrderPdf';
+import executiveConsoleBanner from '../assets/images/executive_console_banner_1798445444934.jpg';
 import '../styles/Portals.css';
 
 const NAV_GROUPS = [
@@ -740,18 +741,78 @@ export default function AdminPortal() {
             {/* 1. OVERVIEW */}
             {section === 'overview' && (
               <>
-                <div className="bna-page-heading">
-                  <h1>Academy Overview</h1>
-                  <p>Executive summary of admissions, orders, faculty operations, and assessment performance.</p>
-                </div>
+                <section className="bna-studio-hero-banner">
+                  <img
+                    src={executiveConsoleBanner}
+                    alt="Modern executive academy study room with charcoal shelves and warm brass lamp"
+                    className="bna-studio-hero-img"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                  />
+                  <div className="bna-studio-hero-scrim" aria-hidden="true" />
+                  <div className="bna-studio-hero-body">
+                    <div>
+                      <div className="bna-studio-eyebrow">
+                        BNA Executive Console · Live Academy Operations
+                      </div>
+                      <h1 className="bna-studio-hero-title">Academy Overview</h1>
+                      <p className="bna-studio-hero-sub">
+                        Executive summary of admissions, resource orders, faculty operations, live classes, and
+                        assessment performance — connected directly to MySQL.
+                      </p>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-end' }}>
+                      <div className="bna-studio-hero-metrics">
+                        <div className="bna-studio-metric">
+                          <span>Pending</span>
+                          <strong>{pendingEnrollments.length}</strong>
+                        </div>
+                        <div className="bna-studio-metric">
+                          <span>Students</span>
+                          <strong>{students.length}</strong>
+                        </div>
+                        <div className="bna-studio-metric">
+                          <span>Faculty</span>
+                          <strong>{teachers.length}</strong>
+                        </div>
+                        <div className="bna-studio-metric">
+                          <span>Classes</span>
+                          <strong>{db.classes.length}</strong>
+                        </div>
+                      </div>
+                      <div className="bna-studio-hero-actions">
+                        <button
+                          type="button"
+                          className="bna-btn bna-btn-gold bna-btn-sm"
+                          onClick={() => setSection('enrollments')}
+                        >
+                          <i className="fa-solid fa-user-check" aria-hidden="true"></i> Enrollments
+                        </button>
+                        <button
+                          type="button"
+                          className="bna-btn bna-btn-crystal bna-btn-sm"
+                          onClick={() => setSection('classes')}
+                        >
+                          <i className="fa-solid fa-layer-group" aria-hidden="true"></i> Classes &amp; Rosters
+                        </button>
+                        <button
+                          type="button"
+                          className="bna-btn bna-btn-crystal bna-btn-sm"
+                          onClick={() => setSection('catalog')}
+                        >
+                          <i className="fa-solid fa-folder-plus" aria-hidden="true"></i> Catalog
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </section>
 
                 {!loadError &&
                   dbWarnings.length === 0 &&
                   db.pastPapers.length + db.resources.length + db.blueprints.length === 0 && (
-                    <div
-                      className="bna-cred-strip"
-                      style={{ borderColor: '#0284c7', background: '#f0f9ff', color: '#0c4a6e' }}
-                    >
+                    <div className="bna-alert-banner is-soft">
                       <div>
                         <strong>Connected to MySQL — Your catalog tables are empty right now</strong>
                         <div className="bna-meta-line">

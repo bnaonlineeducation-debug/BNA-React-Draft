@@ -408,15 +408,15 @@
 
 :is(.dark-theme, [data-theme="dark"]) .footer-cta {
   background:
-    radial-gradient(circle at 88% 8%, rgba(223, 186, 94, 0.12), transparent 30%),
-    radial-gradient(circle at 8% 86%, rgba(126, 176, 245, 0.14), transparent 34%),
-    linear-gradient(135deg, #1b2436 0%, #172031 62%, #1d2638 100%);
+    radial-gradient(circle at 88% 8%, rgba(240, 210, 122, 0.13), transparent 32%),
+    radial-gradient(circle at 8% 86%, rgba(255, 248, 224, 0.06), transparent 34%),
+    linear-gradient(135deg, #23221e 0%, #1c1b18 62%, #26241f 100%);
   border-color: var(--bna-border-strong);
   box-shadow: var(--bna-glass-highlight), var(--bna-shadow);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .footer-cta::after {
-  color: rgba(212, 220, 236, 0.045);
+  color: rgba(255, 246, 214, 0.045);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .footer-cta-copy > span {
@@ -433,13 +433,13 @@
 
 :is(.dark-theme, [data-theme="dark"]) .footer-main {
   background:
-    radial-gradient(circle at 10% 25%, rgba(126, 176, 245, 0.1), transparent 30%),
-    radial-gradient(circle at 92% 0%, rgba(223, 186, 94, 0.08), transparent 28%),
-    linear-gradient(135deg, #121929 0%, #162238 52%, #1a2844 100%);
+    radial-gradient(circle at 10% 25%, rgba(240, 210, 122, 0.08), transparent 30%),
+    radial-gradient(circle at 92% 0%, rgba(255, 246, 214, 0.055), transparent 28%),
+    linear-gradient(135deg, #161614 0%, #1c1b18 52%, #22201b 100%);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .footer-brand {
-  background: rgba(27, 36, 54, 0.65);
+  background: rgba(35, 34, 30, 0.72);
   border-color: var(--bna-border);
   box-shadow: var(--bna-glass-highlight);
 }
@@ -447,7 +447,7 @@
 :is(.dark-theme, [data-theme="dark"]) .footer-logo {
   background: var(--bna-surface-elevated);
   border: 1px solid var(--bna-border-strong);
-  box-shadow: 0 12px 28px rgba(4, 8, 18, 0.36);
+  box-shadow: 0 12px 28px rgba(6, 5, 2, 0.36);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .footer-logo h3 {
@@ -469,10 +469,10 @@
 }
 
 :is(.dark-theme, [data-theme="dark"]) .footer-contact > a {
-  background: rgba(27, 36, 54, 0.88);
+  background: rgba(35, 34, 30, 0.9);
   border-color: var(--bna-border-strong);
   color: var(--bna-text-primary);
-  box-shadow: var(--bna-glass-highlight), 0 10px 24px rgba(4, 8, 18, 0.32);
+  box-shadow: var(--bna-glass-highlight), 0 10px 24px rgba(6, 5, 2, 0.32);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .footer-contact > a:hover {
@@ -485,7 +485,7 @@
 }
 
 :is(.dark-theme, [data-theme="dark"]) .footer-bottom-shell {
-  background: #0d121d;
+  background: #121210;
   border-top-color: var(--bna-border);
 }
 

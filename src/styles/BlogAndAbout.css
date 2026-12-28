@@ -654,20 +654,20 @@
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-blog-cat-btn.is-active {
-  background: linear-gradient(135deg, #254b8f 0%, #3a6fc4 100%);
-  color: #f4f7fb;
+  background: var(--bna-primary-grad);
+  color: var(--bna-btn-ink);
   border-color: transparent;
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-ba-pill-blue,
 :is(.dark-theme, [data-theme="dark"]) .bna-about-pillar-icon,
 :is(.dark-theme, [data-theme="dark"]) .bna-about-step-num {
-  background: rgba(126, 176, 245, 0.14);
+  background: var(--bna-primary-soft);
   color: var(--bna-primary);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-ba-pill-gold {
-  background: rgba(223, 186, 94, 0.15);
+  background: var(--bna-gold-soft);
   color: var(--bna-gold);
 }
 
@@ -702,8 +702,8 @@
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-about-cta-banner {
-  background: linear-gradient(135deg, rgba(27, 36, 54, 0.94) 0%, rgba(33, 44, 66, 0.9) 100%);
-  border-color: rgba(126, 176, 245, 0.22);
+  background: linear-gradient(135deg, rgba(35, 34, 30, 0.96) 0%, rgba(44, 41, 34, 0.94) 100%);
+  border-color: rgba(240, 210, 122, 0.25);
 }
 
 /* Responsive */
@@ -913,8 +913,8 @@
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-blog-modal-callout {
-  background: rgba(126, 176, 245, 0.1);
-  border-color: rgba(126, 176, 245, 0.26);
+  background: rgba(240, 210, 122, 0.11);
+  border-color: rgba(240, 210, 122, 0.28);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-blog-modal-callout strong {

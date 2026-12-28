@@ -1363,8 +1363,8 @@
 
 :is(.dark-theme, [data-theme="dark"]) .bna-hero-badge {
   background: var(--bna-glass-bg);
-  border-color: rgba(126, 176, 245, 0.25);
-  color: #a8caf7;
+  border-color: rgba(240, 210, 122, 0.3);
+  color: var(--bna-primary);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-floating-card {
@@ -1394,19 +1394,19 @@
 :is(.dark-theme, [data-theme="dark"]) .bna-system-card:hover,
 :is(.dark-theme, [data-theme="dark"]) .bna-qs-card:hover {
   background: var(--bna-surface-elevated);
-  border-color: rgba(126, 176, 245, 0.28);
+  border-color: rgba(240, 210, 122, 0.34);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-offer-icon-wrap {
   background: var(--bna-primary-soft);
-  border-color: rgba(126, 176, 245, 0.22);
+  border-color: rgba(240, 210, 122, 0.25);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-stats {
   border-color: var(--bna-border);
   background:
-    radial-gradient(circle at 12% 10%, rgba(126, 176, 245, 0.1), transparent 45%),
-    radial-gradient(circle at 88% 92%, rgba(223, 186, 94, 0.08), transparent 45%),
+    radial-gradient(circle at 12% 10%, rgba(240, 210, 122, 0.1), transparent 45%),
+    radial-gradient(circle at 88% 92%, rgba(255, 248, 224, 0.055), transparent 45%),
     var(--bna-bg-secondary);
   box-shadow: var(--bna-glass-highlight), var(--bna-shadow);
 }
@@ -1424,13 +1424,13 @@
 :is(.dark-theme, [data-theme="dark"]) .stat-icon {
   color: var(--bna-primary);
   background: var(--bna-primary-soft);
-  border-color: rgba(126, 176, 245, 0.2);
+  border-color: rgba(240, 210, 122, 0.24);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .stat-box:nth-child(even) .stat-icon {
-  color: var(--bna-gold);
-  background: var(--bna-gold-soft);
-  border-color: rgba(223, 186, 94, 0.22);
+  color: var(--bna-text-primary);
+  background: rgba(255, 248, 224, 0.08);
+  border-color: rgba(255, 248, 224, 0.18);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .stat-box h2 {
@@ -1442,16 +1442,17 @@
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-sys-icon.blue {
-  background: linear-gradient(135deg, #274a85, #3d6db8);
-  box-shadow: 0 10px 24px rgba(10, 20, 42, 0.45);
+  background: linear-gradient(135deg, #f5f2e8, #e6dec8);
+  color: #1c1a12;
+  box-shadow: 0 10px 24px rgba(6, 5, 2, 0.35);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-sys-icon.yellow {
-  background: linear-gradient(135deg, #e7c46a, #c99a2a);
-  color: #171307;
+  background: linear-gradient(135deg, #f5d87e, #d8b24c);
+  color: #1a1608;
 }
 
-/* Student Voices Cards in Relaxing Dark Theme */
+/* Student Voices Cards in Warm Dark Theme */
 :is(.dark-theme, [data-theme="dark"]) .bna-review-card {
   background: var(--bna-surface);
   border-color: var(--bna-border);
@@ -1459,17 +1460,17 @@
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-review-card::before {
-  background: linear-gradient(90deg, #3b63a3 0%, var(--bna-primary) 55%, var(--bna-gold) 100%);
+  background: linear-gradient(90deg, rgba(255, 248, 224, 0.45) 0%, var(--bna-primary) 55%, var(--bna-gold) 100%);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-review-header {
-  background: rgba(33, 44, 66, 0.65);
+  background: rgba(43, 41, 36, 0.65);
   border-bottom-color: var(--bna-border);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-rev-avatar {
   background: var(--bna-primary-soft);
-  border-color: rgba(126, 176, 245, 0.24);
+  border-color: rgba(240, 210, 122, 0.28);
   color: var(--bna-primary);
 }
 
@@ -1496,7 +1497,7 @@
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-review-quote {
-  color: #d6dde9;
+  color: #e6dfd0;
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-lead-letter {
@@ -1504,7 +1505,7 @@
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-review-footer {
-  background: rgba(21, 28, 42, 0.65);
+  background: rgba(25, 24, 21, 0.7);
   border-top-color: var(--bna-border);
 }
 
@@ -1518,14 +1519,14 @@
 
 :is(.dark-theme, [data-theme="dark"]) .bna-rating-pill {
   background: var(--bna-gold-soft);
-  border-color: rgba(223, 186, 94, 0.25);
+  border-color: rgba(240, 210, 122, 0.28);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-rating-score {
-  color: #f0d78c;
+  color: #f6e3a8;
 }
 
-/* Founder Section in Relaxing Dark Theme */
+/* Founder Section in Warm Dark Theme */
 :is(.dark-theme, [data-theme="dark"]) .bna-founder-card {
   background: var(--bna-surface);
   border-color: var(--bna-border);
@@ -1534,8 +1535,8 @@
 
 :is(.dark-theme, [data-theme="dark"]) .bna-founder-visual {
   background:
-    radial-gradient(circle at 0% 0%, rgba(126, 176, 245, 0.2), transparent 48%),
-    linear-gradient(160deg, #162848 0%, #1d3660 55%, #162643 100%);
+    radial-gradient(circle at 0% 0%, rgba(240, 210, 122, 0.16), transparent 48%),
+    linear-gradient(160deg, #22201b 0%, #2d2920 55%, #1f1e19 100%);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-founder-content {
@@ -1544,8 +1545,8 @@
 
 :is(.dark-theme, [data-theme="dark"]) .bna-founder-pill {
   background: var(--bna-primary-soft);
-  border-color: rgba(126, 176, 245, 0.24);
-  color: #a8caf7;
+  border-color: rgba(240, 210, 122, 0.28);
+  color: var(--bna-primary);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-founder-divider {
@@ -1561,11 +1562,11 @@
   color: var(--bna-gold);
 }
 
-/* YouTube Banner in Relaxing Dark Theme */
+/* YouTube Banner in Warm Dark Theme */
 :is(.dark-theme, [data-theme="dark"]) .bna-youtube-banner {
   background:
-    radial-gradient(circle at 85% 15%, rgba(223, 186, 94, 0.08), transparent 42%),
-    linear-gradient(125deg, #152440 0%, #1b3158 55%, #1f3968 100%);
+    radial-gradient(circle at 85% 15%, rgba(240, 210, 122, 0.11), transparent 42%),
+    linear-gradient(125deg, #23221d 0%, #2c2921 55%, #201f1a 100%);
   border: 1px solid var(--bna-border-strong);
   box-shadow: var(--bna-glass-highlight), var(--bna-shadow);
 }

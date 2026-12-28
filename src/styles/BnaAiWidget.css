@@ -1080,31 +1080,32 @@ body.bna-ai-route-active .bna-studio-page {
 }
 
 /* ==========================================================================
-   DARK THEME SUPPORT — RELAXING TWILIGHT SLATE
+   DARK THEME SUPPORT — WARM CHARCOAL & SOFT YELLOW
    ========================================================================== */
 
 :is(.dark-theme, [data-theme="dark"]) .bna-ai-fab {
-  background: rgba(27, 36, 54, 0.88);
+  background: rgba(35, 34, 30, 0.92);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border-color: rgba(126, 176, 245, 0.34);
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  border-color: rgba(240, 210, 122, 0.38);
+  color: var(--bna-text-primary);
+  box-shadow: 0 14px 32px rgba(6, 5, 2, 0.48), inset 0 1px 0 rgba(255, 248, 224, 0.08);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-ai-fab-ring {
-  border-color: rgba(126, 176, 245, 0.28);
+  border-color: rgba(240, 210, 122, 0.3);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-ai-panel {
   background: var(--bna-surface);
   border-color: var(--bna-border-strong);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 24px 60px rgba(6, 5, 2, 0.6);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-ai-header {
   background:
-    radial-gradient(circle at 90% 10%, rgba(223, 186, 94, 0.14), transparent 36%),
-    linear-gradient(135deg, #16233d 0%, #1f355c 100%);
+    radial-gradient(circle at 90% 10%, rgba(240, 210, 122, 0.15), transparent 36%),
+    linear-gradient(135deg, #25221b 0%, #312c21 100%);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-ai-cta-strip {
@@ -1123,7 +1124,7 @@ body.bna-ai-route-active .bna-studio-page {
 
 :is(.dark-theme, [data-theme="dark"]) .bna-ai-mini-avatar,
 :is(.dark-theme, [data-theme="dark"]) .bna-studio-msg-avatar {
-  background: rgba(126, 176, 245, 0.14);
+  background: var(--bna-primary-soft);
   color: var(--bna-primary);
 }
 
@@ -1135,8 +1136,8 @@ body.bna-ai-route-active .bna-studio-page {
 
 :is(.dark-theme, [data-theme="dark"]) .bna-ai-msg-row.is-user .bna-ai-bubble,
 :is(.dark-theme, [data-theme="dark"]) .bna-studio-msg.is-user .bna-studio-msg-body {
-  background: linear-gradient(135deg, #254b8f 0%, #3a6fc4 100%);
-  color: #f4f7fb;
+  background: var(--bna-primary-grad);
+  color: var(--bna-btn-ink);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-ai-heading,
@@ -1147,9 +1148,9 @@ body.bna-ai-route-active .bna-studio-page {
 
 :is(.dark-theme, [data-theme="dark"]) .bna-ai-eq-inline,
 :is(.dark-theme, [data-theme="dark"]) .bna-ai-eq-block {
-  background: rgba(126, 176, 245, 0.14);
-  border-color: rgba(126, 176, 245, 0.3);
-  color: #b7d3fa;
+  background: rgba(240, 210, 122, 0.14);
+  border-color: rgba(240, 210, 122, 0.32);
+  color: #f6e3a8;
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-ai-chips,
@@ -1159,9 +1160,9 @@ body.bna-ai-route-active .bna-studio-page {
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-ai-chip {
-  background: rgba(126, 176, 245, 0.12);
-  border-color: rgba(126, 176, 245, 0.24);
-  color: #b7d3fa;
+  background: rgba(240, 210, 122, 0.12);
+  border-color: rgba(240, 210, 122, 0.28);
+  color: #f6e3a8;
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-ai-composer input {
@@ -1176,7 +1177,7 @@ body.bna-ai-route-active .bna-studio-page {
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-studio-page {
-  background: rgba(17, 22, 34, 0.94);
+  background: rgba(22, 22, 20, 0.96);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-studio-sidebar,
@@ -1221,9 +1222,9 @@ body.bna-ai-route-active .bna-studio-page {
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-studio-nav-pill {
-  background: rgba(126, 176, 245, 0.14);
-  border-color: rgba(126, 176, 245, 0.28);
-  color: #b7d3fa;
+  background: rgba(240, 210, 122, 0.14);
+  border-color: rgba(240, 210, 122, 0.3);
+  color: #f6e3a8;
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-studio-history-item {
@@ -1235,7 +1236,7 @@ body.bna-ai-route-active .bna-studio-page {
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-studio-history-item.is-active {
-  background: rgba(126, 176, 245, 0.16);
+  background: rgba(240, 210, 122, 0.15);
   color: var(--bna-primary);
 }
 

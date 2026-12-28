@@ -779,8 +779,8 @@
 
 :is(.dark-theme, [data-theme="dark"]) .bna-bp-card-banner,
 :is(.dark-theme, [data-theme="dark"]) .bna-bp-cta-box {
-  background: linear-gradient(135deg, #162848 0%, #1d3a6b 100%);
-  border: 1px solid var(--bna-border);
+  background: linear-gradient(135deg, #24211b 0%, #302b21 100%);
+  border: 1px solid var(--bna-border-strong);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-bp-price-row {
@@ -812,13 +812,13 @@
 
 :is(.dark-theme, [data-theme="dark"]) .bna-bp-btn-outline {
   background: var(--bna-gold-soft);
-  border-color: rgba(223, 186, 94, 0.45);
-  color: #f0d78c;
+  border-color: rgba(240, 210, 122, 0.45);
+  color: #f5df98;
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-bp-cta-inline {
   background: var(--bna-primary-soft);
-  border-color: rgba(126, 176, 245, 0.24);
+  border-color: rgba(240, 210, 122, 0.28);
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-bp-alert-tag {
