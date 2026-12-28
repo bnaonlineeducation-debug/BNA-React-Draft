@@ -10,6 +10,7 @@ export const GRADE_THEMES = {
     accentSoft: '#eff6ff',
     accentBorder: '#bfdbfe',
     tintBg: 'linear-gradient(135deg, #ffffff 0%, #f4f8ff 100%)',
+    darkAccent: '#f0d27a',
   },
   'SSC II': {
     code: '02',
@@ -20,6 +21,7 @@ export const GRADE_THEMES = {
     accentSoft: '#f5f3ff',
     accentBorder: '#ddd6fe',
     tintBg: 'linear-gradient(135deg, #ffffff 0%, #f8f6ff 100%)',
+    darkAccent: '#f3dc98',
   },
   'HSSC I': {
     code: '03',
@@ -30,6 +32,7 @@ export const GRADE_THEMES = {
     accentSoft: '#fffbeb',
     accentBorder: '#fde68a',
     tintBg: 'linear-gradient(135deg, #ffffff 0%, #fffdf5 100%)',
+    darkAccent: '#e9c46a',
   },
   'HSSC II': {
     code: '04',
@@ -40,6 +43,7 @@ export const GRADE_THEMES = {
     accentSoft: '#eef2ff',
     accentBorder: '#c7d2fe',
     tintBg: 'linear-gradient(135deg, #ffffff 0%, #f3f6fc 100%)',
+    darkAccent: '#f6e4ae',
   },
 };
 

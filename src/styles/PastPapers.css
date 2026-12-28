@@ -628,13 +628,21 @@
   border: 0;
 }
 
-/* Relaxing Twilight Dark Theme Support */
+/* Warm Charcoal, Soft Yellow & Cream Dark Theme Support */
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-page {
+  --grade-accent: var(--grade-accent-dark, #f0d27a);
+  --grade-soft: rgba(240, 210, 122, 0.14);
+  --grade-border: rgba(240, 210, 122, 0.28);
   color: var(--bna-text-primary);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-picker-head span {
+  color: #f0d27a;
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-hero-title,
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-picker-head h2,
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-grade-title,
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-card-title,
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-modal-head strong {
   color: var(--bna-text-primary);
@@ -666,8 +674,33 @@
   box-shadow: var(--bna-glass-highlight), var(--bna-shadow);
 }
 
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-grade-card {
+  --grade-accent: var(--grade-accent-dark, #f0d27a);
+  --grade-soft: rgba(240, 210, 122, 0.14);
+  --grade-border: rgba(240, 210, 122, 0.28);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-grade-card:hover {
+  border-color: rgba(240, 210, 122, 0.56);
+  box-shadow: 0 20px 42px rgba(6, 5, 2, 0.58);
+}
+
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-grade-card::after {
-  opacity: 0.14;
+  opacity: 0.22;
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-grade-num {
+  color: #f0d27a;
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-grade-bottom i {
+  color: #f0d27a;
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-subj-icon,
+:is(.dark-theme, [data-theme="dark"]) .bna-pp-btn-download:not(.is-disabled) {
+  background: var(--grade-accent);
+  color: #1a1608;
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-stat-cell {
@@ -686,13 +719,13 @@
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-pill-paper.is-p1 {
-  background: rgba(56, 189, 248, 0.14);
-  color: #7dd3fc;
+  background: rgba(240, 210, 122, 0.14);
+  color: #f3d98c;
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-pill-paper.is-p2 {
-  background: rgba(192, 132, 252, 0.15);
-  color: #d8b4fe;
+  background: rgba(245, 242, 232, 0.1);
+  color: #f5f2e8;
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-pill-status.is-available {
@@ -856,7 +889,8 @@
 }
 
 :is(.dark-theme, [data-theme="dark"]) .bna-pp-cat-tab.is-active {
-  color: #ffffff;
+  background: var(--grade-accent);
+  color: #1a1608;
 }
 
 @media (max-width: 720px) {

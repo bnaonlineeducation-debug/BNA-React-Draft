@@ -217,6 +217,7 @@ export default function PastPapers() {
                           className="bna-pp-grade-card"
                           style={{
                             '--grade-accent': theme.accent,
+                            '--grade-accent-dark': theme.darkAccent,
                             '--grade-soft': theme.accentSoft,
                             '--grade-tint': theme.tintBg,
                           }}
@@ -269,6 +270,7 @@ export default function PastPapers() {
       className="bna-pp-page"
       style={{
         '--grade-accent': activeTheme.accent,
+        '--grade-accent-dark': activeTheme.darkAccent,
         '--grade-soft': activeTheme.accentSoft,
         '--grade-border': activeTheme.accentBorder,
       }}

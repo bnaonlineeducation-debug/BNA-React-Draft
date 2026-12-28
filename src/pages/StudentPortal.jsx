@@ -50,6 +50,30 @@ function getQuizTimestampMs() {
   return Date.now();
 }
 
+function getClassCategoryLabel(cls) {
+  if (!cls) return 'General';
+  if (cls.title && String(cls.title).trim()) return String(cls.title).trim();
+  const parts = [cls.subject, cls.grade].filter(Boolean);
+  return parts.length > 0 ? parts.join(' - ') : cls.class_code || 'General';
+}
+
+function getMaterialIconClass(doc) {
+  const hint = `${doc?.material_type || ''} ${doc?.file_name || ''} ${doc?.resource_url || ''}`.toLowerCase();
+  if (/(video|youtube|youtu\.be|mp4|webm|lecture|recording|loom)/.test(hint)) {
+    return 'fa-regular fa-circle-play';
+  }
+  if (/(pdf|past paper|worksheet|exam|paper)/.test(hint)) {
+    return 'fa-regular fa-file-pdf';
+  }
+  if (/(ppt|slide|deck|presentation)/.test(hint)) {
+    return 'fa-regular fa-file-powerpoint';
+  }
+  if (/(link|http|drive\.google|docs\.google|website)/.test(hint) && !doc?.file_name) {
+    return 'fa-solid fa-arrow-up-right-from-square';
+  }
+  return 'fa-solid fa-book-open';
+}
+
 export default function StudentPortal() {
   const navigate = useNavigate();
   const [session] = useState(() => getActiveSession());
@@ -79,6 +103,7 @@ export default function StudentPortal() {
 
   // Materials Filter State
   const [matSearch, setMatSearch] = useState('');
+  const [matCategory, setMatCategory] = useState('all');
 
   // Quiz Briefing / Runner / Result Summary State
   const [briefingQuiz, setBriefingQuiz] = useState(null);
@@ -266,18 +291,48 @@ export default function StudentPortal() {
     [dashboard.assignments, selectedClassCode]
   );
 
+  const classByCode = useMemo(() => {
+    const map = new Map();
+    dashboard.classes.forEach((cls) => {
+      map.set(cls.class_code, cls);
+    });
+    return map;
+  }, [dashboard.classes]);
+
+  const materialCategories = useMemo(() => {
+    const seen = new Map();
+    dashboard.classes.forEach((cls) => {
+      seen.set(cls.class_code, getClassCategoryLabel(cls));
+    });
+    dashboard.materials.forEach((m) => {
+      if (m.class_code && !seen.has(m.class_code)) {
+        seen.set(
+          m.class_code,
+          m.subject && m.grade ? `${m.subject} - ${m.grade}` : m.subject || m.class_code
+        );
+      }
+    });
+    return [
+      { key: 'all', label: 'All' },
+      ...Array.from(seen.entries()).map(([key, label]) => ({ key, label })),
+    ];
+  }, [dashboard.classes, dashboard.materials]);
+
   const scopedMaterials = useMemo(() => {
     const q = matSearch.trim().toLowerCase();
     return dashboard.materials.filter((m) => {
-      if (selectedClassCode !== 'all' && m.class_code !== selectedClassCode) return false;
+      if (matCategory !== 'all' && m.class_code !== matCategory) return false;
       if (!q) return true;
+      const cls = classByCode.get(m.class_code);
+      const classLabel = cls ? getClassCategoryLabel(cls) : m.subject || m.class_code || '';
       return (
         String(m.title).toLowerCase().includes(q) ||
         String(m.description || '').toLowerCase().includes(q) ||
-        String(m.material_type || '').toLowerCase().includes(q)
+        String(m.material_type || '').toLowerCase().includes(q) ||
+        String(classLabel).toLowerCase().includes(q)
       );
     });
-  }, [dashboard.materials, selectedClassCode, matSearch]);
+  }, [dashboard.materials, matCategory, matSearch, classByCode]);
 
   const scopedQuizzes = useMemo(
     () =>
@@ -891,7 +946,10 @@ export default function StudentPortal() {
               role="tab"
               aria-selected={selectedClassCode === 'all'}
               className={`bna-class-tile ${selectedClassCode === 'all' ? 'is-active' : ''}`}
-              onClick={() => setSelectedClassCode('all')}
+              onClick={() => {
+                setSelectedClassCode('all');
+                setMatCategory('all');
+              }}
             >
               <div className="bna-meta-line">All Enrolled Subjects</div>
               <strong>Unified Dashboard</strong>
@@ -904,7 +962,10 @@ export default function StudentPortal() {
                 role="tab"
                 aria-selected={selectedClassCode === cls.class_code}
                 className={`bna-class-tile ${selectedClassCode === cls.class_code ? 'is-active' : ''}`}
-                onClick={() => setSelectedClassCode(cls.class_code)}
+                onClick={() => {
+                  setSelectedClassCode(cls.class_code);
+                  setMatCategory(cls.class_code);
+                }}
               >
                 <div className="bna-meta-line">
                   <span className="bna-mono">{cls.class_code}</span>
@@ -926,7 +987,7 @@ export default function StudentPortal() {
             { id: 'assignments', label: 'Assignments', count: scopedAssignments.length },
             { id: 'quizzes', label: 'Quizzes & Results', count: scopedQuizzes.length },
             { id: 'attendance', label: 'Attendance', count: `${stats.attPct}%` },
-            { id: 'materials', label: 'Materials & Grades', count: scopedMaterials.length },
+            { id: 'materials', label: 'Study Materials', count: scopedMaterials.length },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -1943,60 +2004,106 @@ export default function StudentPortal() {
           </section>
         )}
 
-        {/* 5. MATERIALS & GRADES */}
+        {/* 5. STUDY MATERIALS LIBRARY & GRADES LEDGER */}
         {activeTab === 'materials' && (
-          <section className="bna-grid-asymmetric">
-            <div className="bna-surface-flush">
-              <div style={{ padding: '18px 20px', borderBottom: '1px solid var(--p-border)' }}>
-                <div className="bna-toolbar">
-                  <h3 style={{ margin: 0, fontFamily: 'var(--p-font-body)', fontSize: '1rem' }}>
-                    Subject Materials ({scopedMaterials.length})
-                  </h3>
-                  <input
-                    type="search"
-                    className="bna-input bna-input-sm"
-                    placeholder="Search notes..."
-                    value={matSearch}
-                    onChange={(e) => setMatSearch(e.target.value)}
-                  />
-                </div>
+          <section className="bna-form-stack">
+            <div className="bna-lib-header">
+              <div className="bna-lib-eyebrow">
+                {activeClassObj
+                  ? `My Learning Workspace · ${activeClassObj.grade || activeClassObj.subject}`
+                  : 'My Learning Workspace'}
               </div>
-              <div className="bna-table-wrap">
-                <table className="bna-table">
-                  <thead>
-                    <tr>
-                      <th>Material</th>
-                      <th>Type</th>
-                      <th>Posted</th>
-                      <th className="is-num">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {scopedMaterials.map((doc) => (
-                      <tr key={doc.id}>
-                        <td>
-                          <span className="bna-table-primary">{doc.title}</span>
-                          <span className="bna-table-sub">{doc.description || doc.subject}</span>
-                        </td>
-                        <td>{doc.material_type}</td>
-                        <td className="bna-mono">{formatDateLabel(doc.created_at)}</td>
-                        <td className="is-num">
-                          <a
-                            href={doc.resource_url}
-                            download={doc.file_name || undefined}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="bna-btn bna-btn-secondary bna-btn-sm"
-                          >
-                            Open
-                          </a>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <h2 className="bna-lib-heading">Study materials</h2>
+              <p className="bna-lib-sub">
+                Class notes, lesson sheets, PDFs, and practice resources organized by your enrolled classes.
+              </p>
+
+              <div className="bna-lib-toolbar">
+                <div className="bna-lib-pills" role="tablist" aria-label="Filter study materials by class">
+                  {materialCategories.map((cat) => {
+                    const isActive = matCategory === cat.key;
+                    return (
+                      <button
+                        key={cat.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        className={`bna-lib-pill-btn ${isActive ? 'is-active' : ''}`}
+                        onClick={() => setMatCategory(cat.key)}
+                      >
+                        {cat.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <input
+                  type="search"
+                  className="bna-input bna-input-sm bna-lib-search"
+                  placeholder="Search study materials..."
+                  aria-label="Search study materials"
+                  value={matSearch}
+                  onChange={(e) => setMatSearch(e.target.value)}
+                />
               </div>
             </div>
+
+            {scopedMaterials.length > 0 ? (
+              <div className="bna-lib-grid">
+                {scopedMaterials.map((doc) => {
+                  const cls = classByCode.get(doc.class_code);
+                  const classTag = cls ? getClassCategoryLabel(cls) : doc.subject || doc.class_code || 'General';
+                  const iconClass = getMaterialIconClass(doc);
+                  return (
+                    <article key={doc.id} className="bna-lib-card">
+                      <div className="bna-lib-visual" aria-hidden="true">
+                        <svg
+                          viewBox="0 0 320 120"
+                          preserveAspectRatio="none"
+                          className="bna-lib-visual-arcs"
+                        >
+                          <circle cx="290" cy="110" r="115" fill="none" stroke="currentColor" strokeWidth="1.2" />
+                          <circle cx="30" cy="15" r="82" fill="none" stroke="currentColor" strokeWidth="1" opacity="0.65" />
+                        </svg>
+                        <i className={iconClass}></i>
+                      </div>
+
+                      <div className="bna-lib-meta-row">
+                        <span className="bna-lib-tag">{classTag}</span>
+                        {doc.material_type && (
+                          <span className="bna-lib-type">{doc.material_type}</span>
+                        )}
+                      </div>
+
+                      <div className="bna-lib-copy">
+                        <h3 className="bna-lib-title">{doc.title}</h3>
+                        <p className="bna-lib-desc">
+                          {doc.description ||
+                            `${doc.material_type || 'Class resource'} shared for ${classTag}.`}
+                        </p>
+                      </div>
+
+                      <div className="bna-lib-foot">
+                        <a
+                          href={doc.resource_url}
+                          download={doc.file_name || undefined}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="bna-lib-open-btn"
+                        >
+                          Open resource
+                        </a>
+                        <span className="bna-lib-date">{formatDateLabel(doc.created_at)}</span>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="bna-surface bna-empty-state">
+                No study materials match this class or search filter yet.
+              </div>
+            )}
 
             <div className="bna-surface-flush">
               <div style={{ padding: '18px 20px', borderBottom: '1px solid var(--p-border)' }}>
@@ -2034,6 +2141,13 @@ export default function StudentPortal() {
                         </tr>
                       );
                     })}
+                    {scopedMarks.length === 0 && (
+                      <tr>
+                        <td colSpan={4} className="bna-empty-state">
+                          No graded assessments recorded yet.
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>

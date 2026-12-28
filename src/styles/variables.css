@@ -145,8 +145,13 @@ img {
 }
 
 ::selection {
-  background: var(--bna-primary-soft);
-  color: var(--bna-text-primary);
+  background: rgba(15, 52, 120, 0.18);
+  color: #071e46;
+}
+
+:is(.dark-theme, [data-theme='dark']) ::selection {
+  background: rgba(240, 210, 122, 0.34);
+  color: #fffaf0;
 }
 
 a:focus-visible,
