@@ -2442,6 +2442,15 @@ export default function AdminPortal() {
                 </div>
               </div>
               <div className="bna-toolbar-group">
+                <a
+                  href={orderPdfPreview.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bna-btn bna-btn-secondary bna-btn-sm"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <i className="fa-solid fa-up-right-from-square" aria-hidden="true"></i> Open in New Tab
+                </a>
                 <button
                   type="button"
                   className="bna-btn bna-btn-primary bna-btn-sm"

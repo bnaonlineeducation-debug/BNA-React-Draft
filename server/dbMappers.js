@@ -8,6 +8,20 @@ export function safeJsonParse(raw, fallback) {
   }
 }
 
+export function normalizeCatalogStatusForDb(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === 'hidden') return 'hidden';
+  if (s === 'coming_soon' || s === 'coming-soon' || s === 'coming soon') return 'coming-soon';
+  return 'ready';
+}
+
+export function mapCatalogStatusFromDb(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === 'hidden') return 'hidden';
+  if (s === 'coming-soon' || s === 'coming_soon' || s === 'coming soon') return 'coming_soon';
+  return 'available';
+}
+
 export function mapPastPaperRow(row) {
   return {
     id: row.external_id || String(row.id),
@@ -28,7 +42,7 @@ export function mapPastPaperRow(row) {
     audioKey: row.audio_key || '',
     audioName: row.audio_name || '',
     audioUrl: row.audio_url || '',
-    status: row.status || 'ready',
+    status: mapCatalogStatusFromDb(row.status),
     sortOrder: Number(row.sort_order) || 0,
     updatedAt: row.updated_at || row.created_at || null,
   };
@@ -56,7 +70,7 @@ export function mapResourceRow(row) {
     previewUrl: row.preview_url || '',
     fileKey: row.file_key || '',
     fileUrl: row.file_url || '',
-    status: row.status || 'ready',
+    status: mapCatalogStatusFromDb(row.status),
     featured: Boolean(row.featured),
     sortOrder: Number(row.sort_order) || 0,
     updatedAt: row.updated_at || row.created_at || null,
@@ -87,7 +101,7 @@ export function mapBlueprintRow(row) {
     fileUrl: row.file_url || '',
     featured: Boolean(row.featured),
     sortOrder: Number(row.sort_order) || 0,
-    status: row.status || 'ready',
+    status: mapCatalogStatusFromDb(row.status),
     updatedAt: row.updated_at || row.created_at || null,
   };
 }

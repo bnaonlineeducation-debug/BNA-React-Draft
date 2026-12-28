@@ -19,7 +19,7 @@ export default function Resources() {
   const [selectedSubject, setSelectedSubject] = useState('All Subjects');
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
   const [sortBy, setSortBy] = useState('popular');
-  const [previewResource, setPreviewResource] = useState(null);
+  const [resolvedPreviews, setResolvedPreviews] = useState({});
   const [toastMessage, setToastMessage] = useState('');
 
   useEffect(() => {
@@ -39,6 +39,31 @@ export default function Resources() {
       window.removeEventListener('storage', sync);
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const keys = resources.filter((r) => r.previewKey).map((r) => r.previewKey);
+    if (keys.length === 0) return undefined;
+    const createdUrls = [];
+    Promise.all(keys.map(async (k) => [k, await getDbFileObjectUrl(k)])).then((entries) => {
+      if (!active) {
+        entries.forEach(([, u]) => { if (u) URL.revokeObjectURL(u); });
+        return;
+      }
+      const next = {};
+      entries.forEach(([k, u]) => {
+        if (u) {
+          next[k] = u;
+          createdUrls.push(u);
+        }
+      });
+      setResolvedPreviews(next);
+    });
+    return () => {
+      active = false;
+      createdUrls.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [resources]);
 
   const subjects = useMemo(() => {
     const unique = Array.from(new Set(resources.map((r) => r.subject)));
@@ -69,27 +94,6 @@ export default function Resources() {
       return b.popularity - a.popularity;
     });
   }, [resources, searchQuery, selectedGrade, selectedSubject, selectedCategory, sortBy]);
-
-  async function openResourcePreview(res) {
-    let url = res.previewUrl && !res.previewUrl.startsWith('db://') ? res.previewUrl : '';
-    let isBlob = false;
-    if (res.previewKey) {
-      const objUrl = await getDbFileObjectUrl(res.previewKey);
-      if (objUrl) {
-        url = objUrl;
-        isBlob = true;
-      }
-    }
-    if (!url) return;
-    setPreviewResource({ ...res, resolvedPreviewUrl: url, isBlob });
-  }
-
-  function closeResourcePreview() {
-    if (previewResource?.isBlob && previewResource?.resolvedPreviewUrl) {
-      URL.revokeObjectURL(previewResource.resolvedPreviewUrl);
-    }
-    setPreviewResource(null);
-  }
 
   function handleResetFilters() {
     setSearchQuery('');
@@ -327,19 +331,29 @@ export default function Resources() {
                     </div>
 
                     <div className="bna-res-card-actions">
-                      {comingSoon || (!res.previewUrl && !res.previewKey) ? (
-                        <button type="button" className="bna-res-btn-preview is-disabled" disabled>
-                          <i className="fa-regular fa-eye-slash" aria-hidden="true"></i> No Preview
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="bna-res-btn-preview"
-                          onClick={() => openResourcePreview(res)}
-                        >
-                          <i className="fa-regular fa-eye" aria-hidden="true"></i> Preview
-                        </button>
-                      )}
+                      {(() => {
+                        const effectivePreviewUrl =
+                          (res.previewKey && resolvedPreviews[res.previewKey]) ||
+                          (res.previewUrl && !res.previewUrl.startsWith('db://') ? res.previewUrl : '');
+                        if (comingSoon || !effectivePreviewUrl) {
+                          return (
+                            <button type="button" className="bna-res-btn-preview is-disabled" disabled>
+                              <i className="fa-regular fa-eye-slash" aria-hidden="true"></i> No Preview
+                            </button>
+                          );
+                        }
+                        return (
+                          <a
+                            href={effectivePreviewUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="bna-res-btn-preview"
+                            style={{ textDecoration: 'none' }}
+                          >
+                            <i className="fa-regular fa-eye" aria-hidden="true"></i> Preview
+                          </a>
+                        );
+                      })()}
 
                       {comingSoon ? (
                         <button type="button" className="bna-res-btn-cart is-disabled" disabled>
@@ -390,71 +404,6 @@ export default function Resources() {
           </div>
         </div>
       </section>
-
-      {/* Preview Modal */}
-      {previewResource && (
-        <div
-          className="bna-res-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="bna-preview-title"
-          onClick={closeResourcePreview}
-        >
-          <div className="bna-res-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="bna-res-modal-head">
-              <div>
-                <span className="bna-res-cat-tag">{previewResource.category}</span>
-                <h3 id="bna-preview-title">{previewResource.title}</h3>
-                <small>
-                  {previewResource.grade} • {previewResource.subject} • {previewResource.pages} Pages
-                </small>
-              </div>
-              <div className="bna-res-modal-head-actions">
-                <a
-                  href={previewResource.resolvedPreviewUrl || previewResource.previewUrl}
-                  download={previewResource.previewFileName || `${previewResource.title}-preview.pdf`}
-                  className="bna-res-btn-preview"
-                >
-                  <i className="fa-solid fa-download" aria-hidden="true"></i> Download
-                </a>
-                <button
-                  type="button"
-                  className="bna-res-modal-close"
-                  onClick={closeResourcePreview}
-                  aria-label="Close preview"
-                >
-                  <i className="fa-solid fa-xmark" aria-hidden="true"></i>
-                </button>
-              </div>
-            </div>
-
-            <div className="bna-res-modal-body">
-              <iframe
-                src={`${previewResource.resolvedPreviewUrl || previewResource.previewUrl}#toolbar=0`}
-                title={`Preview of ${previewResource.title}`}
-                className="bna-res-preview-frame"
-              />
-            </div>
-
-            <div className="bna-res-modal-foot">
-              <div className="bna-res-modal-price">
-                <span>Hardcopy Price:</span>
-                <strong>PKR {previewResource.price}</strong>
-              </div>
-              <button
-                type="button"
-                className="bna-res-btn-cart"
-                onClick={() => {
-                  handleAdd(previewResource);
-                  closeResourcePreview();
-                }}
-              >
-                <i className="fa-solid fa-cart-shopping" aria-hidden="true"></i> Add to Cart
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </main>
   );
 }

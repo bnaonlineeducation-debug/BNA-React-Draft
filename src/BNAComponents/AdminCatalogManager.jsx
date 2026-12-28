@@ -147,6 +147,7 @@ export default function AdminCatalogManager({
   const [bpFullFile, setBpFullFile] = useState(null);
 
   const [filesMeta, setFilesMeta] = useState([]);
+  const [resolvedPdfUrls, setResolvedPdfUrls] = useState({});
   const [previewModal, setPreviewModal] = useState(null); // { title, url, isBlob, isAudio, isImage }
 
   async function refreshFilesMeta() {
@@ -168,6 +169,47 @@ export default function AdminCatalogManager({
       window.removeEventListener(CATALOG_EVENT, syncMeta);
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const keys = [];
+    pastPapers.forEach((p) => { if (p.fileKey) keys.push(p.fileKey); });
+    resources.forEach((r) => {
+      if (r.previewKey) keys.push(r.previewKey);
+      if (r.fileKey) keys.push(r.fileKey);
+    });
+    blueprints.forEach((b) => {
+      if (b.previewKey) keys.push(b.previewKey);
+      if (b.fileKey) keys.push(b.fileKey);
+    });
+    const uniqueKeys = Array.from(new Set(keys));
+    if (uniqueKeys.length === 0) return undefined;
+    const createdUrls = [];
+    Promise.all(uniqueKeys.map(async (k) => [k, await getDbFileObjectUrl(k)])).then((entries) => {
+      if (!active) {
+        entries.forEach(([, u]) => { if (u) URL.revokeObjectURL(u); });
+        return;
+      }
+      const next = {};
+      entries.forEach(([k, u]) => {
+        if (u) {
+          next[k] = u;
+          createdUrls.push(u);
+        }
+      });
+      setResolvedPdfUrls(next);
+    });
+    return () => {
+      active = false;
+      createdUrls.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [pastPapers, resources, blueprints]);
+
+  function resolvePdfHref(key, fallbackUrl) {
+    if (key && resolvedPdfUrls[key]) return resolvedPdfUrls[key];
+    if (fallbackUrl && !fallbackUrl.startsWith('db://')) return fallbackUrl;
+    return '';
+  }
 
   function closePreview() {
     if (previewModal?.isBlob && previewModal?.url) {
@@ -764,17 +806,34 @@ export default function AdminCatalogManager({
                       </td>
                       <td>
                         <div className="bna-toolbar-group">
-                          {(p.fileKey || p.fileUrl) ? (
-                            <button
-                              type="button"
-                              className="bna-btn bna-btn-secondary bna-btn-sm"
-                              onClick={() => openStoredFilePreview(`${p.subject} ${p.paperType} (${p.year})`, p.fileKey, p.fileUrl, 'pdf')}
-                            >
-                              <i className="fa-regular fa-file-pdf" aria-hidden="true"></i> PDF
-                            </button>
-                          ) : (
-                            <span className="bna-meta-line">No PDF</span>
-                          )}
+                          {(() => {
+                            const pdfHref = resolvePdfHref(p.fileKey, p.fileUrl);
+                            if (pdfHref) {
+                              return (
+                                <a
+                                  href={pdfHref}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="bna-btn bna-btn-secondary bna-btn-sm"
+                                  style={{ textDecoration: 'none' }}
+                                >
+                                  <i className="fa-regular fa-file-pdf" aria-hidden="true"></i> PDF
+                                </a>
+                              );
+                            }
+                            if (p.fileKey || p.fileUrl) {
+                              return (
+                                <button
+                                  type="button"
+                                  className="bna-btn bna-btn-secondary bna-btn-sm"
+                                  onClick={() => openStoredFilePreview(`${p.subject} ${p.paperType} (${p.year})`, p.fileKey, p.fileUrl, 'pdf')}
+                                >
+                                  <i className="fa-regular fa-file-pdf" aria-hidden="true"></i> PDF
+                                </button>
+                              );
+                            }
+                            return <span className="bna-meta-line">No PDF</span>;
+                          })()}
                           {(p.audioKey || p.audioUrl) && (
                             <button
                               type="button"
@@ -1134,24 +1193,50 @@ export default function AdminCatalogManager({
                       <td className="is-num">PKR {Number(r.price).toLocaleString()}</td>
                       <td>
                         <div className="bna-toolbar-group">
-                          {(r.previewKey || r.previewUrl) && (
-                            <button
-                              type="button"
-                              className="bna-btn bna-btn-secondary bna-btn-sm"
-                              onClick={() => openStoredFilePreview(`${r.title} (Preview)`, r.previewKey, r.previewUrl, 'pdf')}
-                            >
-                              Preview
-                            </button>
-                          )}
-                          {(r.fileKey || r.fileUrl) && (
-                            <button
-                              type="button"
-                              className="bna-btn bna-btn-secondary bna-btn-sm"
-                              onClick={() => openStoredFilePreview(`${r.title} (Full PDF)`, r.fileKey, r.fileUrl, 'pdf')}
-                            >
-                              Full PDF
-                            </button>
-                          )}
+                          {(r.previewKey || r.previewUrl) && (() => {
+                            const href = resolvePdfHref(r.previewKey, r.previewUrl);
+                            return href ? (
+                              <a
+                                href={href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="bna-btn bna-btn-secondary bna-btn-sm"
+                                style={{ textDecoration: 'none' }}
+                              >
+                                Preview
+                              </a>
+                            ) : (
+                              <button
+                                type="button"
+                                className="bna-btn bna-btn-secondary bna-btn-sm"
+                                onClick={() => openStoredFilePreview(`${r.title} (Preview)`, r.previewKey, r.previewUrl, 'pdf')}
+                              >
+                                Preview
+                              </button>
+                            );
+                          })()}
+                          {(r.fileKey || r.fileUrl) && (() => {
+                            const href = resolvePdfHref(r.fileKey, r.fileUrl);
+                            return href ? (
+                              <a
+                                href={href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="bna-btn bna-btn-secondary bna-btn-sm"
+                                style={{ textDecoration: 'none' }}
+                              >
+                                Full PDF
+                              </a>
+                            ) : (
+                              <button
+                                type="button"
+                                className="bna-btn bna-btn-secondary bna-btn-sm"
+                                onClick={() => openStoredFilePreview(`${r.title} (Full PDF)`, r.fileKey, r.fileUrl, 'pdf')}
+                              >
+                                Full PDF
+                              </button>
+                            );
+                          })()}
                           {!r.previewKey && !r.previewUrl && !r.fileKey && !r.fileUrl && (
                             <span className="bna-meta-line">No file</span>
                           )}
@@ -1547,24 +1632,50 @@ export default function AdminCatalogManager({
                               Cover
                             </button>
                           )}
-                          {(b.previewKey || b.previewUrl) && (
-                            <button
-                              type="button"
-                              className="bna-btn bna-btn-secondary bna-btn-sm"
-                              onClick={() => openStoredFilePreview(`${b.title} (Preview)`, b.previewKey, b.previewUrl, 'pdf')}
-                            >
-                              Preview
-                            </button>
-                          )}
-                          {(b.fileKey || b.fileUrl) && (
-                            <button
-                              type="button"
-                              className="bna-btn bna-btn-secondary bna-btn-sm"
-                              onClick={() => openStoredFilePreview(`${b.title} (Full PDF)`, b.fileKey, b.fileUrl, 'pdf')}
-                            >
-                              Full PDF
-                            </button>
-                          )}
+                          {(b.previewKey || b.previewUrl) && (() => {
+                            const href = resolvePdfHref(b.previewKey, b.previewUrl);
+                            return href ? (
+                              <a
+                                href={href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="bna-btn bna-btn-secondary bna-btn-sm"
+                                style={{ textDecoration: 'none' }}
+                              >
+                                Preview
+                              </a>
+                            ) : (
+                              <button
+                                type="button"
+                                className="bna-btn bna-btn-secondary bna-btn-sm"
+                                onClick={() => openStoredFilePreview(`${b.title} (Preview)`, b.previewKey, b.previewUrl, 'pdf')}
+                              >
+                                Preview
+                              </button>
+                            );
+                          })()}
+                          {(b.fileKey || b.fileUrl) && (() => {
+                            const href = resolvePdfHref(b.fileKey, b.fileUrl);
+                            return href ? (
+                              <a
+                                href={href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="bna-btn bna-btn-secondary bna-btn-sm"
+                                style={{ textDecoration: 'none' }}
+                              >
+                                Full PDF
+                              </a>
+                            ) : (
+                              <button
+                                type="button"
+                                className="bna-btn bna-btn-secondary bna-btn-sm"
+                                onClick={() => openStoredFilePreview(`${b.title} (Full PDF)`, b.fileKey, b.fileUrl, 'pdf')}
+                              >
+                                Full PDF
+                              </button>
+                            );
+                          })()}
                           {!b.imageKey && !b.previewKey && !b.previewUrl && !b.fileKey && !b.fileUrl && (
                             <span className="bna-meta-line">Default art</span>
                           )}
@@ -1628,6 +1739,17 @@ export default function AdminCatalogManager({
             <div className="bna-toolbar">
               <h3>{previewModal.title}</h3>
               <div className="bna-toolbar-group">
+                {!previewModal.isImage && !previewModal.isAudio && (
+                  <a
+                    href={previewModal.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="bna-btn bna-btn-secondary bna-btn-sm"
+                    style={{ textDecoration: 'none' }}
+                  >
+                    <i className="fa-solid fa-up-right-from-square" aria-hidden="true"></i> Open in New Tab
+                  </a>
+                )}
                 <a
                   href={previewModal.url}
                   download={previewModal.title.replace(/[^a-z0-9-_]+/gi, '-')}

@@ -208,7 +208,6 @@ function PastPapersArchive({ papers, resolvedUrls, selectedGrade, selectedCatego
   const [subjectFilter, setSubjectFilter] = useState('All Subjects');
   const [yearFilter, setYearFilter] = useState('All Years');
   const [paperFilter, setPaperFilter] = useState('All Papers');
-  const [viewerPaper, setViewerPaper] = useState(null);
 
   const gradePapers = useMemo(() => {
     return papers.filter((p) => {
@@ -443,7 +442,9 @@ function PastPapersArchive({ papers, resolvedUrls, selectedGrade, selectedCatego
                 const effectiveAudioUrl =
                   (paper.audioKey && resolvedUrls[paper.audioKey]) ||
                   (paper.audioUrl?.startsWith('db://') ? '' : paper.audioUrl);
-                const isAvailable = paper.status === 'available' && Boolean(effectiveFileUrl);
+                const isAvailable =
+                  (paper.status === 'available' || paper.status === 'ready') &&
+                  Boolean(effectiveFileUrl);
                 const isPaper1 = paper.paperType === 'Paper I';
                 const isEnglishPaper1 = paper.subject === 'English' && isPaper1;
                 const subjectIcon = SUBJECT_ICONS[paper.subject] || 'fa-solid fa-book';
@@ -515,15 +516,14 @@ function PastPapersArchive({ papers, resolvedUrls, selectedGrade, selectedCatego
                     <div className="bna-pp-card-actions">
                       {isAvailable ? (
                         <>
-                          <button
-                            type="button"
+                          <a
+                            href={effectiveFileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
                             className="bna-pp-btn-view"
-                            onClick={() =>
-                              setViewerPaper({ ...paper, resolvedFileUrl: effectiveFileUrl })
-                            }
                           >
                             <i className="fa-regular fa-eye" aria-hidden="true"></i> View
-                          </button>
+                          </a>
 
                           <a
                             href={effectiveFileUrl}
@@ -554,58 +554,6 @@ function PastPapersArchive({ papers, resolvedUrls, selectedGrade, selectedCatego
           )}
         </div>
       </section>
-
-      {/* PDF Viewer Modal */}
-      {viewerPaper && (
-        <div
-          className="bna-pp-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setViewerPaper(null)}
-        >
-          <div className="bna-pp-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="bna-pp-modal-head">
-              <div>
-                <strong>
-                  {viewerPaper.subject} — {viewerPaper.paperType} ({viewerPaper.year})
-                </strong>
-                <small>
-                  {viewerPaper.grade} • {viewerPaper.board} •{' '}
-                  {viewerPaper.paperCategory === 'model' ? 'Model Paper' : 'Yearly Past Paper'} •{' '}
-                  {viewerPaper.paperType === 'Paper I' ? 'MCQs Only' : 'CRQs & ERQs'}
-                </small>
-              </div>
-              <div className="bna-pp-modal-actions">
-                <a
-                  href={viewerPaper.resolvedFileUrl || viewerPaper.fileUrl}
-                  download={
-                    viewerPaper.fileName || `${viewerPaper.subject}-${viewerPaper.year}.pdf`
-                  }
-                  className="bna-pp-btn-download"
-                >
-                  <i className="fa-solid fa-download" aria-hidden="true"></i> Download
-                </a>
-                <button
-                  type="button"
-                  className="bna-pp-modal-close"
-                  onClick={() => setViewerPaper(null)}
-                  aria-label="Close paper viewer"
-                >
-                  <i className="fa-solid fa-xmark" aria-hidden="true"></i>
-                </button>
-              </div>
-            </div>
-
-            <div className="bna-pp-modal-body">
-              <iframe
-                src={viewerPaper.resolvedFileUrl || viewerPaper.fileUrl}
-                title={`${viewerPaper.subject} ${viewerPaper.paperType}`}
-                className="bna-pp-frame"
-              />
-            </div>
-          </div>
-        </div>
-      )}
     </main>
   );
 }

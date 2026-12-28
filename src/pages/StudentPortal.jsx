@@ -2086,7 +2086,6 @@ export default function StudentPortal() {
                       <div className="bna-lib-foot">
                         <a
                           href={doc.resource_url}
-                          download={doc.file_name || undefined}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="bna-lib-open-btn"

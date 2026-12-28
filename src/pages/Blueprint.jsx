@@ -18,7 +18,7 @@ export default function Blueprint() {
     getCatalogSnapshotSync().blueprints.filter((b) => b.status !== 'hidden')
   );
   const [resolvedImages, setResolvedImages] = useState({});
-  const [previewBp, setPreviewBp] = useState(null);
+  const [resolvedPreviews, setResolvedPreviews] = useState({});
   const [selectedBoard, setSelectedBoard] = useState('AKUEB');
   const [selectedClass, setSelectedClass] = useState('All Classes');
   const [selectedSubject, setSelectedSubject] = useState('All Subjects');
@@ -66,6 +66,31 @@ export default function Blueprint() {
     };
   }, [blueprints]);
 
+  useEffect(() => {
+    let active = true;
+    const keys = blueprints.filter((b) => b.previewKey).map((b) => b.previewKey);
+    if (keys.length === 0) return undefined;
+    const createdUrls = [];
+    Promise.all(keys.map(async (k) => [k, await getDbFileObjectUrl(k)])).then((entries) => {
+      if (!active) {
+        entries.forEach(([, u]) => { if (u) URL.revokeObjectURL(u); });
+        return;
+      }
+      const next = {};
+      entries.forEach(([k, u]) => {
+        if (u) {
+          next[k] = u;
+          createdUrls.push(u);
+        }
+      });
+      setResolvedPreviews(next);
+    });
+    return () => {
+      active = false;
+      createdUrls.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [blueprints]);
+
   const subjects = useMemo(() => {
     const unique = Array.from(new Set(blueprints.map((item) => item.subject)));
     return ['All Subjects', ...unique];
@@ -89,27 +114,6 @@ export default function Blueprint() {
       return matchesBoard && matchesClass && matchesSubject && matchesSearch;
     }).sort((a, b) => b.popularity - a.popularity);
   }, [blueprints, selectedBoard, selectedClass, selectedSubject, searchQuery]);
-
-  async function openBlueprintPreview(bp) {
-    let url = bp.previewUrl && !bp.previewUrl.startsWith('db://') ? bp.previewUrl : '';
-    let isBlob = false;
-    if (bp.previewKey) {
-      const objUrl = await getDbFileObjectUrl(bp.previewKey);
-      if (objUrl) {
-        url = objUrl;
-        isBlob = true;
-      }
-    }
-    if (!url) return;
-    setPreviewBp({ ...bp, resolvedPreviewUrl: url, isBlob });
-  }
-
-  function closeBlueprintPreview() {
-    if (previewBp?.isBlob && previewBp?.resolvedPreviewUrl) {
-      URL.revokeObjectURL(previewBp.resolvedPreviewUrl);
-    }
-    setPreviewBp(null);
-  }
 
   function handleReset() {
     setSelectedBoard('All Boards');
@@ -322,24 +326,33 @@ export default function Blueprint() {
                     </div>
 
                     <div className="bna-bp-card-actions">
-                      {(bp.previewKey || (bp.previewUrl && !bp.previewUrl.startsWith('db://'))) ? (
-                        <button
-                          type="button"
-                          className="bna-bp-btn-nopreview"
-                          style={{ cursor: 'pointer', opacity: 1 }}
-                          onClick={() => openBlueprintPreview(bp)}
-                        >
-                          <i className="fa-regular fa-eye" aria-hidden="true"></i> Preview
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="bna-bp-btn-nopreview"
-                          disabled
-                        >
-                          <i className="fa-solid fa-ban" aria-hidden="true"></i> No Preview
-                        </button>
-                      )}
+                      {(() => {
+                        const effectivePreviewUrl =
+                          (bp.previewKey && resolvedPreviews[bp.previewKey]) ||
+                          (bp.previewUrl && !bp.previewUrl.startsWith('db://') ? bp.previewUrl : '');
+                        if (effectivePreviewUrl) {
+                          return (
+                            <a
+                              href={effectivePreviewUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="bna-bp-btn-nopreview"
+                              style={{ cursor: 'pointer', opacity: 1, textDecoration: 'none' }}
+                            >
+                              <i className="fa-regular fa-eye" aria-hidden="true"></i> Preview
+                            </a>
+                          );
+                        }
+                        return (
+                          <button
+                            type="button"
+                            className="bna-bp-btn-nopreview"
+                            disabled
+                          >
+                            <i className="fa-solid fa-ban" aria-hidden="true"></i> No Preview
+                          </button>
+                        );
+                      })()}
 
                       <button
                         type="button"
@@ -372,29 +385,6 @@ export default function Blueprint() {
           <BlueprintCtaBlock context="resources" variant="banner" />
         </div>
       </section>
-
-      {previewBp && (
-        <div
-          className="bna-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          onClick={closeBlueprintPreview}
-        >
-          <div className="bna-modal is-wide" onClick={(e) => e.stopPropagation()}>
-            <div className="bna-toolbar">
-              <h3>{previewBp.title} — {previewBp.edition}</h3>
-              <button type="button" className="bna-btn bna-btn-secondary bna-btn-sm" onClick={closeBlueprintPreview}>
-                Close
-              </button>
-            </div>
-            <iframe
-              src={`${previewBp.resolvedPreviewUrl}#toolbar=0`}
-              title={`Preview of ${previewBp.title}`}
-              style={{ width: '100%', height: '68vh', border: '1px solid var(--p-border)', borderRadius: 8 }}
-            />
-          </div>
-        </div>
-      )}
     </main>
   );
 }

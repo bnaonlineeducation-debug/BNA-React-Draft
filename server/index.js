@@ -17,6 +17,7 @@ import {
   mapOrderRow,
   mapPastPaperRow,
   mapResourceRow,
+  normalizeCatalogStatusForDb,
   normalizeEnrollmentRow,
 } from './dbMappers.js';
 
@@ -1254,7 +1255,7 @@ app.post('/api/admin/catalog/past-papers', requireAdmin, async (req, res) => {
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '')}-${year}-${Date.now().toString(36)}`
   ).slice(0, 100);
-  const status = ['ready', 'coming-soon', 'hidden'].includes(p.status) ? p.status : 'ready';
+  const status = normalizeCatalogStatusForDb(p.status);
   try {
     await queryDb(
       `INSERT INTO past_papers
@@ -1330,7 +1331,7 @@ app.post('/api/admin/catalog/resources', requireAdmin, async (req, res) => {
   const externalId = String(
     r.id || `res-${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}`
   ).slice(0, 100);
-  const status = ['ready', 'coming-soon', 'hidden'].includes(r.status) ? r.status : 'ready';
+  const status = normalizeCatalogStatusForDb(r.status);
   try {
     await queryDb(
       `INSERT INTO resources
@@ -1413,7 +1414,7 @@ app.post('/api/admin/catalog/blueprints', requireAdmin, async (req, res) => {
   const externalId = String(
     b.id || `bp-${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}`
   ).slice(0, 100);
-  const status = ['ready', 'coming-soon', 'hidden'].includes(b.status) ? b.status : 'ready';
+  const status = normalizeCatalogStatusForDb(b.status);
   try {
     await queryDb(
       `INSERT INTO blueprints
@@ -1516,7 +1517,7 @@ app.post('/api/admin/catalog/sync-defaults', requireAdmin, async (req, res) => {
           Number(p.pages) || 0,
           String(p.fileUrl || '').slice(0, 500),
           String(p.audioUrl || '').slice(0, 500),
-          ['ready', 'coming-soon', 'hidden'].includes(p.status) ? p.status : 'ready',
+          normalizeCatalogStatusForDb(p.status),
           Number(p.sortOrder) || 0,
         ]
       );
@@ -1547,7 +1548,7 @@ app.post('/api/admin/catalog/sync-defaults', requireAdmin, async (req, res) => {
           Number(rItem.popularity) || 50,
           String(rItem.ribbon || '').slice(0, 60),
           String(rItem.fileUrl || '').slice(0, 500),
-          ['ready', 'coming-soon', 'hidden'].includes(rItem.status) ? rItem.status : 'ready',
+          normalizeCatalogStatusForDb(rItem.status),
           rItem.featured ? 1 : 0,
           Number(rItem.sortOrder) || 0,
         ]
@@ -1580,7 +1581,7 @@ app.post('/api/admin/catalog/sync-defaults', requireAdmin, async (req, res) => {
           String(b.fileUrl || '').slice(0, 500),
           b.featured ? 1 : 0,
           Number(b.sortOrder) || 0,
-          ['ready', 'coming-soon', 'hidden'].includes(b.status) ? b.status : 'ready',
+          normalizeCatalogStatusForDb(b.status),
         ]
       );
       inserted.blueprints += Number(r?.affectedRows || 0);

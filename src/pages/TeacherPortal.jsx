@@ -1890,7 +1890,6 @@ export default function TeacherPortal() {
                             <td className="is-num">
                               <a
                                 href={m.resource_url}
-                                download={m.file_name || undefined}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="bna-btn bna-btn-secondary bna-btn-sm"
