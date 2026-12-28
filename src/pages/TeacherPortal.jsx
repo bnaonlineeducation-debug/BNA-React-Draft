@@ -13,7 +13,14 @@ import {
   saveTeacherMarks,
   toggleQuizStatus,
 } from '../utils/bnaApi';
-import { BarColumnChart } from '../BNAComponents/PortalCharts';
+import {
+  BarColumnChart,
+  DonutRingChart,
+  HorizontalBarChart,
+  MultiSeriesLineChart,
+  RadialGaugeCard,
+  SparklineMini,
+} from '../BNAComponents/PortalCharts';
 import { formatBytes, getDbFileObjectUrl } from '../utils/bnaCatalogStore';
 import facultyStudioBanner from '../assets/images/faculty_studio_banner_1798445444847.jpg';
 import reportVisualImg from '../assets/images/academy_report_visual_1798445444850.jpg';
@@ -366,6 +373,119 @@ export default function TeacherPortal() {
     () => new Set(outOfTrackStudents.map((item) => item.accountId)),
     [outOfTrackStudents]
   );
+
+  // Interactive Graphical Analytics for active class (ZERO AI — live classroom data)
+  const teacherAnalytics = useMemo(() => {
+    const classCode = activeClass?.class_code;
+    const clsQuizAttempts = workspace.quizAttempts.filter((a) => a.class_code === classCode);
+    const clsAsnIds = new Set(classAssignments.map((a) => a.id));
+    const pendingGradingCount = workspace.submissions.filter(
+      (s) => clsAsnIds.has(s.assignment_id) && (s.returned_marks === null || s.returned_marks === undefined)
+    ).length;
+
+    // 1) Student average standings vs 80% target
+    const studentStandings = classRoster
+      .map((st) => {
+        const vals = [];
+        classMarks
+          .filter((m) => m.student_account_id === st.account_id && Number(m.total_marks) > 0)
+          .forEach((m) => vals.push(Math.round((Number(m.obtained_marks) / Number(m.total_marks)) * 100)));
+        clsQuizAttempts
+          .filter((a) => a.student_account_id === st.account_id)
+          .forEach((a) => vals.push(Number(a.percentage) || 0));
+        if (vals.length === 0) return null;
+        const avg = Math.round(vals.reduce((s, v) => s + v, 0) / vals.length);
+        return {
+          label: st.full_name,
+          sub: `${st.account_id} · ${vals.length} assessment(s)`,
+          value: avg,
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.value - b.value);
+
+    const allScoreVals = [
+      ...classMarks
+        .filter((m) => Number(m.total_marks) > 0)
+        .map((m) => Math.round((Number(m.obtained_marks) / Number(m.total_marks)) * 100)),
+      ...clsQuizAttempts.map((a) => Number(a.percentage) || 0),
+    ];
+    const classAvgScore =
+      allScoreVals.length > 0
+        ? Math.round(allScoreVals.reduce((s, v) => s + v, 0) / allScoreVals.length)
+        : 0;
+
+    // 2) Date-bucketed Score % vs Attendance % trend for MultiSeriesLineChart
+    const byDate = new Map();
+    const touch = (ds) => {
+      if (!ds) return null;
+      const key = String(ds).slice(0, 10);
+      if (!byDate.has(key)) byDate.set(key, { scores: [], attP: 0, attL: 0, attTotal: 0 });
+      return byDate.get(key);
+    };
+    classAttendance.forEach((a) => {
+      const b = touch(a.session_date);
+      if (!b) return;
+      if (a.status === 'present') b.attP += 1;
+      if (a.status === 'late') b.attL += 1;
+      b.attTotal += 1;
+    });
+    classMarks.forEach((m) => {
+      if (Number(m.total_marks) <= 0) return;
+      const b = touch(m.test_date || m.created_at);
+      if (b) b.scores.push(Math.round((Number(m.obtained_marks) / Number(m.total_marks)) * 100));
+    });
+    clsQuizAttempts.forEach((a) => {
+      const b = touch(a.submitted_at);
+      if (b) b.scores.push(Number(a.percentage) || 0);
+    });
+
+    const trendSeries = Array.from(byDate.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-10)
+      .map(([dateKey, b]) => {
+        const d = new Date(`${dateKey}T00:00:00`);
+        const lbl = Number.isNaN(d.getTime())
+          ? dateKey.slice(5)
+          : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        return {
+          label: lbl,
+          fullLabel: dateKey,
+          scoreAvg:
+            b.scores.length > 0
+              ? Math.round(b.scores.reduce((s, v) => s + v, 0) / b.scores.length)
+              : null,
+          attendanceRate:
+            b.attTotal > 0 ? Math.round(((b.attP + b.attL * 0.5) / b.attTotal) * 100) : null,
+        };
+      })
+      .map((pt, _, arr) => ({
+        ...pt,
+        scoreAvg: pt.scoreAvg !== null ? pt.scoreAvg : classAvgScore,
+        attendanceRate:
+          pt.attendanceRate !== null
+            ? pt.attendanceRate
+            : arr.find((x) => x.attendanceRate !== null)?.attendanceRate ?? 0,
+      }));
+
+    // 3) Class health breakdown donut
+    const scoreOnlyRisk = outOfTrackStudents.filter((s) => s.lowScores.length > 0 && !s.lowAttendance).length;
+    const attRisk = outOfTrackStudents.filter((s) => s.lowAttendance).length;
+    const onTrackCount = Math.max(0, classRoster.length - outOfTrackStudents.length);
+
+    return {
+      studentStandings,
+      classAvgScore,
+      hasScoreData: allScoreVals.length > 0,
+      trendSeries,
+      scoreSpark: trendSeries.map((t) => t.scoreAvg),
+      attSpark: trendSeries.map((t) => t.attendanceRate),
+      pendingGradingCount,
+      scoreOnlyRisk,
+      attRisk,
+      onTrackCount,
+    };
+  }, [activeClass, workspace, classRoster, classAssignments, classMarks, classAttendance, outOfTrackStudents]);
 
   const availableMonths = useMemo(() => {
     const set = new Set([historyMonth, '2026-10', '2026-11', '2026-12']);
@@ -914,6 +1034,27 @@ export default function TeacherPortal() {
                   </div>
                 </div>
 
+                <div className="bna-gauge-grid">
+                  <RadialGaugeCard
+                    label="Class Average Score"
+                    value={teacherAnalytics.classAvgScore}
+                    target={80}
+                    hasData={teacherAnalytics.hasScoreData}
+                    subtitle={
+                      teacherAnalytics.hasScoreData
+                        ? `Target ≥80% across tests, quizzes & assignments`
+                        : 'Log marks or publish quizzes to track class average'
+                    }
+                  />
+                  <RadialGaugeCard
+                    label="Class Attendance Rate"
+                    value={classOverallAttendancePct}
+                    target={75}
+                    hasData={classAttendance.length > 0}
+                    subtitle={`${classAttendance.length} logged attendance record(s)`}
+                  />
+                </div>
+
                 {outOfTrackStudents.length === 0 ? (
                   <div className="bna-surface bna-empty-state">
                     <i
@@ -1018,29 +1159,248 @@ export default function TeacherPortal() {
               </section>
             )}
 
-            {/* TAB 1: CLASS STREAM & OVERVIEW */}
+            {/* TAB 1: CLASS STREAM & INTERACTIVE ANALYTICS OVERVIEW */}
             {activeTab === 'stream' && (
               <>
-                <div className="bna-kpi-row">
-                  <div className="bna-kpi-cell">
-                    <span className="bna-kpi-label">Class Roster</span>
-                    <span className="bna-kpi-value">{classRoster.length}</span>
-                    <span className="bna-kpi-note">{activeClass.subject} batch</span>
+                <div className="bna-kpi-pro-grid">
+                  <button
+                    type="button"
+                    className="bna-kpi-pro-card"
+                    onClick={() => setActiveTab('attendance')}
+                  >
+                    <div className="bna-kpi-pro-top">
+                      <span className="bna-kpi-pro-label">Class roster</span>
+                      <span className="bna-kpi-pro-icon">
+                        <i className="fa-solid fa-users" aria-hidden="true"></i>
+                      </span>
+                    </div>
+                    <div className="bna-kpi-pro-mid">
+                      <strong className="bna-kpi-pro-value">{classRoster.length}</strong>
+                    </div>
+                    <span className="bna-kpi-pro-foot">{activeClass.subject} batch</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="bna-kpi-pro-card"
+                    onClick={() => setActiveTab('history')}
+                  >
+                    <div className="bna-kpi-pro-top">
+                      <span className="bna-kpi-pro-label">Avg score vs 80%</span>
+                      <span className={`bna-kpi-pro-icon ${!teacherAnalytics.hasScoreData ? '' : teacherAnalytics.classAvgScore >= 80 ? 'is-green' : 'is-red'}`}>
+                        <i className="fa-solid fa-chart-line" aria-hidden="true"></i>
+                      </span>
+                    </div>
+                    <div className="bna-kpi-pro-mid">
+                      <strong className="bna-kpi-pro-value">
+                        {teacherAnalytics.hasScoreData ? `${teacherAnalytics.classAvgScore}%` : '—'}
+                      </strong>
+                      <SparklineMini values={teacherAnalytics.scoreSpark} color="var(--p-accent)" />
+                    </div>
+                    <span className={`bna-kpi-pro-foot ${!teacherAnalytics.hasScoreData ? '' : teacherAnalytics.classAvgScore >= 80 ? 'is-green' : 'is-red'}`}>
+                      {teacherAnalytics.hasScoreData
+                        ? teacherAnalytics.classAvgScore >= 80
+                          ? 'On target (≥80%)'
+                          : 'Below 80% target'
+                        : 'No graded items yet'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="bna-kpi-pro-card"
+                    onClick={() => setActiveTab('attendance')}
+                  >
+                    <div className="bna-kpi-pro-top">
+                      <span className="bna-kpi-pro-label">Attendance vs 75%</span>
+                      <span className={`bna-kpi-pro-icon ${classAttendance.length === 0 ? '' : classOverallAttendancePct >= 75 ? 'is-green' : 'is-red'}`}>
+                        <i className="fa-solid fa-calendar-check" aria-hidden="true"></i>
+                      </span>
+                    </div>
+                    <div className="bna-kpi-pro-mid">
+                      <strong className="bna-kpi-pro-value">
+                        {classAttendance.length > 0 ? `${classOverallAttendancePct}%` : '—'}
+                      </strong>
+                      <SparklineMini values={teacherAnalytics.attSpark} color="#15803d" />
+                    </div>
+                    <span className="bna-kpi-pro-foot">{classAttendance.length} logged record(s)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="bna-kpi-pro-card"
+                    onClick={() => setActiveTab('alerts')}
+                  >
+                    <div className="bna-kpi-pro-top">
+                      <span className="bna-kpi-pro-label">Out-of-track alerts</span>
+                      <span className={`bna-kpi-pro-icon ${outOfTrackStudents.length > 0 ? 'is-red' : 'is-green'}`}>
+                        <i className={`fa-solid ${outOfTrackStudents.length > 0 ? 'fa-triangle-exclamation' : 'fa-circle-check'}`} aria-hidden="true"></i>
+                      </span>
+                    </div>
+                    <div className="bna-kpi-pro-mid">
+                      <strong className="bna-kpi-pro-value">{outOfTrackStudents.length}</strong>
+                    </div>
+                    <span className={`bna-kpi-pro-foot ${outOfTrackStudents.length > 0 ? 'is-red' : 'is-green'}`}>
+                      {outOfTrackStudents.length > 0 ? 'Needs teacher review' : 'All students on track'}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Main Graphical Row: Dual-Series Class Performance vs Attendance + Non-AI Focus Brief */}
+                <div className="bna-dash-grid-main">
+                  <div className="bna-surface">
+                    <div className="bna-surface-head">
+                      <div>
+                        <h3>Score &amp; attendance momentum</h3>
+                        <p>Hover points to inspect values · click legend chips to toggle series</p>
+                      </div>
+                    </div>
+                    <MultiSeriesLineChart
+                      data={teacherAnalytics.trendSeries}
+                      unit="%"
+                      maxOverride={100}
+                      targetValue={80}
+                      targetLabel="Score Target"
+                      series={[
+                        { key: 'scoreAvg', label: 'Score Avg %', color: '#2563eb' },
+                        { key: 'attendanceRate', label: 'Attendance %', color: '#c99a1e' },
+                      ]}
+                      ariaLabel="Class score average and attendance trend"
+                    />
                   </div>
-                  <div className="bna-kpi-cell">
-                    <span className="bna-kpi-label">Attendance Rate</span>
-                    <span className="bna-kpi-value">{classOverallAttendancePct}%</span>
-                    <span className="bna-kpi-note">{classAttendance.length} logged records</span>
+
+                  <aside className="bna-focus-card" aria-label="Faculty daily action brief">
+                    <div>
+                      <div className="bna-focus-top">
+                        <span className="bna-focus-badge" aria-hidden="true">
+                          <i className="fa-solid fa-compass"></i>
+                        </span>
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--p-text)' }}>
+                            Class Focus Brief
+                          </div>
+                          <div className="bna-focus-kicker">LIVE CLASSROOM DATA</div>
+                        </div>
+                      </div>
+                      <h3 className="bna-focus-title">Where should you focus today?</h3>
+                      <p className="bna-focus-sub">Action items computed directly from roster, marks &amp; attendance.</p>
+                    </div>
+
+                    <div className="bna-focus-list">
+                      <div className="bna-focus-item">
+                        <span className="bna-focus-num">01</span>
+                        <div>
+                          <strong>
+                            {outOfTrackStudents.length > 0
+                              ? `${outOfTrackStudents.length} student(s) out of track`
+                              : 'All students meet targets'}
+                          </strong>
+                          <span>
+                            {outOfTrackStudents.length > 0
+                              ? 'Scores under 80% or attendance under 75% detected.'
+                              : 'Keep monitoring quizzes and weekly attendance.'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="bna-focus-item">
+                        <span className="bna-focus-num">02</span>
+                        <div>
+                          <strong>
+                            {teacherAnalytics.pendingGradingCount > 0
+                              ? `${teacherAnalytics.pendingGradingCount} submission(s) to grade`
+                              : 'Assignment grading caught up'}
+                          </strong>
+                          <span>
+                            {classAssignments.length} assignment(s) assigned in {activeClass.subject}.
+                          </span>
+                        </div>
+                      </div>
+                      <div className="bna-focus-item">
+                        <span className="bna-focus-num">03</span>
+                        <div>
+                          <strong>
+                            {classQuizzes.length} active quiz(zes)
+                          </strong>
+                          <span>
+                            {workspace.quizAttempts.filter((a) => a.class_code === activeClass.class_code).length}{' '}
+                            student attempt(s) logged.
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="bna-btn bna-btn-gold"
+                      style={{ width: '100%' }}
+                      onClick={() =>
+                        setActiveTab(
+                          outOfTrackStudents.length > 0
+                            ? 'alerts'
+                            : teacherAnalytics.pendingGradingCount > 0
+                              ? 'assignments'
+                              : 'attendance'
+                        )
+                      }
+                    >
+                      <i className="fa-solid fa-arrow-right" aria-hidden="true"></i>{' '}
+                      {outOfTrackStudents.length > 0
+                        ? 'Inspect out-of-track alerts'
+                        : teacherAnalytics.pendingGradingCount > 0
+                          ? 'Grade pending work'
+                          : 'Take class attendance'}
+                    </button>
+                  </aside>
+                </div>
+
+                {/* Second Graphical Row: Student Standing Bar Chart + Health Donut */}
+                <div className="bna-dash-grid-even">
+                  <div className="bna-surface">
+                    <div className="bna-surface-head">
+                      <div>
+                        <h3>Student score standing vs 80% target</h3>
+                        <p>Click any student bar to inspect the marks &amp; history ledger</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="bna-card-link-btn"
+                        onClick={() => setActiveTab('history')}
+                      >
+                        Marks ledger
+                      </button>
+                    </div>
+                    <HorizontalBarChart
+                      data={teacherAnalytics.studentStandings.slice(0, 8)}
+                      targetValue={80}
+                      targetLabel="Target"
+                      emptyText="No graded student scores logged in this class yet."
+                      onItemClick={() => setActiveTab('history')}
+                    />
                   </div>
-                  <div className="bna-kpi-cell">
-                    <span className="bna-kpi-label">Assignments</span>
-                    <span className="bna-kpi-value">{classAssignments.length}</span>
-                    <span className="bna-kpi-note">{classMaterials.length} shared materials</span>
-                  </div>
-                  <div className="bna-kpi-cell">
-                    <span className="bna-kpi-label">Quizzes</span>
-                    <span className="bna-kpi-value">{classQuizzes.length}</span>
-                    <span className="bna-kpi-note">{workspace.quizAttempts.filter((a) => a.class_code === activeClass.class_code).length} attempts</span>
+
+                  <div className="bna-surface">
+                    <div className="bna-surface-head">
+                      <div>
+                        <h3>Student tracking breakdown</h3>
+                        <p>Hover slices to view exact counts</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="bna-card-link-btn"
+                        onClick={() => setActiveTab('alerts')}
+                      >
+                        Open alerts
+                      </button>
+                    </div>
+                    <DonutRingChart
+                      centerValue={classRoster.length}
+                      centerLabel="Students"
+                      segments={[
+                        { label: 'On track (≥80%)', value: teacherAnalytics.onTrackCount, color: '#15803d' },
+                        { label: 'Score <80%', value: teacherAnalytics.scoreOnlyRisk, color: '#c99a1e' },
+                        { label: 'Attendance <75%', value: teacherAnalytics.attRisk, color: '#b91c1c' },
+                      ]}
+                    />
                   </div>
                 </div>
 

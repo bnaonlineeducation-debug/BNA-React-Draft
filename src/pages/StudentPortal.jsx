@@ -7,7 +7,14 @@ import {
   submitStudentAssignment,
   submitStudentQuizAttempt,
 } from '../utils/bnaApi';
-import { BarColumnChart, DonutRingChart, TrendLineChart } from '../BNAComponents/PortalCharts';
+import {
+  BarColumnChart,
+  DonutRingChart,
+  HorizontalBarChart,
+  RadialGaugeCard,
+  SparklineMini,
+  TrendLineChart,
+} from '../BNAComponents/PortalCharts';
 import QuizCameraRecorder from '../BNAComponents/QuizCameraRecorder';
 import studentStudioBanner from '../assets/images/student_studio_banner_1798445443955.jpg';
 import reportVisualImg from '../assets/images/academy_report_visual_1798445444850.jpg';
@@ -478,6 +485,116 @@ export default function StudentPortal() {
     return testReportItems.filter((i) => i.type === reportFilter);
   }, [testReportItems, reportFilter]);
 
+  const studentAnalytics = useMemo(() => {
+    const chronologicalReports = testReportItems
+      .slice()
+      .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')))
+      .map((item) => ({
+        label: item.title,
+        value: item.percentage,
+        meta: `${item.obtained}/${item.total} · ${item.type.charAt(0).toUpperCase() + item.type.slice(1)}`,
+      }));
+
+    const scoreSpark = chronologicalReports.slice(-8).map((d) => d.value);
+    const attSpark = monthlyAttendanceChart.slice(-8).map((d) => d.value);
+    const quizSpark = quizChartData.slice(-8).map((d) => d.value);
+
+    const typeMeta = [
+      { key: 'test', label: 'Tests' },
+      { key: 'quiz', label: 'Quizzes' },
+      { key: 'assignment', label: 'Assignments' },
+    ];
+    const byTypeBars = typeMeta
+      .map(({ key, label }) => {
+        const subset = testReportItems.filter((i) => i.type === key);
+        if (subset.length === 0) return null;
+        const avg = Math.round(subset.reduce((s, i) => s + i.percentage, 0) / subset.length);
+        return {
+          key,
+          label,
+          value: avg,
+          sub: `${subset.length} graded record(s)`,
+        };
+      })
+      .filter(Boolean);
+
+    const latestReportBars = testReportItems.slice(0, 8).map((item) => ({
+      key: item.id,
+      type: item.type,
+      label: item.title,
+      value: item.percentage,
+      sub: `${item.obtained}/${item.total} · ${item.classCode || item.type}`,
+    }));
+
+    const attemptedQuizIds = new Set(scopedQuizAttempts.map((a) => a.quiz_id));
+    const unattemptedQuizzes = scopedQuizzes.filter((q) => !attemptedQuizIds.has(q.id));
+    const weakestItem = testReportItems
+      .slice()
+      .sort((a, b) => a.percentage - b.percentage)[0];
+
+    const focusBriefItems = [
+      reportSummary.belowCount > 0 && weakestItem
+        ? {
+            num: '01',
+            title: `${reportSummary.belowCount} score(s) below 80% target`,
+            detail: `Review "${weakestItem.title}" (${weakestItem.percentage}%) first with your class notes.`,
+          }
+        : {
+            num: '01',
+            title: reportSummary.totalCount > 0 ? 'All graded scores meet 80%' : 'No graded assessments yet',
+            detail:
+              reportSummary.totalCount > 0
+                ? `Consolidated average is ${reportSummary.avg}% across ${reportSummary.totalCount} record(s).`
+                : 'Completed tests, quizzes, and returned assignments will appear here automatically.',
+          },
+      reportSummary.lowAttendance
+        ? {
+            num: '02',
+            title: `Attendance at ${stats.attPct}% (target 75%)`,
+            detail: 'Attend upcoming sessions consistently to bring your rate above 75%.',
+          }
+        : {
+            num: '02',
+            title: stats.totalAtt > 0 ? `Attendance healthy at ${stats.attPct}%` : 'Attendance log pending',
+            detail:
+              stats.totalAtt > 0
+                ? `${stats.p} present, ${stats.l} late, ${stats.ab} absent across ${stats.totalAtt} sessions.`
+                : 'Session attendance marked by your teacher will track automatically.',
+          },
+      stats.pendingAsn > 0 || unattemptedQuizzes.length > 0
+        ? {
+            num: '03',
+            title: `${stats.pendingAsn} assignment(s) & ${unattemptedQuizzes.length} quiz(zes) open`,
+            detail: 'Submit pending work before deadlines to keep your overall standing on track.',
+          }
+        : {
+            num: '03',
+            title: 'No overdue classwork right now',
+            detail: 'Use Materials & Grades to revise upcoming chapters and past papers.',
+          },
+    ];
+
+    return {
+      chronologicalReports,
+      scoreSpark,
+      attSpark,
+      quizSpark,
+      byTypeBars,
+      latestReportBars,
+      unattemptedQuizzes,
+      pendingTotal: stats.pendingAsn + unattemptedQuizzes.length,
+      focusBriefItems,
+    };
+  }, [
+    testReportItems,
+    monthlyAttendanceChart,
+    quizChartData,
+    scopedQuizAttempts,
+    scopedQuizzes,
+    reportSummary,
+    stats,
+  ]);
+
   if (!session || session.role !== 'student') return null;
 
   const activeClassObj =
@@ -825,47 +942,284 @@ export default function StudentPortal() {
 
         {/* 1. OVERVIEW */}
         {activeTab === 'overview' && (
-          <>
-            <div className="bna-kpi-row">
-              <div className="bna-kpi-cell">
-                <span className="bna-kpi-label">Attendance Rate</span>
-                <span className="bna-kpi-value">{stats.attPct}%</span>
-                <span className="bna-kpi-note">{stats.totalAtt} sessions recorded</span>
-              </div>
-              <div className="bna-kpi-cell">
-                <span className="bna-kpi-label">Overall Score Avg</span>
-                <span className="bna-kpi-value">{stats.avgMarks}%</span>
-                <span className="bna-kpi-note">{scopedMarks.length} graded items</span>
-              </div>
-              <div className="bna-kpi-cell">
-                <span className="bna-kpi-label">Quiz Average</span>
-                <span className="bna-kpi-value">{scopedQuizAttempts.length ? `${stats.quizAvg}%` : '—'}</span>
-                <span className="bna-kpi-note">{scopedQuizAttempts.length} attempt(s)</span>
-              </div>
-              <div className="bna-kpi-cell">
-                <span className="bna-kpi-label">Pending Assignments</span>
-                <span className="bna-kpi-value">{stats.pendingAsn}</span>
-                <span className="bna-kpi-note">Of {scopedAssignments.length} assigned</span>
-              </div>
+          <section className="bna-form-stack">
+            <div className="bna-kpi-pro-grid">
+              <button
+                type="button"
+                className="bna-kpi-pro-card"
+                onClick={() => setActiveTab('attendance')}
+              >
+                <div className="bna-kpi-pro-top">
+                  <div>
+                    <span className="bna-kpi-pro-label">Attendance vs 75%</span>
+                    <strong className="bna-kpi-pro-value">
+                      {stats.totalAtt ? `${stats.attPct}%` : '—'}
+                    </strong>
+                  </div>
+                  <span
+                    className={`bna-kpi-pro-icon ${
+                      reportSummary.lowAttendance ? 'is-red' : 'is-green'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    <i className="fa-solid fa-calendar-check"></i>
+                  </span>
+                </div>
+                <div className="bna-kpi-pro-foot">
+                  <span
+                    className={
+                      reportSummary.lowAttendance ? 'bna-status-text is-red' : 'bna-kpi-pro-note'
+                    }
+                  >
+                    {stats.totalAtt === 0
+                      ? 'No sessions recorded yet'
+                      : `${stats.totalAtt} session(s) logged`}
+                  </span>
+                  <SparklineMini
+                    values={studentAnalytics.attSpark}
+                    color={reportSummary.lowAttendance ? 'var(--p-red)' : 'var(--p-green)'}
+                    height={26}
+                  />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="bna-kpi-pro-card"
+                onClick={() => setActiveTab('reports')}
+              >
+                <div className="bna-kpi-pro-top">
+                  <div>
+                    <span className="bna-kpi-pro-label">Overall Avg vs 80%</span>
+                    <strong className="bna-kpi-pro-value">
+                      {reportSummary.totalCount ? `${reportSummary.avg}%` : '—'}
+                    </strong>
+                  </div>
+                  <span
+                    className={`bna-kpi-pro-icon ${
+                      reportSummary.totalCount > 0 && reportSummary.avg < 80 ? 'is-red' : 'is-gold'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    <i className="fa-solid fa-chart-line"></i>
+                  </span>
+                </div>
+                <div className="bna-kpi-pro-foot">
+                  <span
+                    className={
+                      reportSummary.belowCount > 0 ? 'bna-status-text is-red' : 'bna-kpi-pro-note'
+                    }
+                  >
+                    {reportSummary.totalCount === 0
+                      ? 'No graded items yet'
+                      : reportSummary.belowCount > 0
+                        ? `${reportSummary.belowCount} below 80% target`
+                        : `${reportSummary.totalCount} graded & on track`}
+                  </span>
+                  <SparklineMini
+                    values={studentAnalytics.scoreSpark}
+                    color={
+                      reportSummary.totalCount > 0 && reportSummary.avg < 80
+                        ? 'var(--p-red)'
+                        : 'var(--p-gold)'
+                    }
+                    height={26}
+                  />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="bna-kpi-pro-card"
+                onClick={() => setActiveTab('quizzes')}
+              >
+                <div className="bna-kpi-pro-top">
+                  <div>
+                    <span className="bna-kpi-pro-label">Quiz Average</span>
+                    <strong className="bna-kpi-pro-value">
+                      {scopedQuizAttempts.length ? `${stats.quizAvg}%` : '—'}
+                    </strong>
+                  </div>
+                  <span className="bna-kpi-pro-icon is-gold" aria-hidden="true">
+                    <i className="fa-solid fa-stopwatch"></i>
+                  </span>
+                </div>
+                <div className="bna-kpi-pro-foot">
+                  <span className="bna-kpi-pro-note">
+                    {scopedQuizAttempts.length} completed attempt(s)
+                  </span>
+                  <SparklineMini
+                    values={studentAnalytics.quizSpark}
+                    color="var(--p-gold)"
+                    height={26}
+                  />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="bna-kpi-pro-card"
+                onClick={() =>
+                  setActiveTab(stats.pendingAsn > 0 ? 'assignments' : 'quizzes')
+                }
+              >
+                <div className="bna-kpi-pro-top">
+                  <div>
+                    <span className="bna-kpi-pro-label">Pending Work</span>
+                    <strong className="bna-kpi-pro-value">{studentAnalytics.pendingTotal}</strong>
+                  </div>
+                  <span
+                    className={`bna-kpi-pro-icon ${
+                      studentAnalytics.pendingTotal > 0 ? 'is-gold' : 'is-green'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    <i className="fa-solid fa-list-check"></i>
+                  </span>
+                </div>
+                <div className="bna-kpi-pro-foot">
+                  <span className="bna-kpi-pro-note">
+                    {stats.pendingAsn} assignment(s) · {studentAnalytics.unattemptedQuizzes.length}{' '}
+                    quiz(zes)
+                  </span>
+                </div>
+              </button>
             </div>
 
-            <div className="bna-grid-asymmetric">
+            <div className="bna-gauge-grid">
+              <RadialGaugeCard
+                label="Assessment Score Target"
+                value={reportSummary.avg}
+                target={80}
+                hasData={reportSummary.totalCount > 0}
+                subtitle={
+                  reportSummary.totalCount > 0
+                    ? `${reportSummary.onTrackCount} of ${reportSummary.totalCount} graded record(s) meet the 80% target.`
+                    : 'Your score gauge activates once your first test, quiz, or assignment is graded.'
+                }
+              />
+              <RadialGaugeCard
+                label="Attendance Target"
+                value={stats.attPct}
+                target={75}
+                hasData={stats.totalAtt > 0}
+                subtitle={
+                  stats.totalAtt > 0
+                    ? `${stats.p} present · ${stats.l} late · ${stats.ab} absent across ${stats.totalAtt} sessions.`
+                    : 'Your attendance gauge activates once your teacher logs the first class session.'
+                }
+              />
+            </div>
+
+            <div className="bna-dash-grid-main">
               <div className="bna-surface">
                 <div className="bna-surface-head">
                   <div>
-                    <h3>Academic Score Trend</h3>
-                    <p>Tests, returned assignments, and quiz percentages</p>
+                    <h3>Academic Score Momentum</h3>
+                    <p>Tests, quizzes, and returned assignments against the 80% benchmark</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="bna-card-link-btn"
+                    onClick={() => setActiveTab('reports')}
+                  >
+                    Full report
+                  </button>
+                </div>
+                <TrendLineChart
+                  data={studentAnalytics.chronologicalReports}
+                  strokeColor="#c99a1e"
+                  targetValue={80}
+                  targetLabel="Target"
+                  ariaLabel="Academic score momentum over time"
+                  height={252}
+                />
+              </div>
+
+              <aside className="bna-focus-card" aria-label="Study Focus Brief">
+                <div>
+                  <div className="bna-focus-top">
+                    <span className="bna-focus-badge" aria-hidden="true">
+                      <i className="fa-solid fa-compass"></i>
+                    </span>
+                    <div>
+                      <div className="bna-focus-kicker">Study Focus Brief</div>
+                      <div className="bna-kpi-pro-note">Live summary from your records</div>
+                    </div>
+                  </div>
+                  <h3 className="bna-focus-title">Where should you focus today?</h3>
+                  <p className="bna-focus-sub">
+                    Actionable priorities computed from your latest grades, attendance, and deadlines.
+                  </p>
+                  <div className="bna-focus-list" style={{ marginTop: 14 }}>
+                    {studentAnalytics.focusBriefItems.map((item) => (
+                      <div key={item.num} className="bna-focus-item">
+                        <span className="bna-focus-num">{item.num}</span>
+                        <div>
+                          <strong>{item.title}</strong>
+                          <span>{item.detail}</span>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
-                <TrendLineChart data={scoreTrendData} ariaLabel="Academic score trend" />
+                <button
+                  type="button"
+                  className="bna-btn bna-btn-gold"
+                  style={{ width: '100%' }}
+                  onClick={() => {
+                    setReportFilter(reportSummary.belowCount > 0 ? 'below80' : 'all');
+                    setActiveTab('reports');
+                  }}
+                >
+                  Open Test Reports
+                </button>
+              </aside>
+            </div>
+
+            <div className="bna-dash-grid-even">
+              <div className="bna-surface">
+                <div className="bna-surface-head">
+                  <div>
+                    <h3>Scores by Assessment Type</h3>
+                    <p>Click a category bar to filter your Test Reports</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="bna-card-link-btn"
+                    onClick={() => {
+                      setReportFilter('all');
+                      setActiveTab('reports');
+                    }}
+                  >
+                    Compare all
+                  </button>
+                </div>
+                <HorizontalBarChart
+                  data={studentAnalytics.byTypeBars}
+                  targetValue={80}
+                  targetLabel="Target"
+                  emptyText="Graded tests, quizzes, and assignments will compare here."
+                  onItemClick={(item) => {
+                    setReportFilter(item.key);
+                    setActiveTab('reports');
+                  }}
+                />
               </div>
 
               <div className="bna-surface">
                 <div className="bna-surface-head">
                   <div>
                     <h3>Attendance Breakdown</h3>
-                    <p>Summary of logged sessions</p>
+                    <p>Hover or tap a segment to inspect exact counts</p>
                   </div>
+                  <button
+                    type="button"
+                    className="bna-card-link-btn"
+                    onClick={() => setActiveTab('attendance')}
+                  >
+                    Open log
+                  </button>
                 </div>
                 <DonutRingChart
                   centerValue={`${stats.attPct}%`}
@@ -878,7 +1232,94 @@ export default function StudentPortal() {
                 />
               </div>
             </div>
-          </>
+
+            <div className="bna-surface">
+              <div className="bna-surface-head">
+                <div>
+                  <h3>Priority Queue</h3>
+                  <p>Quick actions to stay ahead in your enrolled classes</p>
+                </div>
+              </div>
+              <div className="bna-queue-list">
+                <div className="bna-queue-row">
+                  <div className="bna-queue-left">
+                    <span className="bna-kpi-pro-icon is-gold" aria-hidden="true">
+                      <i className="fa-solid fa-stopwatch"></i>
+                    </span>
+                    <div>
+                      <strong>Quizzes waiting</strong>
+                      <small>
+                        {studentAnalytics.unattemptedQuizzes.length > 0
+                          ? `${studentAnalytics.unattemptedQuizzes.length} unattempted quiz(zes) available`
+                          : 'All available quizzes attempted'}
+                      </small>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="bna-btn bna-btn-secondary bna-btn-sm"
+                    onClick={() => setActiveTab('quizzes')}
+                  >
+                    Open quizzes
+                  </button>
+                </div>
+
+                <div className="bna-queue-row">
+                  <div className="bna-queue-left">
+                    <span className="bna-kpi-pro-icon is-gold" aria-hidden="true">
+                      <i className="fa-solid fa-clipboard-list"></i>
+                    </span>
+                    <div>
+                      <strong>Assignments to submit</strong>
+                      <small>
+                        {stats.pendingAsn > 0
+                          ? `${stats.pendingAsn} assignment(s) pending turn-in`
+                          : 'Every assigned task has been turned in'}
+                      </small>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="bna-btn bna-btn-secondary bna-btn-sm"
+                    onClick={() => setActiveTab('assignments')}
+                  >
+                    Submit work
+                  </button>
+                </div>
+
+                <div className="bna-queue-row">
+                  <div className="bna-queue-left">
+                    <span
+                      className={`bna-kpi-pro-icon ${
+                        reportSummary.belowCount > 0 ? 'is-red' : 'is-green'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      <i className="fa-solid fa-file-lines"></i>
+                    </span>
+                    <div>
+                      <strong>Consolidated test report</strong>
+                      <small>
+                        {reportSummary.belowCount > 0
+                          ? `${reportSummary.belowCount} result(s) below 80% need review`
+                          : `${reportSummary.totalCount} graded record(s) ready to print or export`}
+                      </small>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="bna-btn bna-btn-secondary bna-btn-sm"
+                    onClick={() => {
+                      setReportFilter(reportSummary.belowCount > 0 ? 'below80' : 'all');
+                      setActiveTab('reports');
+                    }}
+                  >
+                    View report
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
         )}
 
         {/* 1B. CONSOLIDATED TEST REPORTS */}
@@ -972,6 +1413,50 @@ export default function StudentPortal() {
                       ? 'Below 75% target'
                       : 'Healthy attendance'}
                 </span>
+              </div>
+            </div>
+
+            <div className="bna-dash-grid-even no-print">
+              <div className="bna-surface">
+                <div className="bna-surface-head">
+                  <div>
+                    <h3>Latest Assessment Scores vs 80%</h3>
+                    <p>Click any bar to filter by its assessment category</p>
+                  </div>
+                </div>
+                <HorizontalBarChart
+                  data={studentAnalytics.latestReportBars}
+                  targetValue={80}
+                  targetLabel="Target"
+                  emptyText="Graded records will plot here automatically."
+                  onItemClick={(item) => setReportFilter(item.type || 'all')}
+                />
+              </div>
+
+              <div className="bna-surface">
+                <div className="bna-surface-head">
+                  <div>
+                    <h3>Target Standing Distribution</h3>
+                    <p>Share of assessments meeting the 80% benchmark</p>
+                  </div>
+                  {reportSummary.belowCount > 0 && (
+                    <button
+                      type="button"
+                      className="bna-card-link-btn"
+                      onClick={() => setReportFilter('below80')}
+                    >
+                      Show below 80%
+                    </button>
+                  )}
+                </div>
+                <DonutRingChart
+                  centerValue={reportSummary.totalCount ? `${reportSummary.avg}%` : '—'}
+                  centerLabel="Average"
+                  segments={[
+                    { label: 'On Track (≥80%)', value: reportSummary.onTrackCount, color: '#15803d' },
+                    { label: 'Below 80%', value: reportSummary.belowCount, color: '#b91c1c' },
+                  ]}
+                />
               </div>
             </div>
 
@@ -1266,7 +1751,11 @@ export default function StudentPortal() {
                     <p>Score percentage across completed attempts</p>
                   </div>
                 </div>
-                <BarColumnChart data={quizChartData} ariaLabel="Student quiz results graph" />
+                <BarColumnChart
+                  data={quizChartData}
+                  targetValue={80}
+                  ariaLabel="Student quiz results graph"
+                />
               </div>
             </div>
 
@@ -1351,7 +1840,11 @@ export default function StudentPortal() {
                     <p>Percentage attendance across recorded months</p>
                   </div>
                 </div>
-                <BarColumnChart data={monthlyAttendanceChart} ariaLabel="Monthly attendance percentage" />
+                <BarColumnChart
+                  data={monthlyAttendanceChart}
+                  targetValue={75}
+                  ariaLabel="Monthly attendance percentage"
+                />
               </div>
 
               <div className="bna-surface">

@@ -12,7 +12,13 @@ import {
   syncDefaultCatalogToDb,
   updateResourceOrderStatus,
 } from '../utils/bnaApi';
-import { BarColumnChart, DonutRingChart } from '../BNAComponents/PortalCharts';
+import {
+  BarColumnChart,
+  DonutRingChart,
+  HorizontalBarChart,
+  MultiSeriesLineChart,
+  SparklineMini,
+} from '../BNAComponents/PortalCharts';
 import AdminCatalogManager from '../BNAComponents/AdminCatalogManager';
 import AdminEditorialControl from '../BNAComponents/AdminEditorialControl';
 import AdminSeoSettings from '../BNAComponents/AdminSeoSettings';
@@ -134,6 +140,8 @@ export default function AdminPortal() {
   const [session] = useState(() => getActiveSession());
 
   const [section, setSection] = useState('overview');
+  const [growthWindow, setGrowthWindow] = useState(30); // 7 | 30 | 90 days
+  const [showQuickMenu, setShowQuickMenu] = useState(false);
   const [db, setDb] = useState({
     enrollments: [],
     orders: [],
@@ -292,6 +300,157 @@ export default function AdminPortal() {
     () => db.orders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0),
     [db.orders]
   );
+
+  // Live Academy Growth Multi-Series data (Admissions vs Orders across 7D/30D/90D)
+  const growthAnalytics = useMemo(() => {
+    const bucketCount = growthWindow === 7 ? 7 : growthWindow === 30 ? 6 : 6;
+    const stepDays = growthWindow === 7 ? 1 : growthWindow === 30 ? 5 : 15;
+    const now = new Date();
+    now.setHours(23, 59, 59, 999);
+
+    const buckets = [];
+    for (let i = bucketCount - 1; i >= 0; i -= 1) {
+      const end = new Date(now.getTime() - i * stepDays * 86400000);
+      const start = new Date(end.getTime() - stepDays * 86400000 + 1);
+      const label = end.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      buckets.push({
+        label,
+        fullLabel: `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${label}`,
+        startMs: start.getTime(),
+        endMs: end.getTime(),
+        admissions: 0,
+        orders: 0,
+      });
+    }
+
+    const placeDate = (rawDate, field) => {
+      const t = new Date(rawDate || '').getTime();
+      if (!Number.isFinite(t)) return;
+      const found = buckets.find((b) => t >= b.startMs && t <= b.endMs);
+      if (found) found[field] += 1;
+    };
+
+    db.enrollments.forEach((e) => placeDate(e.created_at || e.submitted_at, 'admissions'));
+    db.orders.forEach((o) => placeDate(o.created_at || o.order_date, 'orders'));
+
+    const admissionsTotal = buckets.reduce((s, b) => s + b.admissions, 0);
+    const ordersTotal = buckets.reduce((s, b) => s + b.orders, 0);
+    return {
+      buckets,
+      admissionsTotal,
+      ordersTotal,
+      admissionsSpark: buckets.map((b) => b.admissions),
+      ordersSpark: buckets.map((b) => b.orders),
+    };
+  }, [db.enrollments, db.orders, growthWindow]);
+
+  // Live Quiz / Class Performance vs 80% target (for graphical analysis & Priority Queue)
+  const classPerformanceData = useMemo(() => {
+    const classMap = new Map(db.classes.map((c) => [c.class_code, c]));
+    const scoresByClass = new Map();
+
+    db.quizAttempts.forEach((att) => {
+      const key = att.class_code || 'General';
+      const arr = scoresByClass.get(key) || [];
+      arr.push(Number(att.percentage) || 0);
+      scoresByClass.set(key, arr);
+    });
+
+    if (scoresByClass.size === 0) {
+      db.marks.forEach((m) => {
+        const total = Number(m.total_marks) || 0;
+        if (total <= 0) return;
+        const key = m.class_code || 'General';
+        const arr = scoresByClass.get(key) || [];
+        arr.push(Math.round(((Number(m.obtained_marks) || 0) / total) * 100));
+        scoresByClass.set(key, arr);
+      });
+    }
+
+    return Array.from(scoresByClass.entries())
+      .map(([code, vals]) => {
+        const cls = classMap.get(code);
+        const avg = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+        return {
+          label: cls?.subject || cls?.title || code,
+          sub: `${code} · ${vals.length} graded record(s)`,
+          value: avg,
+        };
+      })
+      .sort((a, b) => a.value - b.value)
+      .slice(0, 6);
+  }, [db.classes, db.quizAttempts, db.marks]);
+
+  const pendingOrdersCount = useMemo(
+    () => db.orders.filter((o) => o.order_status === 'pending').length,
+    [db.orders]
+  );
+  const rejectedEnrollmentsCount = useMemo(
+    () => db.enrollments.filter((e) => e.status === 'rejected').length,
+    [db.enrollments]
+  );
+  const classesBelowTarget = useMemo(
+    () => classPerformanceData.filter((c) => c.value < 80),
+    [classPerformanceData]
+  );
+  const focusBriefItems = useMemo(() => {
+    const items = [];
+    if (pendingEnrollments.length > 0) {
+      items.push({
+        num: '01',
+        title: `${pendingEnrollments.length} admission(s) await review`,
+        detail: 'Approve pending student requests and issue BNA credentials.',
+      });
+    } else {
+      items.push({
+        num: '01',
+        title: 'Admissions queue is clear',
+        detail: `${approvedEnrollments.length} student request(s) approved in MySQL.`,
+      });
+    }
+
+    if (classesBelowTarget.length > 0) {
+      const lowest = classesBelowTarget[0];
+      items.push({
+        num: '02',
+        title: `${lowest.label} needs attention`,
+        detail: `Average score is ${lowest.value}% (below the 80% academy target).`,
+      });
+    } else {
+      items.push({
+        num: '02',
+        title: classPerformanceData.length > 0 ? 'All classes meet 80% target' : 'Awaiting quiz results',
+        detail:
+          classPerformanceData.length > 0
+            ? `${classPerformanceData.length} tracked class(es) are performing on track.`
+            : 'Scores will appear automatically once teachers publish quizzes.',
+      });
+    }
+
+    if (pendingOrdersCount > 0) {
+      items.push({
+        num: '03',
+        title: `${pendingOrdersCount} order(s) awaiting dispatch`,
+        detail: 'Open Orders to update fulfillment status and download PDF receipts.',
+      });
+    } else {
+      items.push({
+        num: '03',
+        title: 'Catalog & SEO ready',
+        detail: `${db.pastPapers.length + db.resources.length + db.blueprints.length} catalog item(s) live on the site.`,
+      });
+    }
+    return items;
+  }, [
+    pendingEnrollments.length,
+    approvedEnrollments.length,
+    classesBelowTarget,
+    classPerformanceData.length,
+    pendingOrdersCount,
+    db.pastPapers.length,
+    db.resources.length,
+    db.blueprints.length,
+  ]);
 
   const enrollmentGradeOptions = useMemo(() => {
     const set = new Set(STANDARD_GRADES);
@@ -738,9 +897,84 @@ export default function AdminPortal() {
               </div>
             )}
 
-            {/* 1. OVERVIEW */}
+            {/* 1. OVERVIEW — EXECUTIVE WORKSPACE (ZERO AI ASSISTANT UI) */}
             {section === 'overview' && (
               <>
+                <div className="bna-exec-head">
+                  <div>
+                    <div className="bna-exec-eyebrow">BNA Executive Workspace</div>
+                    <h1>Academy at a glance.</h1>
+                    <p>A clear view of admissions, academics, sales, and live operational momentum.</p>
+                  </div>
+                  <div className="bna-exec-actions">
+                    <button
+                      type="button"
+                      className="bna-btn bna-btn-secondary bna-btn-sm"
+                      onClick={() => {
+                        exportLocalDbSnapshot();
+                        showToast('Snapshot exported successfully.');
+                      }}
+                    >
+                      <i className="fa-solid fa-download" aria-hidden="true"></i> Export snapshot
+                    </button>
+                    <div className="bna-quick-wrap">
+                      <button
+                        type="button"
+                        className="bna-btn bna-btn-gold bna-btn-sm"
+                        onClick={() => setShowQuickMenu((v) => !v)}
+                        aria-expanded={showQuickMenu}
+                      >
+                        <i className="fa-solid fa-plus" aria-hidden="true"></i> Quick action
+                      </button>
+                      {showQuickMenu && (
+                        <div className="bna-quick-menu" role="menu">
+                          <button
+                            type="button"
+                            className="bna-quick-item"
+                            onClick={() => {
+                              setShowQuickMenu(false);
+                              setSection('enrollments');
+                            }}
+                          >
+                            <i className="fa-solid fa-user-check" aria-hidden="true"></i> Review enrollments
+                          </button>
+                          <button
+                            type="button"
+                            className="bna-quick-item"
+                            onClick={() => {
+                              setShowQuickMenu(false);
+                              setSection('classes');
+                            }}
+                          >
+                            <i className="fa-solid fa-layer-group" aria-hidden="true"></i> Manage classes &amp; rosters
+                          </button>
+                          <button
+                            type="button"
+                            className="bna-quick-item"
+                            onClick={() => {
+                              setShowQuickMenu(false);
+                              setSection('orders');
+                            }}
+                          >
+                            <i className="fa-solid fa-box-open" aria-hidden="true"></i> Fulfill orders
+                          </button>
+                          <button
+                            type="button"
+                            className="bna-quick-item"
+                            onClick={() => {
+                              setShowQuickMenu(false);
+                              setSection('catalog');
+                            }}
+                          >
+                            <i className="fa-solid fa-folder-plus" aria-hidden="true"></i> Add catalog item
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Real-Imagery Executive Command Centre Banner */}
                 <section className="bna-studio-hero-banner">
                   <img
                     src={executiveConsoleBanner}
@@ -754,57 +988,21 @@ export default function AdminPortal() {
                   <div className="bna-studio-hero-scrim" aria-hidden="true" />
                   <div className="bna-studio-hero-body">
                     <div>
-                      <div className="bna-studio-eyebrow">
-                        BNA Executive Console · Live Academy Operations
-                      </div>
-                      <h1 className="bna-studio-hero-title">Academy Overview</h1>
+                      <div className="bna-studio-eyebrow">Executive Command Centre</div>
+                      <h2 className="bna-studio-hero-title">Run BNA with clarity.</h2>
                       <p className="bna-studio-hero-sub">
-                        Executive summary of admissions, resource orders, faculty operations, live classes, and
-                        assessment performance — connected directly to MySQL.
+                        See what matters, monitor real-time admissions and student scores, and move directly from
+                        live charts to academy operations.
                       </p>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-end' }}>
-                      <div className="bna-studio-hero-metrics">
-                        <div className="bna-studio-metric">
-                          <span>Pending</span>
-                          <strong>{pendingEnrollments.length}</strong>
-                        </div>
-                        <div className="bna-studio-metric">
-                          <span>Students</span>
-                          <strong>{students.length}</strong>
-                        </div>
-                        <div className="bna-studio-metric">
-                          <span>Faculty</span>
-                          <strong>{teachers.length}</strong>
-                        </div>
-                        <div className="bna-studio-metric">
-                          <span>Classes</span>
-                          <strong>{db.classes.length}</strong>
-                        </div>
-                      </div>
-                      <div className="bna-studio-hero-actions">
-                        <button
-                          type="button"
-                          className="bna-btn bna-btn-gold bna-btn-sm"
-                          onClick={() => setSection('enrollments')}
-                        >
-                          <i className="fa-solid fa-user-check" aria-hidden="true"></i> Enrollments
-                        </button>
-                        <button
-                          type="button"
-                          className="bna-btn bna-btn-crystal bna-btn-sm"
-                          onClick={() => setSection('classes')}
-                        >
-                          <i className="fa-solid fa-layer-group" aria-hidden="true"></i> Classes &amp; Rosters
-                        </button>
-                        <button
-                          type="button"
-                          className="bna-btn bna-btn-crystal bna-btn-sm"
-                          onClick={() => setSection('catalog')}
-                        >
-                          <i className="fa-solid fa-folder-plus" aria-hidden="true"></i> Catalog
-                        </button>
-                      </div>
+                    <div className="bna-studio-hero-actions">
+                      <button
+                        type="button"
+                        className="bna-btn bna-btn-gold"
+                        onClick={() => setSection('enrollments')}
+                      >
+                        Review {pendingEnrollments.length} admission{pendingEnrollments.length === 1 ? '' : 's'}
+                      </button>
                     </div>
                   </div>
                 </section>
@@ -842,43 +1040,215 @@ export default function AdminPortal() {
                     </div>
                   )}
 
-                <div className="bna-kpi-row">
-                  <div className="bna-kpi-cell">
-                    <span className="bna-kpi-label">Pending Enrollments</span>
-                    <span className="bna-kpi-value">{pendingEnrollments.length}</span>
-                    <span className="bna-kpi-note">{approvedEnrollments.length} approved to date</span>
-                  </div>
-                  <div className="bna-kpi-cell">
-                    <span className="bna-kpi-label">Active Students</span>
-                    <span className="bna-kpi-value">{students.length}</span>
-                    <span className="bna-kpi-note">{db.classStudents.length} roster placements</span>
-                  </div>
-                  <div className="bna-kpi-cell">
-                    <span className="bna-kpi-label">Faculty &amp; Classes</span>
-                    <span className="bna-kpi-value">{teachers.length}</span>
-                    <span className="bna-kpi-note">{db.classes.length} active subject batches</span>
-                  </div>
-                  <div className="bna-kpi-cell">
-                    <span className="bna-kpi-label">Order Volume (PKR)</span>
-                    <span className="bna-kpi-value">{totalRevenue.toLocaleString()}</span>
-                    <span className="bna-kpi-note">{db.orders.length} total orders</span>
-                  </div>
+                {/* 4 Elevated KPI Cards with Icon Tiles & Live Sparklines */}
+                <div className="bna-kpi-pro-grid">
+                  <button
+                    type="button"
+                    className="bna-kpi-pro-card"
+                    onClick={() => setSection('enrollments')}
+                  >
+                    <div className="bna-kpi-pro-top">
+                      <span className="bna-kpi-pro-label">Pending admissions</span>
+                      <span className="bna-kpi-pro-icon">
+                        <i className="fa-solid fa-graduation-cap" aria-hidden="true"></i>
+                      </span>
+                    </div>
+                    <div className="bna-kpi-pro-mid">
+                      <strong className="bna-kpi-pro-value">{pendingEnrollments.length}</strong>
+                      <SparklineMini values={growthAnalytics.admissionsSpark} color="var(--p-accent)" />
+                    </div>
+                    <span className="bna-kpi-pro-foot is-gold">
+                      {approvedEnrollments.length} approved · live database
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="bna-kpi-pro-card"
+                    onClick={() => setSection('classes')}
+                  >
+                    <div className="bna-kpi-pro-top">
+                      <span className="bna-kpi-pro-label">Active students</span>
+                      <span className="bna-kpi-pro-icon is-green">
+                        <i className="fa-solid fa-users" aria-hidden="true"></i>
+                      </span>
+                    </div>
+                    <div className="bna-kpi-pro-mid">
+                      <strong className="bna-kpi-pro-value">{students.length}</strong>
+                    </div>
+                    <span className="bna-kpi-pro-foot is-green">
+                      {db.classStudents.length} active roster placement(s)
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="bna-kpi-pro-card"
+                    onClick={() => setSection('teachers')}
+                  >
+                    <div className="bna-kpi-pro-top">
+                      <span className="bna-kpi-pro-label">Faculty &amp; classes</span>
+                      <span className="bna-kpi-pro-icon">
+                        <i className="fa-solid fa-chalkboard-user" aria-hidden="true"></i>
+                      </span>
+                    </div>
+                    <div className="bna-kpi-pro-mid">
+                      <strong className="bna-kpi-pro-value">
+                        {teachers.length} / {db.classes.length}
+                      </strong>
+                    </div>
+                    <span className="bna-kpi-pro-foot">All assigned faculty &amp; batches</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="bna-kpi-pro-card"
+                    onClick={() => setSection('orders')}
+                  >
+                    <div className="bna-kpi-pro-top">
+                      <span className="bna-kpi-pro-label">Order volume</span>
+                      <span className="bna-kpi-pro-icon is-gold">
+                        <i className="fa-solid fa-receipt" aria-hidden="true"></i>
+                      </span>
+                    </div>
+                    <div className="bna-kpi-pro-mid">
+                      <strong className="bna-kpi-pro-value">Rs {totalRevenue.toLocaleString()}</strong>
+                      <SparklineMini values={growthAnalytics.ordersSpark} color="var(--p-gold)" />
+                    </div>
+                    <span className="bna-kpi-pro-foot">
+                      {pendingOrdersCount} awaiting dispatch · {db.orders.length} total
+                    </span>
+                  </button>
                 </div>
 
-                <div className="bna-grid-2">
+                {/* Main Row: Interactive Growth Chart (Left) + Non-AI Focus Brief (Right) */}
+                <div className="bna-dash-grid-main">
                   <div className="bna-surface">
                     <div className="bna-surface-head">
                       <div>
-                        <h3>Enrollment Status</h3>
-                        <p>Breakdown across admissions pipeline</p>
+                        <h3>Academy growth</h3>
+                        <p>Live admissions and order momentum over the selected period</p>
                       </div>
+                      <div className="bna-timeframe-tabs" role="tablist" aria-label="Growth timeframe">
+                        {[7, 30, 90].map((days) => (
+                          <button
+                            key={days}
+                            type="button"
+                            role="tab"
+                            aria-selected={growthWindow === days}
+                            className={`bna-timeframe-btn ${growthWindow === days ? 'is-active' : ''}`}
+                            onClick={() => setGrowthWindow(days)}
+                          >
+                            {days}D
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="bna-growth-counters">
+                      <div className="bna-growth-stat">
+                        <strong>{growthAnalytics.admissionsTotal}</strong>
+                        <span>Admissions ({growthWindow}d)</span>
+                      </div>
+                      <div className="bna-growth-stat">
+                        <strong>{growthAnalytics.ordersTotal}</strong>
+                        <span>Orders ({growthWindow}d)</span>
+                      </div>
+                    </div>
+
+                    <MultiSeriesLineChart
+                      data={growthAnalytics.buckets}
+                      series={[
+                        { key: 'admissions', label: 'Admissions', color: '#2563eb' },
+                        { key: 'orders', label: 'Orders', color: '#c99a1e' },
+                      ]}
+                      ariaLabel="Academy admissions and orders growth trend"
+                    />
+                  </div>
+
+                  {/* Operational Focus Card — 100% deterministic MySQL rules, ZERO AI */}
+                  <aside className="bna-focus-card" aria-label="Daily operational priorities">
+                    <div>
+                      <div className="bna-focus-top">
+                        <span className="bna-focus-badge" aria-hidden="true">
+                          <i className="fa-solid fa-compass"></i>
+                        </span>
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--p-text)' }}>
+                            Operational Brief
+                          </div>
+                          <div className="bna-focus-kicker">LIVE DATABASE SUMMARY</div>
+                        </div>
+                      </div>
+                      <h3 className="bna-focus-title">Where should you focus today?</h3>
+                      <p className="bna-focus-sub">Priorities computed directly from live academy records.</p>
+                    </div>
+
+                    <div className="bna-focus-list">
+                      {focusBriefItems.map((item) => (
+                        <div key={item.num} className="bna-focus-item">
+                          <span className="bna-focus-num">{item.num}</span>
+                          <div>
+                            <strong>{item.title}</strong>
+                            <span>{item.detail}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      className="bna-btn bna-btn-gold"
+                      style={{ width: '100%' }}
+                      onClick={() =>
+                        setSection(
+                          pendingEnrollments.length > 0
+                            ? 'enrollments'
+                            : classesBelowTarget.length > 0
+                              ? 'quizzes'
+                              : pendingOrdersCount > 0
+                                ? 'orders'
+                                : 'classes'
+                        )
+                      }
+                    >
+                      <i className="fa-solid fa-arrow-right" aria-hidden="true"></i>{' '}
+                      {pendingEnrollments.length > 0
+                        ? 'Open pending admissions'
+                        : classesBelowTarget.length > 0
+                          ? 'Inspect quiz analytics'
+                          : pendingOrdersCount > 0
+                            ? 'Open pending orders'
+                            : 'Open classes & rosters'}
+                    </button>
+                  </aside>
+                </div>
+
+                {/* Second Row: Interactive Admissions Pipeline Donut + Priority Queue */}
+                <div className="bna-dash-grid-even">
+                  <div className="bna-surface">
+                    <div className="bna-surface-head">
+                      <div>
+                        <h3>Admissions pipeline</h3>
+                        <p>Hover any slice or row to inspect distribution</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="bna-card-link-btn"
+                        onClick={() => setSection('enrollments')}
+                      >
+                        Open pipeline
+                      </button>
                     </div>
                     <DonutRingChart
                       centerValue={db.enrollments.length}
-                      centerLabel="Requests"
+                      centerLabel="Applications"
                       segments={[
                         { label: 'Approved', value: approvedEnrollments.length, color: '#15803d' },
-                        { label: 'Pending Review', value: pendingEnrollments.length, color: '#c99a1e' },
+                        { label: 'Pending review', value: pendingEnrollments.length, color: '#c99a1e' },
+                        ...(rejectedEnrollmentsCount > 0
+                          ? [{ label: 'Rejected', value: rejectedEnrollmentsCount, color: '#b91c1c' }]
+                          : []),
                       ]}
                     />
                   </div>
@@ -886,9 +1256,232 @@ export default function AdminPortal() {
                   <div className="bna-surface">
                     <div className="bna-surface-head">
                       <div>
-                        <h3>Orders Fulfillment</h3>
+                        <h3>Priority queue</h3>
+                        <p>Clear next actions across academy operations</p>
+                      </div>
+                    </div>
+                    <div className="bna-queue-list">
+                      <div className="bna-queue-row">
+                        <div className="bna-queue-left">
+                          <span className="bna-kpi-pro-icon">
+                            <i className="fa-solid fa-user-check" aria-hidden="true"></i>
+                          </span>
+                          <div>
+                            <strong>Admission review</strong>
+                            <small>{pendingEnrollments.length} record(s) pending approval</small>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="bna-btn bna-btn-secondary bna-btn-sm"
+                          onClick={() => setSection('enrollments')}
+                        >
+                          Review
+                        </button>
+                      </div>
+
+                      <div className="bna-queue-row">
+                        <div className="bna-queue-left">
+                          <span className="bna-kpi-pro-icon is-gold">
+                            <i className="fa-solid fa-box-open" aria-hidden="true"></i>
+                          </span>
+                          <div>
+                            <strong>Orders awaiting dispatch</strong>
+                            <small>{pendingOrdersCount} order(s) pending fulfillment</small>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="bna-btn bna-btn-secondary bna-btn-sm"
+                          onClick={() => setSection('orders')}
+                        >
+                          Open
+                        </button>
+                      </div>
+
+                      <div className="bna-queue-row">
+                        <div className="bna-queue-left">
+                          <span className={`bna-kpi-pro-icon ${classesBelowTarget.length > 0 ? 'is-red' : 'is-green'}`}>
+                            <i className="fa-solid fa-chart-column" aria-hidden="true"></i>
+                          </span>
+                          <div>
+                            <strong>Learning performance</strong>
+                            <small>
+                              {classesBelowTarget.length > 0
+                                ? `${classesBelowTarget.length} class(es) below 80% target`
+                                : classPerformanceData.length > 0
+                                  ? 'All tracked classes on target (≥80%)'
+                                  : 'Open Quiz Analytics for class scores'}
+                            </small>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="bna-btn bna-btn-secondary bna-btn-sm"
+                          onClick={() => setSection('quizzes')}
+                        >
+                          View
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Full-Width Recent Admission Activity Table */}
+                <div className="bna-surface-flush">
+                  <div style={{ padding: '18px 22px', borderBottom: '1px solid var(--p-border)' }}>
+                    <div className="bna-toolbar">
+                      <div>
+                        <h3 style={{ margin: 0, fontFamily: 'var(--p-font-body)', fontSize: '1.02rem' }}>
+                          Recent admission activity
+                        </h3>
+                        <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: 'var(--p-text-muted)' }}>
+                          Live requests submitted from the enrollment form
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="bna-card-link-btn"
+                        onClick={() => setSection('enrollments')}
+                      >
+                        All applicants
+                      </button>
+                    </div>
+                  </div>
+                  <div className="bna-table-wrap">
+                    <table className="bna-table">
+                      <thead>
+                        <tr>
+                          <th>Applicant</th>
+                          <th>Grade</th>
+                          <th>Programme</th>
+                          <th>Submitted</th>
+                          <th>Status</th>
+                          <th className="is-num">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {db.enrollments.slice(0, 6).map((enr) => {
+                          const initials = String(enr.full_name || 'A')
+                            .trim()
+                            .split(/\s+/)
+                            .slice(0, 2)
+                            .map((w) => w[0]?.toUpperCase() || '')
+                            .join('');
+                          return (
+                            <tr key={enr.id}>
+                              <td>
+                                <div className="bna-applicant-cell">
+                                  <span className="bna-avatar-circle" aria-hidden="true">
+                                    {initials || 'B'}
+                                  </span>
+                                  <div>
+                                    <span className="bna-table-primary">{enr.full_name}</span>
+                                    <span className="bna-table-sub bna-mono">
+                                      {enr.assigned_bna_id || enr.request_ref}
+                                    </span>
+                                  </div>
+                                </div>
+                              </td>
+                              <td>{enr.grade || '—'}</td>
+                              <td>{enr.program || '—'}</td>
+                              <td className="bna-mono">
+                                {enr.created_at
+                                  ? new Date(enr.created_at).toLocaleDateString('en-GB', {
+                                      day: '2-digit',
+                                      month: 'short',
+                                    })
+                                  : '—'}
+                              </td>
+                              <td>
+                                <span
+                                  className={`bna-pill-status ${
+                                    enr.status === 'approved'
+                                      ? 'is-approved'
+                                      : enr.status === 'rejected'
+                                        ? 'is-rejected'
+                                        : 'is-pending'
+                                  }`}
+                                >
+                                  {enr.status === 'pending'
+                                    ? 'Pending review'
+                                    : enr.status === 'approved'
+                                      ? 'Approved'
+                                      : 'Rejected'}
+                                </span>
+                              </td>
+                              <td className="is-num">
+                                {enr.status === 'pending' ? (
+                                  <button
+                                    type="button"
+                                    className="bna-btn bna-btn-secondary bna-btn-sm"
+                                    onClick={() => openApprovalModal(enr)}
+                                  >
+                                    Review
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="bna-btn bna-btn-secondary bna-btn-sm"
+                                    onClick={() => setSection('enrollments')}
+                                  >
+                                    View
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                        {db.enrollments.length === 0 && (
+                          <tr>
+                            <td colSpan={6} className="bna-empty-state">
+                              No enrollment requests submitted yet.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Graphical Performance & Fulfillment Analytics Row */}
+                <div className="bna-dash-grid-even">
+                  <div className="bna-surface">
+                    <div className="bna-surface-head">
+                      <div>
+                        <h3>Class score performance vs 80% target</h3>
+                        <p>Interactive average across live quizzes and recorded marks</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="bna-card-link-btn"
+                        onClick={() => setSection('quizzes')}
+                      >
+                        Quiz analytics
+                      </button>
+                    </div>
+                    <HorizontalBarChart
+                      data={classPerformanceData}
+                      targetValue={80}
+                      targetLabel="Target"
+                      emptyText="No quiz or mark records submitted yet."
+                      onItemClick={() => setSection('quizzes')}
+                    />
+                  </div>
+
+                  <div className="bna-surface">
+                    <div className="bna-surface-head">
+                      <div>
+                        <h3>Orders fulfillment</h3>
                         <p>Resources and blueprint order stages</p>
                       </div>
+                      <button
+                        type="button"
+                        className="bna-card-link-btn"
+                        onClick={() => setSection('orders')}
+                      >
+                        All orders
+                      </button>
                     </div>
                     <DonutRingChart
                       centerValue={db.orders.length}
@@ -902,11 +1495,11 @@ export default function AdminPortal() {
                         {
                           label: 'Dispatched',
                           value: db.orders.filter((o) => o.order_status === 'dispatched').length,
-                          color: '#0b41a1',
+                          color: '#2563eb',
                         },
                         {
                           label: 'Pending',
-                          value: db.orders.filter((o) => o.order_status === 'pending').length,
+                          value: pendingOrdersCount,
                           color: '#c99a1e',
                         },
                       ]}
@@ -914,92 +1507,48 @@ export default function AdminPortal() {
                   </div>
                 </div>
 
-                <div className="bna-grid-asymmetric">
-                  <div className="bna-surface">
-                    <div className="bna-surface-head">
-                      <div>
-                        <h3>Admissions Action Queue</h3>
-                        <p>Latest student enrollment submissions</p>
-                      </div>
-                      <button
-                        type="button"
-                        className="bna-btn bna-btn-secondary bna-btn-sm"
-                        onClick={() => setSection('enrollments')}
-                      >
-                        View All
-                      </button>
+                {/* Recent Orders Summary Card */}
+                <div className="bna-surface">
+                  <div className="bna-surface-head">
+                    <div>
+                      <h3>Recent orders</h3>
+                      <p>Latest bookstore and blueprint transactions</p>
                     </div>
-                    <div className="bna-divider-list">
-                      {db.enrollments.slice(0, 5).map((enr) => (
-                        <div key={enr.id} className="bna-divider-row">
-                          <div>
-                            <strong>{enr.full_name}</strong>
-                            <div className="bna-meta-line">
-                              <span className="bna-mono">{enr.request_ref}</span>
-                              <span className="bna-meta-sep">·</span>
-                              <span>{enr.grade}</span>
-                              <span className="bna-meta-sep">·</span>
-                              <span>{enr.program}</span>
-                            </div>
-                          </div>
-                          {enr.status === 'pending' ? (
-                            <button
-                              type="button"
-                              className="bna-btn bna-btn-primary bna-btn-sm"
-                              onClick={() => openApprovalModal(enr)}
-                            >
-                              Issue ID
-                            </button>
-                          ) : (
-                            <span className="bna-status-text is-green bna-mono">
-                              <i className="fa-solid fa-check" aria-hidden="true"></i>
-                              {enr.assigned_bna_id}
-                            </span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
+                    <button
+                      type="button"
+                      className="bna-btn bna-btn-secondary bna-btn-sm"
+                      onClick={() => setSection('orders')}
+                    >
+                      View All
+                    </button>
                   </div>
-
-                  <div className="bna-surface">
-                    <div className="bna-surface-head">
-                      <div>
-                        <h3>Recent Orders</h3>
-                        <p>Latest bookstore transactions</p>
-                      </div>
-                      <button
-                        type="button"
-                        className="bna-btn bna-btn-secondary bna-btn-sm"
-                        onClick={() => setSection('orders')}
-                      >
-                        View All
-                      </button>
-                    </div>
-                    <div className="bna-divider-list">
-                      {db.orders.slice(0, 5).map((ord) => (
-                        <div key={ord.order_id} className="bna-divider-row">
-                          <div>
-                            <strong>{ord.student_name}</strong>
-                            <div className="bna-meta-line">
-                              <span className="bna-mono">{ord.order_id}</span>
-                              <span className="bna-meta-sep">·</span>
-                              <span className="bna-tabular">PKR {Number(ord.total_amount).toLocaleString()}</span>
-                            </div>
+                  <div className="bna-divider-list">
+                    {db.orders.slice(0, 5).map((ord) => (
+                      <div key={ord.order_id} className="bna-divider-row">
+                        <div>
+                          <strong>{ord.student_name}</strong>
+                          <div className="bna-meta-line">
+                            <span className="bna-mono">{ord.order_id}</span>
+                            <span className="bna-meta-sep">·</span>
+                            <span className="bna-tabular">PKR {Number(ord.total_amount).toLocaleString()}</span>
                           </div>
-                          <span
-                            className={`bna-status-text ${
-                              ord.order_status === 'delivered'
-                                ? 'is-green'
-                                : ord.order_status === 'dispatched'
-                                  ? 'is-blue'
-                                  : 'is-amber'
-                            }`}
-                          >
-                            {ord.order_status.charAt(0).toUpperCase() + ord.order_status.slice(1)}
-                          </span>
                         </div>
-                      ))}
-                    </div>
+                        <span
+                          className={`bna-status-text ${
+                            ord.order_status === 'delivered'
+                              ? 'is-green'
+                              : ord.order_status === 'dispatched'
+                                ? 'is-blue'
+                                : 'is-amber'
+                          }`}
+                        >
+                          {ord.order_status.charAt(0).toUpperCase() + ord.order_status.slice(1)}
+                        </span>
+                      </div>
+                    ))}
+                    {db.orders.length === 0 && (
+                      <p className="bna-p-empty-inline">No orders recorded yet.</p>
+                    )}
                   </div>
                 </div>
               </>
@@ -1620,7 +2169,7 @@ export default function AdminPortal() {
                       <p>Aggregated across all student submissions</p>
                     </div>
                   </div>
-                  <BarColumnChart data={quizChartData} ariaLabel="Average score by quiz" />
+                  <BarColumnChart data={quizChartData} targetValue={80} ariaLabel="Average score by quiz" />
                 </div>
 
                 <div className="bna-surface-flush">
