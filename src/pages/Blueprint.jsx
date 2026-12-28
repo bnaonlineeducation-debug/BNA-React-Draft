@@ -327,9 +327,10 @@ export default function Blueprint() {
 
                     <div className="bna-bp-card-actions">
                       {(() => {
+                        const publicPreviewUrl =
+                          bp.previewUrl && !bp.previewUrl.startsWith('db://') ? bp.previewUrl : '';
                         const effectivePreviewUrl =
-                          (bp.previewKey && resolvedPreviews[bp.previewKey]) ||
-                          (bp.previewUrl && !bp.previewUrl.startsWith('db://') ? bp.previewUrl : '');
+                          publicPreviewUrl || (bp.previewKey && resolvedPreviews[bp.previewKey]) || '';
                         if (effectivePreviewUrl) {
                           return (
                             <a

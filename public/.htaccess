@@ -2,8 +2,9 @@
   RewriteEngine On
   RewriteBase /
 
-  # Let API requests pass through untouched
-  RewriteRule ^api/ - [L]
+  # Let API, public uploaded files, and dynamic sitemap pass through to Node.js
+  RewriteRule ^(api|files)/ - [L]
+  RewriteRule ^sitemap\.xml$ - [L]
 
   # Serve existing files and directories directly
   RewriteCond %{REQUEST_FILENAME} -f [OR]

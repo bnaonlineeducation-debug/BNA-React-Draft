@@ -20,6 +20,16 @@ import {
   normalizeCatalogStatusForDb,
   normalizeEnrollmentRow,
 } from './dbMappers.js';
+import {
+  MAX_UPLOAD_BYTES,
+  SAFE_FILE_SLUG_RE,
+  buildSitemapXml,
+  pickUniqueStorageKey,
+  readFileFromDbStore,
+  resolveAllowedType,
+  saveFileToDbStore,
+  verifyMagicBytes,
+} from './fileStore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -79,7 +89,11 @@ app.use(
     return cb(null, { origin: false, credentials: true });
   })
 );
-app.use(express.json({ limit: '6mb' }));
+const defaultJsonParser = express.json({ limit: '6mb' });
+app.use((req, res, next) => {
+  if (req.path === '/api/admin/files/upload') return next();
+  return defaultJsonParser(req, res, next);
+});
 
 // ---------- Security Headers (Zero Dependency Overhead) ----------
 app.use((req, res, next) => {
@@ -1223,6 +1237,132 @@ app.delete('/api/admin/classes/:classCode/students/:studentId', requireAdmin, as
   } catch (err) {
     console.error('remove student error:', err.message);
     return res.status(500).json({ error: 'Failed to remove student from class.' });
+  }
+});
+
+// ---------- Server-Side File Store (SEO-Friendly Public Links + Protected Admin Downloads) ----------
+function sendStoredBufferWithRange(req, res, meta, data, { isPublic = true } = {}) {
+  const safeName = String(meta.storage_key || 'document.pdf').replace(/[^a-z0-9._-]/gi, '-');
+  const total = data.length;
+  res.setHeader('Content-Type', meta.mime_type || 'application/octet-stream');
+  res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Accept-Ranges', 'bytes');
+  if (isPublic) {
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('X-Robots-Tag', 'index, follow');
+  } else {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  }
+  const range = req.headers.range;
+  if (range && total > 0) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+    if (match) {
+      const start = match[1] ? Number(match[1]) : 0;
+      const end = match[2] ? Math.min(Number(match[2]), total - 1) : total - 1;
+      if (Number.isInteger(start) && Number.isInteger(end) && start >= 0 && end >= start && start < total) {
+        res.status(206);
+        res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+        res.setHeader('Content-Length', String(end - start + 1));
+        return res.end(data.subarray(start, end + 1));
+      }
+      return res.status(416).set('Content-Range', `bytes */${total}`).end();
+    }
+  }
+  res.setHeader('Content-Length', String(total));
+  return res.end(data);
+}
+
+app.post(
+  '/api/admin/files/upload',
+  requireAdmin,
+  express.json({ limit: '25mb' }),
+  async (req, res) => {
+    if (!dbPool) {
+      return res.status(503).json({ error: 'Database is not connected on the server yet.' });
+    }
+    try {
+      const { slugBase, category, scope, fileName, mimeType, dataBase64 } = req.body || {};
+      if (!dataBase64 || typeof dataBase64 !== 'string') {
+        return res.status(400).json({ error: 'Missing file content.' });
+      }
+      const typeInfo = resolveAllowedType(mimeType, fileName);
+      if (!typeInfo) {
+        return res
+          .status(400)
+          .json({ error: 'Unsupported file type. Allowed: PDF, MP3/WAV/OGG/M4A audio, or PNG/JPG/WEBP image.' });
+      }
+      const cleanedBase64 = dataBase64.replace(/^data:[^;]+;base64,/, '');
+      const buffer = Buffer.from(cleanedBase64, 'base64');
+      if (!buffer.length || buffer.length > MAX_UPLOAD_BYTES) {
+        return res
+          .status(400)
+          .json({ error: `File must be between 1 byte and ${Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))} MB.` });
+      }
+      if (!verifyMagicBytes(buffer, typeInfo.ext)) {
+        return res.status(400).json({ error: 'File content does not match the declared file type.' });
+      }
+
+      const safeScope = scope === 'protected' ? 'protected' : 'public';
+      const storageKey = await pickUniqueStorageKey(queryDb, slugBase || fileName || 'bna-document', typeInfo.ext);
+      const saved = await saveFileToDbStore(queryDb, {
+        storageKey,
+        scope: safeScope,
+        category: category || 'catalog',
+        originalName: fileName || storageKey,
+        mimeType: typeInfo.mime,
+        buffer,
+        uploadedByCode: req.user?.accountId || 'admin',
+      });
+      const publicUrl = safeScope === 'public' ? `/files/${storageKey}` : `/api/admin/files/${storageKey}`;
+      return res.json({
+        ok: true,
+        key: storageKey,
+        url: publicUrl,
+        fileName: storageKey,
+        mimeType: typeInfo.mime,
+        sizeBytes: saved.sizeBytes,
+        scope: safeScope,
+      });
+    } catch (err) {
+      console.error('admin file upload error:', err.message);
+      return res.status(500).json({ error: 'Failed to store uploaded file in database.' });
+    }
+  }
+);
+
+app.get('/api/admin/files/:slug', requireAdmin, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'Database is not connected.' });
+  const slug = String(req.params.slug || '').trim().toLowerCase();
+  if (!SAFE_FILE_SLUG_RE.test(slug)) {
+    return res.status(400).json({ error: 'Invalid file identifier.' });
+  }
+  try {
+    const found = await readFileFromDbStore(queryDb, slug, { publicOnly: false });
+    if (!found) return res.status(404).json({ error: 'File not found.' });
+    return sendStoredBufferWithRange(req, res, found.meta, found.data, {
+      isPublic: found.meta.scope === 'public',
+    });
+  } catch (err) {
+    console.error('admin file read error:', err.message);
+    return res.status(500).json({ error: 'Failed to read stored file.' });
+  }
+});
+
+app.get('/files/:slug', async (req, res) => {
+  if (!dbPool) return res.status(503).send('Database is temporarily unavailable.');
+  const slug = String(req.params.slug || '').trim().toLowerCase();
+  if (!SAFE_FILE_SLUG_RE.test(slug)) {
+    return res.status(404).send('Document not found.');
+  }
+  try {
+    const found = await readFileFromDbStore(queryDb, slug, { publicOnly: true });
+    if (!found) return res.status(404).send('Document not found.');
+    return sendStoredBufferWithRange(req, res, found.meta, found.data, { isPublic: true });
+  } catch (err) {
+    console.error('public file serve error:', err.message);
+    return res.status(500).send('Unable to load document.');
   }
 });
 
@@ -3144,11 +3284,78 @@ async function handleBnaAiRequest(req, res) {
 app.post('/api/bna-ai', handleBnaAiRequest);
 app.post('/api/ai/chat', handleBnaAiRequest);
 
+// ---------- Dynamic Live Sitemap XML (Includes All Public SEO Document PDFs & Grades) ----------
+app.get('/sitemap.xml', async (req, res) => {
+  if (!dbPool) {
+    const fallbackPath = path.resolve(DIST_DIR, 'sitemap.xml');
+    if (fallbackPath.startsWith(DIST_DIR + path.sep) && fs.existsSync(fallbackPath)) {
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      return res.sendFile(fallbackPath);
+    }
+    return res.status(503).send('Sitemap unavailable.');
+  }
+  try {
+    const settingsRows = await queryDb(
+      "SELECT setting_value FROM site_settings WHERE setting_key = 'site_domain' LIMIT 1"
+    ).catch(() => []);
+    const configuredDomain = String(settingsRows?.[0]?.setting_value || '').trim();
+    const requestOrigin = `${req.protocol}://${req.get('host')}`;
+    const baseUrl =
+      configuredDomain && /^https?:\/\//i.test(configuredDomain)
+        ? configuredDomain
+        : configuredDomain
+          ? `https://${configuredDomain}`
+          : APP_URL
+            ? APP_URL.split(',')[0].trim()
+            : requestOrigin;
+
+    const [blogPosts, ppRows, resRows, bpRows] = await Promise.all([
+      queryDb("SELECT slug, updated_at FROM blog_posts WHERE status = 'published' ORDER BY updated_at DESC").catch(
+        () => []
+      ),
+      queryDb(
+        "SELECT file_url, updated_at FROM past_papers WHERE status = 'ready' AND file_url IS NOT NULL AND file_url <> '' AND file_url NOT LIKE 'db://%'"
+      ).catch(() => []),
+      queryDb(
+        "SELECT preview_url, updated_at FROM resources WHERE status = 'ready' AND preview_url IS NOT NULL AND preview_url <> '' AND preview_url NOT LIKE 'db://%'"
+      ).catch(() => []),
+      queryDb(
+        "SELECT preview_url, updated_at FROM blueprints WHERE status = 'ready' AND preview_url IS NOT NULL AND preview_url <> '' AND preview_url NOT LIKE 'db://%'"
+      ).catch(() => []),
+    ]);
+
+    const fileUrls = [
+      ...(ppRows || []).map((r) => ({ url: r.file_url, updatedAt: r.updated_at, priority: '0.85' })),
+      ...(resRows || []).map((r) => ({ url: r.preview_url, updatedAt: r.updated_at, priority: '0.75' })),
+      ...(bpRows || []).map((r) => ({ url: r.preview_url, updatedAt: r.updated_at, priority: '0.75' })),
+    ];
+
+    const xml = buildSitemapXml({ baseUrl, blogPosts: blogPosts || [], fileUrls });
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=1800');
+    return res.send(xml);
+  } catch (err) {
+    console.error('dynamic sitemap error:', err.message);
+    const fallbackPath = path.resolve(DIST_DIR, 'sitemap.xml');
+    if (fallbackPath.startsWith(DIST_DIR + path.sep) && fs.existsSync(fallbackPath)) {
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      return res.sendFile(fallbackPath);
+    }
+    return res.status(500).send('Unable to generate sitemap.');
+  }
+});
+
 // ---------- Safe Static Dist Serving for Full-Stack Hostinger Deployment ----------
 if (fs.existsSync(DIST_DIR)) {
   app.use(express.static(DIST_DIR));
   app.use((req, res, next) => {
-    if (req.method !== 'GET' || req.path.startsWith('/api/')) return next();
+    if (
+      req.method !== 'GET' ||
+      req.path.startsWith('/api/') ||
+      req.path.startsWith('/files/')
+    ) {
+      return next();
+    }
     const indexPath = path.resolve(DIST_DIR, 'index.html');
     if (indexPath.startsWith(DIST_DIR + path.sep) && fs.existsSync(indexPath)) {
       return res.sendFile(indexPath);

@@ -436,12 +436,14 @@ function PastPapersArchive({ papers, resolvedUrls, selectedGrade, selectedCatego
           ) : (
             <div className="bna-pp-cards-grid">
               {filteredPapers.map((paper) => {
+                const publicFileUrl =
+                  paper.fileUrl && !paper.fileUrl.startsWith('db://') ? paper.fileUrl : '';
+                const publicAudioUrl =
+                  paper.audioUrl && !paper.audioUrl.startsWith('db://') ? paper.audioUrl : '';
                 const effectiveFileUrl =
-                  (paper.fileKey && resolvedUrls[paper.fileKey]) ||
-                  (paper.fileUrl?.startsWith('db://') ? '' : paper.fileUrl);
+                  publicFileUrl || (paper.fileKey && resolvedUrls[paper.fileKey]) || '';
                 const effectiveAudioUrl =
-                  (paper.audioKey && resolvedUrls[paper.audioKey]) ||
-                  (paper.audioUrl?.startsWith('db://') ? '' : paper.audioUrl);
+                  publicAudioUrl || (paper.audioKey && resolvedUrls[paper.audioKey]) || '';
                 const isAvailable =
                   (paper.status === 'available' || paper.status === 'ready') &&
                   Boolean(effectiveFileUrl);

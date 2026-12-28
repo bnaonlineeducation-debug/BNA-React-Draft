@@ -1673,6 +1673,64 @@ export async function syncDefaultCatalogToDb() {
   });
 }
 
+export function slugifySeoDocName(raw, fallback = 'bna-document') {
+  const cleaned = String(raw || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\.[^.]+$/, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 120)
+    .replace(/-+$/g, '');
+  return cleaned || fallback;
+}
+
+export function buildPastPaperSeoSlug(paper, suffix = '') {
+  const p = paper || {};
+  const catLabel = p.paperCategory === 'model' ? 'model-paper' : 'past-paper';
+  const parts = [p.board || 'akueb', p.grade, p.subject, p.year, p.paperType, catLabel, suffix]
+    .filter(Boolean)
+    .join(' ');
+  return slugifySeoDocName(parts, 'akueb-past-paper');
+}
+
+function readFileAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Could not read the selected file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function uploadCatalogFile(file, { slugBase, category = 'catalog', scope = 'public' } = {}) {
+  const dataBase64 = await readFileAsBase64(file);
+  return apiRequest('/api/admin/files/upload', {
+    method: 'POST',
+    body: JSON.stringify({
+      slugBase: slugifySeoDocName(slugBase || file?.name || 'bna-document'),
+      category,
+      scope,
+      fileName: file?.name || 'document.pdf',
+      mimeType: file?.type || '',
+      dataBase64,
+    }),
+  });
+}
+
+export async function fetchAdminProtectedFileBlobUrl(url) {
+  const session = getActiveSession();
+  const headers = session?.token ? { Authorization: `Bearer ${session.token}` } : {};
+  const res = await fetch(url, { headers });
+  if (!res.ok) {
+    throw new Error('Could not load protected PDF.');
+  }
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
+
 export async function saveCatalogPastPaper(paper) {
   try {
     const res = await apiRequest('/api/admin/catalog/past-papers', {

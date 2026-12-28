@@ -332,9 +332,10 @@ export default function Resources() {
 
                     <div className="bna-res-card-actions">
                       {(() => {
+                        const publicPreviewUrl =
+                          res.previewUrl && !res.previewUrl.startsWith('db://') ? res.previewUrl : '';
                         const effectivePreviewUrl =
-                          (res.previewKey && resolvedPreviews[res.previewKey]) ||
-                          (res.previewUrl && !res.previewUrl.startsWith('db://') ? res.previewUrl : '');
+                          publicPreviewUrl || (res.previewKey && resolvedPreviews[res.previewKey]) || '';
                         if (comingSoon || !effectivePreviewUrl) {
                           return (
                             <button type="button" className="bna-res-btn-preview is-disabled" disabled>
