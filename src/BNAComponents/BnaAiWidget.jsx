@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import BnaFormattedMessage from './BnaFormattedMessage';
+import BnaNexusLauncher, { NexusAvatar } from './BnaNexusMascot';
 import { getActiveSession } from '../utils/authSession';
 import { getSiteSettingsSync, SETTINGS_EVENT } from '../utils/bnaApi';
 import {
@@ -29,6 +30,7 @@ export default function BnaAiWidget({ pathname = '/' }) {
   const [isTyping, setIsTyping] = useState(false);
 
   const listEndRef = useRef(null);
+  const panelId = 'bna-ai-quick-panel';
 
   const activeSession =
     sessions.find((s) => s.id === activeId) || sessions[0] || createNewSession(currentPage.name);
@@ -121,11 +123,16 @@ export default function BnaAiWidget({ pathname = '/' }) {
   return (
     <div className="bna-ai-root">
       {isOpen && (
-        <section className="bna-ai-panel" aria-label="BNA AI Assistant">
+        <section
+          id={panelId}
+          className="bna-ai-panel"
+          role="dialog"
+          aria-label="BNA AI Assistant"
+        >
           <header className="bna-ai-header">
             <div className="bna-ai-brand">
-              <div className="bna-ai-avatar" aria-hidden="true">
-                <img className="bna-ai-logo" src="/assets/optimized/logo.webp" alt="BNA Logo" />
+              <div className="bna-ai-nexus-mini" aria-hidden="true">
+                <NexusAvatar isExcited={isTyping} size={46} />
                 <span className="bna-ai-online-dot"></span>
               </div>
               <div>
@@ -136,7 +143,8 @@ export default function BnaAiWidget({ pathname = '/' }) {
                   </span>
                 </div>
                 <p className="bna-ai-page-indicator">
-                  <i className="fa-regular fa-compass" aria-hidden="true"></i> {currentPage.name}
+                  <i className="fa-regular fa-compass" aria-hidden="true"></i>{' '}
+                  {isTyping ? 'Thinking...' : currentPage.name}
                 </p>
               </div>
             </div>
@@ -145,8 +153,8 @@ export default function BnaAiWidget({ pathname = '/' }) {
               <Link
                 to="/bna-ai"
                 className="bna-ai-icon-btn"
-                title="Open full AI workspace"
-                aria-label="Open full AI workspace"
+                title="Open full BNA AI Studio"
+                aria-label="Open full BNA AI Studio"
                 onClick={() => setIsOpen(false)}
               >
                 <i className="fa-solid fa-up-right-and-down-left-from-center" aria-hidden="true"></i>
@@ -155,8 +163,8 @@ export default function BnaAiWidget({ pathname = '/' }) {
                 type="button"
                 className="bna-ai-icon-btn is-danger"
                 onClick={handleDeleteChat}
-                title="Delete chat"
-                aria-label="Delete chat"
+                title="Clear chat"
+                aria-label="Clear chat"
               >
                 <i className="fa-solid fa-trash-can" aria-hidden="true"></i>
               </button>
@@ -172,7 +180,6 @@ export default function BnaAiWidget({ pathname = '/' }) {
             </div>
           </header>
 
-          {/* CTA Strip to /bna-ai */}
           <div className="bna-ai-cta-strip">
             <span>
               {identity.role === 'guest'
@@ -192,7 +199,7 @@ export default function BnaAiWidget({ pathname = '/' }) {
               >
                 {msg.role === 'assistant' && (
                   <span className="bna-ai-mini-avatar" aria-hidden="true">
-                    <i className="fa-solid fa-wand-magic-sparkles"></i>
+                    <span className="bna-nexus-dot-glyph">✦</span>
                   </span>
                 )}
                 <div className="bna-ai-bubble">
@@ -208,7 +215,7 @@ export default function BnaAiWidget({ pathname = '/' }) {
             {isTyping && (
               <div className="bna-ai-msg-row is-ai">
                 <span className="bna-ai-mini-avatar" aria-hidden="true">
-                  <i className="fa-solid fa-wand-magic-sparkles"></i>
+                  <span className="bna-nexus-dot-glyph">✦</span>
                 </span>
                 <div className="bna-ai-bubble bna-ai-typing">
                   <span></span>
@@ -239,7 +246,7 @@ export default function BnaAiWidget({ pathname = '/' }) {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={`Ask about ${currentPage.name}...`}
+              placeholder={`Ask BNA about ${currentPage.name}...`}
               aria-label="Message BNA AI"
             />
             <button
@@ -254,22 +261,12 @@ export default function BnaAiWidget({ pathname = '/' }) {
         </section>
       )}
 
-      <button
-        type="button"
-        className={`bna-ai-fab ${isOpen ? 'is-open' : ''}`}
+      <BnaNexusLauncher
+        isOpen={isOpen}
+        controlsId={panelId}
+        subtitle={identity.role === 'guest' ? 'Ask BNA' : identity.shortBadge}
         onClick={() => setIsOpen((prev) => !prev)}
-        aria-expanded={isOpen}
-        aria-label={isOpen ? 'Close BNA AI' : 'Open BNA AI'}
-      >
-        <span className="bna-ai-fab-ring" aria-hidden="true"></span>
-        <span className="bna-ai-fab-icon" aria-hidden="true">
-          <i className={`fa-solid ${isOpen ? 'fa-chevron-down' : 'fa-wand-magic-sparkles'}`}></i>
-        </span>
-        <span className="bna-ai-fab-text">
-          <strong>BNA AI</strong>
-          <small>{identity.role === 'guest' ? 'Ask Academy AI' : identity.label}</small>
-        </span>
-      </button>
+      />
     </div>
   );
 }

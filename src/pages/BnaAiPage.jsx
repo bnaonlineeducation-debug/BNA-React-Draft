@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
 import BnaFormattedMessage from '../BNAComponents/BnaFormattedMessage';
+import { NexusAvatar } from '../BNAComponents/BnaNexusMascot';
 import { getActiveSession } from '../utils/authSession';
 import {
   loadChatSessions,
@@ -17,6 +18,7 @@ const BNA_NAV_LINKS = [
   { label: 'Home', to: '/' },
   { label: 'Courses', to: '/courses' },
   { label: 'Programs', to: '/programs' },
+  { label: 'Past Papers', to: '/past-papers' },
   { label: 'Account', to: '/account' },
 ];
 
@@ -27,7 +29,9 @@ export default function BnaAiPage() {
   const [activeId, setActiveId] = useState(() => loadChatSessions('BNA AI Studio')[0].id);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(
+    () => (typeof window !== 'undefined' ? window.innerWidth > 768 : true)
+  );
 
   // Rename state
   const [editingId, setEditingId] = useState(null);
@@ -35,6 +39,7 @@ export default function BnaAiPage() {
 
   const endRef = useRef(null);
   const threadRef = useRef(null);
+  const heroExcitement = useRef(false);
   const [authSession] = useState(() => getActiveSession());
   const identity = formatSessionIdentity(authSession);
   const starterCards = getRoleStarterCards(authSession);
@@ -50,7 +55,7 @@ export default function BnaAiPage() {
 
   const activeMsgCount = activeSession.messages.length;
 
-  // Reset scroll position to top when switching chats or reloading the page
+  // Reset scroll position when switching chats
   useEffect(() => {
     if (threadRef.current) {
       threadRef.current.scrollTop = 0;
@@ -59,7 +64,7 @@ export default function BnaAiPage() {
     prevMsgCountRef.current = activeMsgCount;
   }, [activeSession.id, activeMsgCount]);
 
-  // Only scroll to bottom when new messages arrive or typing starts
+  // Smoothly scroll to latest message when replying
   useEffect(() => {
     if (activeSession.messages.length > prevMsgCountRef.current || isTyping) {
       endRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -67,12 +72,22 @@ export default function BnaAiPage() {
     prevMsgCountRef.current = activeSession.messages.length;
   }, [activeSession.messages, isTyping]);
 
+  function handleSelectSession(sessionId) {
+    setActiveId(sessionId);
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+      setSidebarOpen(false);
+    }
+  }
+
   function handleNewChat() {
     const fresh = createNewSession('BNA AI Studio');
     setSessions((prev) => [fresh, ...prev]);
     setActiveId(fresh.id);
     setEditingId(null);
     setInput('');
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+      setSidebarOpen(false);
+    }
   }
 
   function startRename(session, e) {
@@ -112,7 +127,7 @@ export default function BnaAiPage() {
   function tryHandleNavCommand(text) {
     const lower = text.toLowerCase().trim();
     const navMatch = lower.match(
-      /^(?:open|go to|take me to|visit)\s+(home|courses|programs|account)(?:\s+page)?$/
+      /^(?:open|go to|take me to|visit)\s+(home|courses|programs|past papers|account)(?:\s+page)?$/
     );
     if (!navMatch) return false;
 
@@ -120,6 +135,7 @@ export default function BnaAiPage() {
       home: '/',
       courses: '/courses',
       programs: '/programs',
+      'past papers': '/past-papers',
       account: '/account',
     };
 
@@ -190,9 +206,25 @@ export default function BnaAiPage() {
     }
   }
 
+  const exciteHero = () => {
+    heroExcitement.current = true;
+  };
+  const relaxHero = () => {
+    heroExcitement.current = false;
+  };
+
   return (
     <main className="bna-studio-page">
-      {/* History Sidebar */}
+      {/* Mobile backdrop when sidebar drawer is open */}
+      {sidebarOpen && (
+        <div
+          className="bna-studio-backdrop"
+          aria-hidden="true"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* Obsidian History Sidebar */}
       <aside className={`bna-studio-sidebar ${sidebarOpen ? 'is-open' : 'is-collapsed'}`}>
         <div className="bna-studio-sidebar-top">
           <button
@@ -220,7 +252,7 @@ export default function BnaAiPage() {
 
         {sidebarOpen && (
           <>
-            <div className="bna-studio-history-label">Chat History</div>
+            <div className="bna-studio-history-label">Conversations</div>
             <div className="bna-studio-history-list">
               {sessions.map((session) => {
                 const isSelected = session.id === activeSession.id;
@@ -232,12 +264,12 @@ export default function BnaAiPage() {
                     role="button"
                     tabIndex={0}
                     className={`bna-studio-history-item ${isSelected ? 'is-active' : ''}`}
-                    onClick={() => !isEditing && setActiveId(session.id)}
+                    onClick={() => !isEditing && handleSelectSession(session.id)}
                     onDoubleClick={(e) => startRename(session, e)}
                     onKeyDown={(e) => {
                       if (!isEditing && (e.key === 'Enter' || e.key === ' ')) {
                         e.preventDefault();
-                        setActiveId(session.id);
+                        handleSelectSession(session.id);
                       }
                     }}
                   >
@@ -287,6 +319,20 @@ export default function BnaAiPage() {
                 );
               })}
             </div>
+
+            <div className="bna-studio-sidebar-foot">
+              <div className="bna-studio-id-card">
+                <span className="bna-studio-id-badge">{identity.shortBadge}</span>
+                <div>
+                  <strong>{identity.role === 'guest' ? 'Guest Mode' : identity.label}</strong>
+                  <small>Brilliance Nexus Studio</small>
+                </div>
+              </div>
+              <Link to="/" className="bna-studio-foot-home">
+                <i className="fa-solid fa-arrow-left" aria-hidden="true"></i>
+                <span>Back to BNA Site</span>
+              </Link>
+            </div>
           </>
         )}
       </aside>
@@ -295,36 +341,51 @@ export default function BnaAiPage() {
       <section className="bna-studio-main" aria-label="BNA AI Studio Workspace">
         <header className="bna-studio-topbar">
           <div className="bna-studio-topbar-left">
+            <button
+              type="button"
+              className="bna-studio-mobile-menu"
+              onClick={() => setSidebarOpen((v) => !v)}
+              aria-label="Open chat history"
+            >
+              <i className="fa-solid fa-bars" aria-hidden="true"></i>
+            </button>
+
             <div className="bna-studio-brand-corner">
-              <img
-                src="/assets/optimized/logo.webp"
-                alt="Brilliance Nexus Academy Logo"
-                className="bna-studio-logo"
-              />
+              <NexusAvatar isExcited={isTyping} size={44} />
+              <span className="bna-studio-brand-sep" aria-hidden="true" />
               <div className="bna-studio-brand-text">
                 <h1>BNA AI</h1>
-                <span>{identity.role === 'guest' ? 'Guest Mode · Sign in for ID help' : identity.label}</span>
+                <span>
+                  {isTyping
+                    ? 'Thinking through your question...'
+                    : identity.role === 'guest'
+                      ? 'Ask BNA · Guest Mode'
+                      : `Ask BNA · ${identity.label}`}
+                </span>
               </div>
             </div>
-            <Link to="/" className="bna-studio-back-link">
-              <i className="fa-solid fa-arrow-left" aria-hidden="true"></i> BNA Site
-            </Link>
           </div>
 
           <div className="bna-studio-topbar-actions">
+            <Link to="/" className="bna-studio-back-link">
+              <i className="fa-solid fa-arrow-left" aria-hidden="true"></i>
+              <span>BNA Site</span>
+            </Link>
             <button
               type="button"
               className="bna-studio-rename-active"
               onClick={(e) => startRename(activeSession, e)}
             >
-              <i className="fa-solid fa-pen" aria-hidden="true"></i> Rename
+              <i className="fa-solid fa-pen" aria-hidden="true"></i>
+              <span>Rename</span>
             </button>
             <button
               type="button"
               className="bna-studio-delete-active"
               onClick={() => handleDeleteSession(activeSession.id)}
             >
-              <i className="fa-solid fa-trash-can" aria-hidden="true"></i> Delete Chat
+              <i className="fa-solid fa-trash-can" aria-hidden="true"></i>
+              <span>Delete</span>
             </button>
           </div>
         </header>
@@ -333,10 +394,18 @@ export default function BnaAiPage() {
           <div className="bna-studio-thread-inner">
             {activeSession.messages.length <= 1 && (
               <div className="bna-studio-hero">
-                <h2>What are we working on today?</h2>
+                <div
+                  className="bna-studio-hero-mascot"
+                  onPointerEnter={exciteHero}
+                  onPointerLeave={relaxHero}
+                >
+                  <NexusAvatar excitement={heroExcitement} isExcited={isTyping} size={184} />
+                </div>
+                <div className="bna-studio-hero-eyebrow">BNA AI &bull; INTERACTIVE STUDIO</div>
+                <h2>Meet your Nexus.</h2>
                 <p>
-                  Ask step-by-step science or math questions, draft study guides, or explore BNA
-                  resources. You can also say &ldquo;open courses&rdquo; or &ldquo;go to programs&rdquo;.
+                  Ask step-by-step Physics, Chemistry, or Mathematics questions, draft revision
+                  guides, or say &ldquo;open courses&rdquo; or &ldquo;go to past papers&rdquo;.
                 </p>
                 <div className="bna-studio-starter-grid">
                   {starterCards.map((card) => (
@@ -344,6 +413,8 @@ export default function BnaAiPage() {
                       key={card.title}
                       type="button"
                       className="bna-studio-starter-card"
+                      onPointerEnter={exciteHero}
+                      onPointerLeave={relaxHero}
                       onClick={() => sendPrompt(card.prompt)}
                     >
                       <strong>{card.title}</strong>
@@ -361,7 +432,7 @@ export default function BnaAiPage() {
               >
                 <div className="bna-studio-msg-avatar" aria-hidden="true">
                   {msg.role === 'assistant' ? (
-                    <i className="fa-solid fa-wand-magic-sparkles"></i>
+                    <span className="bna-nexus-dot-glyph">✦</span>
                   ) : (
                     <i className="fa-solid fa-user"></i>
                   )}
@@ -378,8 +449,8 @@ export default function BnaAiPage() {
 
             {isTyping && (
               <div className="bna-studio-msg is-ai">
-                <div className="bna-studio-msg-avatar" aria-hidden="true">
-                  <i className="fa-solid fa-wand-magic-sparkles"></i>
+                <div className="bna-studio-msg-avatar is-live" aria-hidden="true">
+                  <NexusAvatar isExcited size={36} />
                 </div>
                 <div className="bna-studio-msg-body">
                   <div className="bna-ai-typing">
@@ -396,7 +467,7 @@ export default function BnaAiPage() {
 
         <form className="bna-studio-composer-wrap" onSubmit={handleFormSubmit}>
           <div className="bna-studio-quick-nav" aria-label="Explore Brilliance Nexus Academy">
-            <span>Explore BNA:</span>
+            <span>Explore BNA</span>
             {BNA_NAV_LINKS.map((item) => (
               <Link key={item.to} to={item.to} className="bna-studio-nav-pill">
                 {item.label}
@@ -405,12 +476,15 @@ export default function BnaAiPage() {
           </div>
 
           <div className="bna-studio-composer">
+            <span className="bna-studio-composer-lead" aria-hidden="true">
+              ✦
+            </span>
             <textarea
-              rows={2}
+              rows={1}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Message BNA AI... (Press Enter to send, Shift+Enter for new line)"
+              placeholder="Ask BNA Nexus anything... (Enter to send, Shift+Enter for new line)"
               aria-label="Message BNA AI"
             />
             <button
@@ -423,8 +497,8 @@ export default function BnaAiPage() {
             </button>
           </div>
           <p className="bna-studio-disclaimer">
-            BNA AI supports Brilliance Nexus Academy study &amp; teaching workflows. Always verify
-            exam answers against official AKU-EB syllabi.
+            BNA AI supports Brilliance Nexus Academy study &amp; teaching workflows. Verify exam
+            answers against official AKU-EB syllabi.
           </p>
         </form>
       </section>
