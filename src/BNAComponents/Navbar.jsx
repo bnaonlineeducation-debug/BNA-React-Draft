@@ -143,7 +143,8 @@ export default function Navbar() {
     user?.email?.split('@')[0] ||
     user?.accountId ||
     'BNA Member';
-  const shortName = fullName.length > 16 ? fullName.split(/\s+/)[0] : fullName;
+  const firstWord = fullName.split(/\s+/)[0] || fullName;
+  const shortName = firstWord.length > 12 ? `${firstWord.slice(0, 11)}…` : firstWord;
   const initials = getInitials(fullName);
   const avatarSrc = !avatarFailed
     ? user?.avatarUrl || user?.photoUrl || user?.profilePicture || ''
@@ -219,6 +220,7 @@ export default function Navbar() {
                   aria-haspopup="menu"
                   aria-expanded={isProfileOpen}
                   aria-label={`Account menu for ${fullName}`}
+                  title={fullName}
                   onClick={() => setIsProfileOpen((prev) => !prev)}
                 >
                   <span className="bna-profile-avatar" aria-hidden="true">

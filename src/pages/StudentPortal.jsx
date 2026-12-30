@@ -806,8 +806,31 @@ export default function StudentPortal() {
       ? Math.round((Object.keys(quizAnswers).length / activeQuizRun.quiz.questions.length) * 100)
       : 0;
 
+  const studentNavGroups = [
+    {
+      label: 'Workspace',
+      items: [
+        { id: 'overview', label: 'Overview', icon: 'fa-house' },
+        { id: 'reports', label: 'Test Reports', icon: 'fa-file-lines', count: reportSummary.totalCount },
+        { id: 'assignments', label: 'Assignments', icon: 'fa-list-check', count: scopedAssignments.length },
+      ],
+    },
+    {
+      label: 'Learning',
+      items: [
+        { id: 'quizzes', label: 'Quizzes & Results', icon: 'fa-stopwatch', count: scopedQuizzes.length },
+        { id: 'attendance', label: 'Attendance', icon: 'fa-calendar-check', count: `${stats.attPct}%` },
+        { id: 'materials', label: 'Study Materials', icon: 'fa-book-open', count: scopedMaterials.length },
+      ],
+    },
+  ];
+  const activeStudentNav =
+    studentNavGroups
+      .flatMap((g) => g.items.map((item) => ({ ...item, group: g.label })))
+      .find((item) => item.id === activeTab) || { group: 'Workspace', label: 'Overview' };
+
   return (
-    <main className="bna-p-page">
+    <main className="bna-p-page is-sidebar-layout bna-portal-sidebar-page">
       {toast && (
         <div className="bna-p-toast" role="status">
           <i className="fa-solid fa-circle-check" aria-hidden="true"></i>
@@ -815,8 +838,77 @@ export default function StudentPortal() {
         </div>
       )}
 
+      <div className="bna-admin-shell bna-portal-sidebar-layout">
+        {/* Desktop Left Sidebar Navigation (Hidden on mobile <= 1120px) */}
+        <aside className="bna-admin-sidebar" aria-label="Student Navigation">
+          <div className="bna-sidebar-brand">
+            <strong>BNA Student</strong>
+            <span>Learning Workspace</span>
+          </div>
+
+          {studentNavGroups.map((group) => (
+            <div key={group.label} className="bna-sidebar-group">
+              <div className="bna-sidebar-label">{group.label}</div>
+              {group.items.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`bna-sidebar-link ${activeTab === item.id ? 'is-active' : ''}`}
+                  onClick={() => setActiveTab(item.id)}
+                >
+                  <span className="bna-sidebar-link-main">
+                    <i className={`fa-solid ${item.icon}`} aria-hidden="true"></i>
+                    <span>{item.label}</span>
+                  </span>
+                  {item.count !== undefined && <span className="bna-sidebar-count">{item.count}</span>}
+                </button>
+              ))}
+            </div>
+          ))}
+
+          <div className="bna-sidebar-foot">
+            <div className="bna-sidebar-user">
+              Signed in as
+              <strong>{session.fullName || session.accountId}</strong>
+              <span className="bna-sidebar-user-id">{session.accountId}</span>
+            </div>
+            <button
+              type="button"
+              className="bna-btn bna-btn-gold"
+              onClick={() => {
+                clearActiveSession();
+                navigate('/account');
+              }}
+            >
+              <i className="fa-solid fa-right-from-bracket" aria-hidden="true"></i> Sign Out
+            </button>
+          </div>
+        </aside>
+
+        {/* Main Workspace Viewport */}
+        <div className="bna-admin-main">
+          <header className="bna-admin-topbar no-print">
+            <div className="bna-breadcrumb">
+              <span>{activeStudentNav.group}</span>
+              <span aria-hidden="true">/</span>
+              <strong>{activeStudentNav.label}</strong>
+              {activeClassObj?.class_code && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="bna-mono">{activeClassObj.class_code}</span>
+                </>
+              )}
+            </div>
+            <div className="bna-meta-line">
+              <span className="bna-mono">{session.accountId}</span>
+              <span className="bna-meta-sep">·</span>
+              <span>{session.fullName}</span>
+            </div>
+          </header>
+
+          <div className="bna-admin-content">
       <div className="bna-p-container">
-        <div className="bna-toolbar">
+        <div className="bna-toolbar bna-portal-mobile-toolbar">
           <div className="bna-meta-line">
             <span>Student Portal</span>
             <span className="bna-meta-sep">·</span>
@@ -979,8 +1071,8 @@ export default function StudentPortal() {
           </div>
         )}
 
-        {/* Navigation Tabs */}
-        <nav className="bna-tabs-bar no-print" aria-label="Student Sections">
+        {/* Navigation Tabs (Mobile/Tablet view; Desktop uses left sidebar) */}
+        <nav className="bna-tabs-bar no-print bna-portal-mobile-tabs" aria-label="Student Sections">
           {[
             { id: 'overview', label: 'Overview' },
             { id: 'reports', label: 'Test Reports', count: reportSummary.totalCount },
@@ -2153,6 +2245,9 @@ export default function StudentPortal() {
             </div>
           </section>
         )}
+      </div>
+          </div>
+        </div>
       </div>
 
       {/* PRE-START QUIZ BRIEFING MODAL */}

@@ -207,6 +207,7 @@ export default function Enrollment() {
   const [stepError, setStepError] = useState('');
   const [submittedRecord, setSubmittedRecord] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [mobileStepsOpen, setMobileStepsOpen] = useState(false);
 
   function updateField(name, value) {
     setFormData((prev) => ({ ...prev, [name]: value }));
@@ -316,6 +317,7 @@ export default function Enrollment() {
       return;
     }
     setStepError('');
+    setMobileStepsOpen(false);
     setCurrentStep((prev) => Math.min(STEPS.length - 1, prev + 1));
     const formEl = document.getElementById('bna-enrollment-workbench');
     if (formEl) formEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -323,6 +325,7 @@ export default function Enrollment() {
 
   function handlePrevStep() {
     setStepError('');
+    setMobileStepsOpen(false);
     setCurrentStep((prev) => Math.max(0, prev - 1));
   }
 
@@ -377,6 +380,7 @@ export default function Enrollment() {
     setSubmittedRecord(null);
     setCurrentStep(0);
     setStepError('');
+    setMobileStepsOpen(false);
   }
 
   const activeStepMeta = STEPS[currentStep];
@@ -534,7 +538,101 @@ export default function Enrollment() {
             </div>
           ) : (
             <div className="bna-enr-sheet">
-              {/* Left 01-09 Stepper Sidebar */}
+              {/* Mobile-Only Compact Wizard Header (Hidden on Desktop) */}
+              <div className="bna-enr-mobile-stepper" aria-label="Mobile application progress">
+                <div className="bna-enr-ms-top">
+                  <div className="bna-enr-ms-title-wrap">
+                    <span className="bna-enr-ms-badge">{activeStepMeta.num}</span>
+                    <div className="bna-enr-ms-copy">
+                      <small>STEP {activeStepMeta.num} OF 09</small>
+                      <strong>{activeStepMeta.title}</strong>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className={`bna-enr-ms-toggle ${mobileStepsOpen ? 'is-open' : ''}`}
+                    aria-expanded={mobileStepsOpen}
+                    aria-controls="bna-enr-ms-drawer"
+                    onClick={() => setMobileStepsOpen((prev) => !prev)}
+                  >
+                    <span>Steps</span>
+                    <i className="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                  </button>
+                </div>
+
+                <div className="bna-enr-ms-progress-track" aria-hidden="true">
+                  <span
+                    className="bna-enr-ms-progress-fill"
+                    style={{ width: `${Math.round(((currentStep + 1) / STEPS.length) * 100)}%` }}
+                  />
+                </div>
+
+                <div className="bna-enr-ms-chips" role="tablist" aria-label="Jump to completed step">
+                  {STEPS.map((st, idx) => {
+                    const isCurrent = idx === currentStep;
+                    const isDone = idx < currentStep;
+                    const isLocked = idx > currentStep;
+                    return (
+                      <button
+                        key={st.num}
+                        type="button"
+                        role="tab"
+                        aria-selected={isCurrent}
+                        disabled={isLocked}
+                        className={`bna-enr-ms-chip ${isCurrent ? 'is-current' : ''} ${
+                          isDone ? 'is-done' : ''
+                        }`}
+                        onClick={() => {
+                          if (!isLocked) {
+                            setStepError('');
+                            setCurrentStep(idx);
+                            setMobileStepsOpen(false);
+                          }
+                        }}
+                        aria-label={`Step ${st.num}: ${st.title}`}
+                      >
+                        {isDone ? <i className="fa-solid fa-check" aria-hidden="true"></i> : st.num}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {mobileStepsOpen && (
+                  <ol id="bna-enr-ms-drawer" className="bna-enr-ms-drawer">
+                    {STEPS.map((st, idx) => {
+                      const isCurrent = idx === currentStep;
+                      const isDone = idx < currentStep;
+                      const isLocked = idx > currentStep;
+                      return (
+                        <li key={st.num}>
+                          <button
+                            type="button"
+                            disabled={isLocked}
+                            className={`bna-enr-ms-row ${isCurrent ? 'is-current' : ''} ${
+                              isDone ? 'is-done' : ''
+                            }`}
+                            onClick={() => {
+                              if (!isLocked) {
+                                setStepError('');
+                                setCurrentStep(idx);
+                                setMobileStepsOpen(false);
+                              }
+                            }}
+                          >
+                            <span className="bna-enr-ms-row-num">
+                              {isDone ? <i className="fa-solid fa-check" aria-hidden="true"></i> : st.num}
+                            </span>
+                            <span className="bna-enr-ms-row-title">{st.title}</span>
+                            {isCurrent && <small className="bna-enr-ms-row-tag">Current</small>}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </div>
+
+              {/* Left 01-09 Stepper Sidebar (Desktop) */}
               <aside className="bna-enr-sidebar" aria-label="9-Step Application Progress">
                 <div className="bna-enr-sidebar-head">
                   <span>APPLICATION STEPS</span>
@@ -1161,10 +1259,12 @@ export default function Enrollment() {
                       className="bna-enr-btn-back"
                       onClick={handlePrevStep}
                     >
-                      <i className="fa-solid fa-arrow-left" aria-hidden="true"></i> Previous Step
+                      <i className="fa-solid fa-arrow-left" aria-hidden="true"></i>
+                      <span className="bna-enr-desktop-txt"> Previous Step</span>
+                      <span className="bna-enr-mobile-txt"> Back</span>
                     </button>
                   ) : (
-                    <span></span>
+                    <span className="bna-enr-nav-spacer"></span>
                   )}
 
                   {currentStep < STEPS.length - 1 ? (
@@ -1173,7 +1273,12 @@ export default function Enrollment() {
                       className="bna-enr-btn-next"
                       onClick={handleNextStep}
                     >
-                      Save &amp; Continue to Step {STEPS[currentStep + 1].num}{' '}
+                      <span className="bna-enr-desktop-txt">
+                        Save &amp; Continue to Step {STEPS[currentStep + 1].num}
+                      </span>
+                      <span className="bna-enr-mobile-txt">
+                        Continue ({STEPS[currentStep + 1].num}/09)
+                      </span>{' '}
                       <i className="fa-solid fa-arrow-right" aria-hidden="true"></i>
                     </button>
                   ) : (
@@ -1187,6 +1292,29 @@ export default function Enrollment() {
                   )}
                 </div>
               </form>
+
+              {/* Mobile-Only Compact Help Bar (Hidden on Desktop) */}
+              <div className="bna-enr-mobile-help">
+                <div className="bna-enr-mobile-help-head">
+                  <span className="bna-enr-mobile-help-icon" aria-hidden="true">
+                    <i className="fa-solid fa-headset"></i>
+                  </span>
+                  <div>
+                    <strong>Need help with your application?</strong>
+                    <small>Reach the BNA admissions desk anytime.</small>
+                  </div>
+                </div>
+                <div className="bna-enr-mobile-help-links">
+                  <a href="tel:03162527814">
+                    <i className="fa-solid fa-phone" aria-hidden="true"></i>
+                    <span>0316-2527814</span>
+                  </a>
+                  <a href="mailto:info@bnaacademy.com">
+                    <i className="fa-regular fa-envelope" aria-hidden="true"></i>
+                    <span>info@bnaacademy.com</span>
+                  </a>
+                </div>
+              </div>
             </div>
           )}
         </div>

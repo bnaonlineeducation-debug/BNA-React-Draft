@@ -4271,4 +4271,127 @@ button.bna-kpi-pro-card:hover {
   }
 }
 
+/* ==========================================================================
+   TEACHER & STUDENT PORTALS — DESKTOP LEFT SIDEBAR (> 1120px)
+   On mobile/tablet (<= 1120px), restores the exact original toolbar & tabs.
+   ========================================================================== */
+.bna-sidebar-user-id {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--p-font-mono);
+  font-size: 0.7rem;
+  color: #94a3b8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
+.bna-sidebar-count.is-alert {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.bna-portal-sidebar-layout .bna-admin-main {
+  min-width: 0;
+  overflow-x: clip;
+}
+
+.bna-portal-sidebar-layout .bna-admin-content {
+  padding: 24px 28px 64px;
+  min-width: 0;
+}
+
+.bna-portal-sidebar-layout .bna-p-container {
+  max-width: 1240px;
+  width: 100%;
+  min-width: 0;
+  margin: 0 auto;
+  gap: 22px;
+}
+
+/* Prevent broken or clipped headings, paragraphs, and charts inside the sidebar column */
+.bna-portal-sidebar-layout .bna-studio-hero-body > div:first-child,
+.bna-portal-sidebar-layout .bna-report-header-copy > div:first-child,
+.bna-portal-sidebar-layout .bna-surface,
+.bna-portal-sidebar-layout .bna-surface-flush {
+  min-width: 0;
+}
+
+.bna-portal-sidebar-layout .bna-studio-hero-title {
+  font-size: clamp(1.5rem, 2.2vw, 2.05rem);
+  line-height: 1.18;
+  overflow-wrap: break-word;
+}
+
+.bna-portal-sidebar-layout .bna-studio-hero-sub {
+  max-width: 66ch;
+  line-height: 1.55;
+  overflow-wrap: break-word;
+}
+
+.bna-portal-sidebar-layout .bna-surface-head h2,
+.bna-portal-sidebar-layout .bna-surface-head h3,
+.bna-portal-sidebar-layout .bna-surface-head p {
+  overflow-wrap: break-word;
+}
+
+/* Keep SVG/Recharts containers safely bounded without clipping labels */
+.bna-portal-sidebar-layout .recharts-responsive-container,
+.bna-portal-sidebar-layout .bna-chart-wrap,
+.bna-portal-sidebar-layout .bna-chart-card {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Desktop: hide duplicate mobile toolbar & horizontal tab bar */
+@media (min-width: 1121px) {
+  .bna-portal-sidebar-layout .bna-portal-mobile-toolbar,
+  .bna-portal-sidebar-layout .bna-portal-mobile-tabs {
+    display: none;
+  }
+}
+
+/* Mobile & Tablet: keep the exact original portal view untouched */
+@media (max-width: 1120px) {
+  .bna-p-page.is-sidebar-layout.bna-portal-sidebar-page {
+    padding: 20px 24px 64px;
+  }
+
+  .bna-portal-sidebar-layout {
+    display: block;
+    min-height: 0;
+  }
+
+  .bna-portal-sidebar-layout > .bna-admin-sidebar,
+  .bna-portal-sidebar-layout > .bna-admin-main > .bna-admin-topbar {
+    display: none;
+  }
+
+  .bna-portal-sidebar-layout .bna-admin-content {
+    padding: 0;
+  }
+
+  .bna-portal-sidebar-layout .bna-p-container {
+    max-width: 1360px;
+    gap: 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .bna-p-page.is-sidebar-layout.bna-portal-sidebar-page {
+    padding: 12px 12px 48px;
+  }
+
+  .bna-portal-sidebar-layout .bna-p-container {
+    gap: 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  .bna-p-page.is-sidebar-layout.bna-portal-sidebar-page {
+    padding: 10px 10px 44px;
+  }
+}

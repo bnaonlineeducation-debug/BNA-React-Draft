@@ -773,8 +773,38 @@ export default function TeacherPortal() {
     showToast('Test marks published to student dashboards.');
   }
 
+  const teacherNavGroups = [
+    {
+      label: 'Classroom',
+      items: [
+        { id: 'stream', label: 'Stream', icon: 'fa-bolt', count: streamActivity.length },
+        {
+          id: 'alerts',
+          label: 'Out-of-Track Alerts',
+          icon: 'fa-triangle-exclamation',
+          count: outOfTrackStudents.length,
+          isAlert: outOfTrackStudents.length > 0,
+        },
+        { id: 'assignments', label: 'Assignments', icon: 'fa-list-check', count: classAssignments.length },
+        { id: 'materials', label: 'Materials History', icon: 'fa-book-open', count: classMaterials.length },
+      ],
+    },
+    {
+      label: 'Assessment',
+      items: [
+        { id: 'quizzes', label: 'Quizzes & Results', icon: 'fa-stopwatch', count: classQuizzes.length },
+        { id: 'attendance', label: 'Attendance', icon: 'fa-calendar-check', count: classRoster.length },
+        { id: 'history', label: 'History & Marks', icon: 'fa-chart-line', count: classMarks.length },
+      ],
+    },
+  ];
+  const activeTeacherNav =
+    teacherNavGroups
+      .flatMap((g) => g.items.map((item) => ({ ...item, group: g.label })))
+      .find((item) => item.id === activeTab) || { group: 'Classroom', label: 'Stream' };
+
   return (
-    <main className="bna-p-page">
+    <main className="bna-p-page is-sidebar-layout bna-portal-sidebar-page">
       {toast && (
         <div className="bna-p-toast" role="status">
           <i className="fa-solid fa-circle-check" aria-hidden="true"></i>
@@ -782,9 +812,81 @@ export default function TeacherPortal() {
         </div>
       )}
 
+      <div className="bna-admin-shell bna-portal-sidebar-layout">
+        {/* Desktop Left Sidebar Navigation (Hidden on mobile <= 1120px) */}
+        <aside className="bna-admin-sidebar" aria-label="Teacher Navigation">
+          <div className="bna-sidebar-brand">
+            <strong>BNA Faculty</strong>
+            <span>Teacher Workspace</span>
+          </div>
+
+          {teacherNavGroups.map((group) => (
+            <div key={group.label} className="bna-sidebar-group">
+              <div className="bna-sidebar-label">{group.label}</div>
+              {group.items.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={workspace.classes.length === 0}
+                  className={`bna-sidebar-link ${activeTab === item.id ? 'is-active' : ''}`}
+                  onClick={() => setActiveTab(item.id)}
+                >
+                  <span className="bna-sidebar-link-main">
+                    <i className={`fa-solid ${item.icon}`} aria-hidden="true"></i>
+                    <span>{item.label}</span>
+                  </span>
+                  <span className={`bna-sidebar-count ${item.isAlert ? 'is-alert' : ''}`}>
+                    {item.count}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ))}
+
+          <div className="bna-sidebar-foot">
+            <div className="bna-sidebar-user">
+              Signed in as
+              <strong>{session.fullName || session.accountId}</strong>
+              <span className="bna-sidebar-user-id">{session.accountId}</span>
+            </div>
+            <button
+              type="button"
+              className="bna-btn bna-btn-gold"
+              onClick={() => {
+                clearActiveSession();
+                navigate('/account');
+              }}
+            >
+              <i className="fa-solid fa-right-from-bracket" aria-hidden="true"></i> Sign Out
+            </button>
+          </div>
+        </aside>
+
+        {/* Main Workspace Viewport */}
+        <div className="bna-admin-main">
+          <header className="bna-admin-topbar">
+            <div className="bna-breadcrumb">
+              <span>{activeTeacherNav.group}</span>
+              <span aria-hidden="true">/</span>
+              <strong>{activeTeacherNav.label}</strong>
+              {activeClass?.class_code && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="bna-mono">{activeClass.class_code}</span>
+                </>
+              )}
+            </div>
+            <div className="bna-meta-line">
+              <span className="bna-mono">{session.accountId}</span>
+              <span className="bna-meta-sep">·</span>
+              <span>{session.fullName}</span>
+            </div>
+          </header>
+
+          <div className="bna-admin-content">
       <div className="bna-p-container">
-        {/* Top Row: Faculty Identity + Sign Out */}
-        <div className="bna-toolbar">
+        {/* Top Row: Faculty Identity + Sign Out (Mobile/Tablet view) */}
+        <div className="bna-toolbar bna-portal-mobile-toolbar">
           <div>
             <div className="bna-meta-line">
               <span>Faculty Workspace</span>
@@ -963,8 +1065,8 @@ export default function TeacherPortal() {
               </div>
             )}
 
-            {/* Section Tabs */}
-            <nav className="bna-tabs-bar" aria-label="Classroom Sections">
+            {/* Section Tabs (Mobile/Tablet view; Desktop uses left sidebar) */}
+            <nav className="bna-tabs-bar bna-portal-mobile-tabs" aria-label="Classroom Sections">
               {[
                 { id: 'stream', label: 'Stream', count: streamActivity.length },
                 { id: 'alerts', label: 'Out-of-Track Alerts', count: outOfTrackStudents.length, isAlert: outOfTrackStudents.length > 0 },
@@ -2775,6 +2877,9 @@ export default function TeacherPortal() {
             )}
           </>
         )}
+      </div>
+          </div>
+        </div>
       </div>
 
       {recordingPreview && (
