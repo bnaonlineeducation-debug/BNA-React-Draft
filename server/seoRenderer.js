@@ -93,8 +93,12 @@ function buildNavFooterHtml() {
       <a href="/programs">Programs</a> |
       <a href="/blog">Blog</a> |
       <a href="/about">About</a> |
-      <a href="/enrollment">Enrollment</a>
-    </nav>`;
+      <a href="/enrollment">Enrollment &amp; Contact</a> |
+      <a href="/privacy">Privacy Policy</a> |
+      <a href="/terms">Terms of Service</a> |
+      <a href="/cookies">Cookie Policy</a>
+    </nav>
+    <p>Contact: <a href="mailto:bna.online.education@gmail.com">bna.online.education@gmail.com</a> · <a href="tel:+923162527814">+92 316 2527814</a> · <a href="https://www.youtube.com/@bna.education" rel="noopener noreferrer">YouTube</a></p>`;
 }
 
 function buildPaperListHtml(papers, origin, limit = 60) {
@@ -307,7 +311,9 @@ function injectHeadAndRoot(templateHtml, { title, description, keywords, robots,
   // and clean typography (zero raw unstyled HTML flash) while keeping all SEO text & links
   // visible and crawlable for search engines without JavaScript.
   const criticalSsrCss = `<style id="bna-ssr-critical">
-html,body{margin:0;padding:0;background:#faf9f6;color:#0f172a;font-family:"Poppins",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+html,body{margin:0;background:#faf9f6;color:#0f172a;font-family:"Poppins",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+body{padding-top:86px}
+@media(max-width:768px){body{padding-top:74px}}
 html.dark-theme,html[data-theme="dark"],html.dark-theme body,html[data-theme="dark"] body{background:#161614;color:#f5f2e8}
 .bna-ssr-shell{max-width:1040px;margin:0 auto;padding:72px 24px 64px;box-sizing:border-box}
 .bna-ssr-shell h1{font-family:"Alice",Georgia,serif;font-size:clamp(1.85rem,4vw,2.75rem);line-height:1.18;margin:0 0 14px;color:#071e46;text-align:center}
@@ -399,7 +405,7 @@ export function renderSeoPage({
         'AKUEB, AKU-EB, AKUEB Past Papers, Class 9 Past Papers AKUEB, SSC-I Past Papers, AKUEB Blueprints, Brilliance Nexus Academy',
       canonicalUrl: `${origin}/`,
       ogImage: '/assets/optimized/hero.webp',
-      bodyHtml: `<main><h1>Brilliance Nexus Academy — AKU-EB Past Papers &amp; Learning System</h1><p>Access free AKUEB (AKU-EB) past papers for Classes 9, 10, 11, and 12 (SSC-I, SSC-II, HSSC-I, HSSC-II), topical solved exam blueprints, structured revision notes, and academic programs.</p><section><h2>Explore AKU-EB Past Papers by Class</h2><ul>${gradeLinks}</ul></section><section><h2>Study Hubs</h2><ul><li><a href="/akueb">AKU-EB (AKUEB) Study Resources for Classes 9-12</a></li><li><a href="/solved-past-papers">Solved AKU-EB Past Papers &amp; Worked Solutions</a></li><li><a href="/blueprints">AKUEB Blueprints — Topical Solved Past Papers</a></li><li><a href="/resources">AKUEB Study Notes &amp; Formula Sheets</a></li></ul></section>${buildNavFooterHtml()}</main>`,
+      bodyHtml: `<main><h1>Brilliance Nexus Academy — AKU-EB Past Papers &amp; Learning System</h1><p>Access free AKUEB (AKU-EB) past papers for Classes 9, 10, 11, and 12 (SSC-I, SSC-II, HSSC-I, HSSC-II), topical solved exam blueprints, structured revision notes, and academic programs.</p><section><h2>Explore AKU-EB Past Papers by Class</h2><ul>${gradeLinks}</ul></section><section><h2>Study Hubs</h2><ul><li><a href="/akueb">AKU-EB (AKUEB) Study Resources for Classes 9-12</a></li><li><a href="/solved-past-papers">Solved AKU-EB Past Papers &amp; Worked Solutions</a></li><li><a href="/blueprints">AKUEB Blueprints — Topical Solved Past Papers</a></li><li><a href="/resources">AKUEB Study Notes &amp; Formula Sheets</a></li></ul></section><section><h2>About, Contact &amp; Legal</h2><ul><li><a href="/about">About Brilliance Nexus Academy</a></li><li><a href="/enrollment">Admissions &amp; Contact Form</a></li><li><a href="mailto:bna.online.education@gmail.com">Email: bna.online.education@gmail.com</a></li><li><a href="tel:+923162527814">Phone / WhatsApp: +92 316 2527814</a></li><li><a href="/privacy">Privacy Policy</a></li><li><a href="/terms">Terms of Service</a></li><li><a href="/cookies">Cookie Policy</a></li></ul></section>${buildNavFooterHtml()}</main>`,
     });
   }
 
@@ -761,4 +767,257 @@ export function renderSeoPage({
     canonicalUrl: `${origin}/`,
     bodyHtml: `<main><h1>404 — Page Not Found</h1><p>We could not find <code>${escapeHtml(cleanPath)}</code>. Browse our verified public hubs below:</p><ul><li><a href="/">Home</a></li><li><a href="/past-papers">AKU-EB Past Papers for Classes 9-12</a></li><li><a href="/akueb">AKU-EB Study Resources</a></li><li><a href="/solved-past-papers">Solved AKU-EB Past Papers</a></li><li><a href="/blueprints">Exam Blueprints</a></li><li><a href="/resources">Study Notes &amp; Resources</a></li></ul>${buildNavFooterHtml()}</main>`,
   });
+}
+
+export function renderMarkdownPage({
+  pathname,
+  baseUrl = CANONICAL_ORIGIN,
+  pastPapers = [],
+  resources = [],
+  blueprints = [],
+  blogPosts = [],
+}) {
+  const origin = String(baseUrl || CANONICAL_ORIGIN).replace(/\/+$/, '');
+  const cleanPath = String(pathname || '/').replace(/\/+$/, '') || '/';
+  const livePapers = (pastPapers || []).filter((p) => p && isLiveStatus(p.status));
+  const liveBlueprints = (blueprints || []).filter((b) => b && isLiveStatus(b.status));
+  const liveResources = (resources || []).filter((r) => r && isLiveStatus(r.status));
+  const livePosts = (blogPosts || []).filter((p) => p && String(p.status || '').toLowerCase() === 'published');
+  const subjectRoutes = extractSubjectRoutes(livePapers);
+
+  const footer = [
+    '',
+    '## Contact & Legal',
+    '- Email: bna.online.education@gmail.com',
+    '- Phone / WhatsApp: +923162527814',
+    '- YouTube: https://www.youtube.com/@bna.education',
+    `- [About](${origin}/about) | [Enrollment](${origin}/enrollment) | [Privacy](${origin}/privacy) | [Terms](${origin}/terms) | [Cookies](${origin}/cookies)`,
+    `- [llms.txt](${origin}/llms.txt) | [Sitemap](${origin}/sitemap.xml) | [MCP Server Card](${origin}/.well-known/mcp/server-card.json)`,
+  ].join('\n');
+
+  if (cleanPath === '/' || cleanPath === '/akueb') {
+    const classLines = Object.entries(CLASS_META).map(
+      ([slug, m]) => `- [${m.titleLabel} Past Papers (${m.ssc})](${origin}/past-papers/${slug}) | [Model Papers](${origin}/model-papers/${slug})`
+    );
+    return {
+      status: 200,
+      markdown: [
+        cleanPath === '/akueb'
+          ? '# AKU-EB Study Resources for Classes 9-12'
+          : '# Brilliance Nexus Academy — AKU-EB Past Papers & Resources',
+        '',
+        'Online AKUEB (Aga Khan University Examination Board / AKU-EB) learning academy in Pakistan providing free yearly past papers, official-pattern model papers, English listening audio, topical solved blueprints, study notes, and online classes for Classes 9-12.',
+        '',
+        `- Canonical URL: ${origin}${cleanPath}`,
+        '',
+        '## Key Hubs',
+        `- [AKU-EB Study Resources](${origin}/akueb)`,
+        `- [Past Papers Archive (Unsolved)](${origin}/past-papers)`,
+        `- [Solved AKU-EB Past Papers](${origin}/solved-past-papers)`,
+        `- [AKUEB Blueprints](${origin}/blueprints)`,
+        `- [Study Notes & Resources](${origin}/resources)`,
+        `- [Online Courses](${origin}/courses)`,
+        `- [Academic Programs](${origin}/programs)`,
+        `- [BNA Blog](${origin}/blog)`,
+        '',
+        '## Classes',
+        ...classLines,
+        footer,
+      ].join('\n'),
+    };
+  }
+
+  if (cleanPath === '/past-papers') {
+    const yearInfo = getYearRange(livePapers.filter((p) => String(p.paper_category || '').toLowerCase() !== 'model'));
+    const subjLines = subjectRoutes.map(
+      (sr) => `- [AKUEB ${CLASS_META[sr.classSlug].titleLabel} ${sr.subject} Past Papers](${origin}${sr.path})`
+    );
+    return {
+      status: 200,
+      markdown: [
+        '# AKU-EB Past Papers for Classes 9-12',
+        '',
+        `Free unsolved AKUEB (AKU-EB) yearly past papers and model papers${yearInfo ? ` (verified archive coverage: ${yearInfo.label})` : ''}. For worked solutions, see [Solved AKU-EB Past Papers](${origin}/solved-past-papers).`,
+        '',
+        '## By Class',
+        ...Object.entries(CLASS_META).map(([s, m]) => `- [${m.titleLabel} (${m.ssc})](${origin}/past-papers/${s})`),
+        subjLines.length ? '\n## By Subject\n' + subjLines.join('\n') : '',
+        footer,
+      ].join('\n'),
+    };
+  }
+
+  const gradeMatch = cleanPath.match(/^\/(past-papers|model-papers)\/(class-(?:9|10|11|12))$/);
+  if (gradeMatch) {
+    const isModel = gradeMatch[1] === 'model-papers';
+    const meta = CLASS_META[gradeMatch[2]];
+    const filtered = livePapers.filter((p) => {
+      const cat = String(p.paper_category || '').toLowerCase() === 'model' ? 'model' : 'yearly';
+      return p.grade === meta.grade && cat === (isModel ? 'model' : 'yearly');
+    });
+    const list = filtered.slice(0, 80).map((p) => {
+      const href = normalizePublicFileHref(p.file_url, origin);
+      const label = `${p.year || ''} AKUEB ${meta.titleLabel} ${p.subject} ${p.paper_type || ''} PDF`.trim();
+      return href ? `- [${label}](${href}) (${isModel ? 'Model Paper' : 'Unsolved Paper'})` : `- ${label}`;
+    });
+    return {
+      status: 200,
+      markdown: [
+        `# AKU-EB ${meta.titleLabel} ${isModel ? 'Model Papers' : 'Past Papers'} (${meta.ssc})`,
+        '',
+        `Canonical URL: ${origin}${cleanPath}`,
+        '',
+        list.length ? '## Papers\n' + list.join('\n') : 'No published PDFs listed yet.',
+        footer,
+      ].join('\n'),
+    };
+  }
+
+  const subjectMatch = cleanPath.match(/^\/past-papers\/(class-(?:9|10|11|12))\/([a-z0-9-]+)$/);
+  if (subjectMatch) {
+    const meta = CLASS_META[subjectMatch[1]];
+    const matched = livePapers.filter((p) => {
+      const cat = String(p.paper_category || '').toLowerCase() === 'model' ? 'model' : 'yearly';
+      return cat === 'yearly' && p.grade === meta.grade && slugifySubject(p.subject) === subjectMatch[2];
+    });
+    if (!matched.length) {
+      return { status: 404, markdown: `# 404 — Subject Not Found\n\nNo published papers found at ${origin}${cleanPath}.\n${footer}` };
+    }
+    const subjLabel = matched[0].subject;
+    const list = matched.slice(0, 80).map((p) => {
+      const href = normalizePublicFileHref(p.file_url, origin);
+      const label = `${p.year || ''} AKUEB ${meta.titleLabel} ${subjLabel} ${p.paper_type || ''} PDF`.trim();
+      return href ? `- [${label}](${href}) (Unsolved Paper)` : `- ${label}`;
+    });
+    return {
+      status: 200,
+      markdown: [
+        `# ${meta.titleLabel} ${subjLabel} Past Papers - AKU-EB`,
+        '',
+        `Canonical URL: ${origin}${cleanPath}`,
+        '',
+        '## Available PDFs',
+        ...list,
+        footer,
+      ].join('\n'),
+    };
+  }
+
+  if (cleanPath === '/solved-past-papers' || cleanPath === '/blueprints') {
+    const bpLines = liveBlueprints.slice(0, 50).map((b) => {
+      const price = Number(b.price) > 0 ? `Premium • PKR ${Number(b.price)}` : 'Free';
+      const prev = normalizePublicFileHref(b.preview_url, origin);
+      return `- **${b.title}** (${b.grade || ''} ${b.subject || ''} • ${price})${prev ? ` — [Sample PDF](${prev})` : ''}`;
+    });
+    return {
+      status: 200,
+      markdown: [
+        cleanPath === '/solved-past-papers'
+          ? '# Solved AKU-EB Past Papers'
+          : '# AKU-EB Topical Solved Past Papers & Blueprints',
+        '',
+        'Only genuine worked solutions and topical solved Blueprints are listed here with clear Free vs Premium labels.',
+        '',
+        bpLines.length ? bpLines.join('\n') : 'Browse updated editions at ' + `${origin}/blueprints`,
+        footer,
+      ].join('\n'),
+    };
+  }
+
+  if (cleanPath === '/resources') {
+    const resLines = liveResources.slice(0, 50).map((r) => `- **${r.title}** (${r.grade || ''} ${r.subject || ''})`);
+    return {
+      status: 200,
+      markdown: ['# AKU-EB Study Notes, Formula Sheets & Resources', '', resLines.join('\n') || `Explore resources at ${origin}/resources`, footer].join('\n'),
+    };
+  }
+
+  if (cleanPath === '/blog') {
+    const postLines = livePosts.slice(0, 40).map((p) => `- [${p.title}](${origin}/blog/${p.slug})`);
+    return {
+      status: 200,
+      markdown: ['# Brilliance Nexus Academy Blog & AKU-EB Study Guides', '', postLines.join('\n') || `Read guides at ${origin}/blog`, footer].join('\n'),
+    };
+  }
+
+  const blogMatch = cleanPath.match(/^\/blog\/([a-z0-9-]+)$/i);
+  if (blogMatch) {
+    const post = livePosts.find((p) => String(p.slug || '').toLowerCase() === blogMatch[1].toLowerCase());
+    if (!post) return { status: 404, markdown: `# 404 — Article Not Found\n${footer}` };
+    return {
+      status: 200,
+      markdown: [`# ${post.title}`, '', post.excerpt || '', '', `Read online: ${origin}/blog/${post.slug}`, footer].join('\n'),
+    };
+  }
+
+  const simpleMap = {
+    '/about': ['About Brilliance Nexus Academy', 'Brilliance Nexus Academy is an online AKUEB (AKU-EB) learning academy in Pakistan focused on conceptual clarity, structured practice, and SLO-aligned exam preparation for Classes 9-12.'],
+    '/courses': ['AKUEB Online Courses & Subject Classes', 'Structured AKUEB online courses and subject classes for Classes 9-12 (SSC-I to HSSC-II).'],
+    '/programs': ['Academic Programs at Brilliance Nexus Academy', 'SSC, HSSC, ECAT, and MDCAT preparation pathways.'],
+    '/enrollment': ['Student Enrollment & Admissions', 'Apply to join Brilliance Nexus Academy classes. Email bna.online.education@gmail.com or WhatsApp +923162527814.'],
+    '/privacy': ['Privacy Policy', 'Privacy practices for Brilliance Nexus Academy students, applicants, and visitors.'],
+    '/terms': ['Terms of Service', 'Terms governing use of Brilliance Nexus Academy services and educational materials.'],
+    '/cookies': ['Cookie Policy', 'How Brilliance Nexus Academy uses essential cookies and local preferences.'],
+  };
+  if (simpleMap[cleanPath]) {
+    const [h, d] = simpleMap[cleanPath];
+    return { status: 200, markdown: [`# ${h}`, '', d, footer].join('\n') };
+  }
+
+  return { status: 404, markdown: `# 404 — Page Not Found\n\nUnknown path: ${cleanPath}\n${footer}` };
+}
+
+export function buildDynamicLlmsTxt({ baseUrl = CANONICAL_ORIGIN, pastPapers = [], blueprints = [], blogPosts = [] }) {
+  const origin = String(baseUrl || CANONICAL_ORIGIN).replace(/\/+$/, '');
+  const livePapers = (pastPapers || []).filter((p) => p && isLiveStatus(p.status));
+  const liveBlueprints = (blueprints || []).filter((b) => b && isLiveStatus(b.status));
+  const livePosts = (blogPosts || []).filter((p) => p && String(p.status || '').toLowerCase() === 'published');
+  const subjectRoutes = extractSubjectRoutes(livePapers);
+
+  const lines = [
+    '# Brilliance Nexus Academy (BNA)',
+    '',
+    '> Online AKUEB (Aga Khan University Examination Board / AKU-EB) learning academy in Pakistan providing free yearly past papers, official-pattern model papers, English listening audio, topical solved blueprints, study notes, and online classes for Classes 9-12 (SSC-I, SSC-II, HSSC-I, and HSSC-II).',
+    '',
+    `- Canonical Site: ${origin}`,
+    '- Email: bna.online.education@gmail.com',
+    '- Phone / WhatsApp: +923162527814 (0316 2527814)',
+    '- YouTube: https://www.youtube.com/@bna.education',
+    `- Sitemap: ${origin}/sitemap.xml`,
+    `- MCP Server Card: ${origin}/.well-known/mcp/server-card.json`,
+    '- Content-Signal: search=yes, ai-input=yes, ai-train=no',
+    `- Live Catalog Snapshot: ${livePapers.length} published papers, ${liveBlueprints.length} solved blueprints, ${livePosts.length} published guides`,
+    '',
+    '## Key Study Hubs',
+    `- [Home](${origin}/)`,
+    `- [AKU-EB Study Resources Hub](${origin}/akueb)`,
+    `- [Past Papers Archive (Unsolved)](${origin}/past-papers)`,
+    `- [Solved AKU-EB Past Papers](${origin}/solved-past-papers)`,
+    `- [AKUEB Blueprints](${origin}/blueprints)`,
+    `- [Study Notes & Resources](${origin}/resources)`,
+    `- [Online Courses](${origin}/courses)`,
+    `- [Academic Programs](${origin}/programs)`,
+    `- [BNA Blog & Exam Guides](${origin}/blog)`,
+    '',
+    '## Class-Wise Archives',
+    ...Object.entries(CLASS_META).map(([s, m]) => `- [${m.titleLabel} Past Papers (${m.ssc})](${origin}/past-papers/${s}) | [Model Papers](${origin}/model-papers/${s})`),
+    ...(subjectRoutes.length
+      ? ['', '## Active Subject Pages', ...subjectRoutes.slice(0, 40).map((sr) => `- [AKUEB ${CLASS_META[sr.classSlug].titleLabel} ${sr.subject}](${origin}${sr.path})`)]
+      : []),
+    ...(livePosts.length
+      ? ['', '## Published Guides', ...livePosts.slice(0, 20).map((p) => `- [${p.title}](${origin}/blog/${p.slug})`)]
+      : []),
+    '',
+    '## About, Admissions & Legal',
+    `- [About Brilliance Nexus Academy](${origin}/about)`,
+    `- [Student Enrollment & Contact](${origin}/enrollment)`,
+    `- [Privacy Policy](${origin}/privacy)`,
+    `- [Terms of Service](${origin}/terms)`,
+    `- [Cookie Policy](${origin}/cookies)`,
+    '',
+    '## Machine-Readable Alternates',
+    '- Send `Accept: text/markdown` or append `?format=md` to any public HTML route for a clean Markdown representation.',
+    `- Public read-only MCP endpoint: \`POST ${origin}/api/mcp\` (tools: \`list_classes\`, \`search_past_papers\`, \`get_site_info\`).`,
+  ];
+  return lines.join('\n') + '\n';
 }

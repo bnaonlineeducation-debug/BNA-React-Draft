@@ -311,10 +311,18 @@ export function buildSitemapXml({
   subjectRoutes = [],
   fileUrls = [],
   routeLastModMap = {},
+  defaultLastMod = null,
 }) {
   const origin = String(baseUrl || 'https://bnaeducation.org')
     .replace(/\/+$/, '')
     .replace(/^https?:\/\/www\.bnaeducation\.org$/i, 'https://bnaeducation.org');
+  const fallbackDate = (() => {
+    if (defaultLastMod) {
+      const d = new Date(defaultLastMod);
+      if (!Number.isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+    }
+    return new Date().toISOString().slice(0, 10);
+  })();
   const seen = new Set();
   const entries = [];
 
@@ -326,33 +334,34 @@ export function buildSitemapXml({
     const formattedDate =
       dateVal && !Number.isNaN(dateVal.getTime())
         ? dateVal.toISOString().slice(0, 10)
-        : null;
-    const lastModTag = formattedDate ? `\n    <lastmod>${escapeXml(formattedDate)}</lastmod>` : '';
+        : fallbackDate;
     entries.push(
-      `  <url>\n    <loc>${escapeXml(cleanLoc)}</loc>${lastModTag}\n    <changefreq>${escapeXml(
+      `  <url>\n    <loc>${escapeXml(cleanLoc)}</loc>\n    <lastmod>${escapeXml(
+        formattedDate
+      )}</lastmod>\n    <changefreq>${escapeXml(
         changefreq || 'weekly'
       )}</changefreq>\n    <priority>${escapeXml(priority || '0.8')}</priority>\n  </url>`
     );
   };
 
   STATIC_SITEMAP_ROUTES.forEach((r) => {
-    pushEntry(`${origin}${r.path}`, routeLastModMap[r.path] || null, r.changefreq, r.priority);
+    pushEntry(`${origin}${r.path}`, routeLastModMap[r.path] || fallbackDate, r.changefreq, r.priority);
   });
 
   subjectRoutes.forEach((sr) => {
     if (!sr?.path) return;
-    pushEntry(`${origin}${sr.path}`, sr.updatedAt || null, 'weekly', '0.9');
+    pushEntry(`${origin}${sr.path}`, sr.updatedAt || fallbackDate, 'weekly', '0.9');
   });
 
   blogPosts.forEach((p) => {
     if (!p?.slug) return;
-    pushEntry(`${origin}/blog/${p.slug}`, p.updated_at || null, 'monthly', '0.75');
+    pushEntry(`${origin}/blog/${p.slug}`, p.updated_at || fallbackDate, 'monthly', '0.75');
   });
 
   fileUrls.forEach((f) => {
     const loc = normalizeSitemapFileUrl(f?.url, origin);
     if (!loc) return;
-    pushEntry(loc, f.updatedAt || null, f.changefreq || 'monthly', f.priority || '0.85');
+    pushEntry(loc, f.updatedAt || fallbackDate, f.changefreq || 'monthly', f.priority || '0.85');
   });
 
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join(

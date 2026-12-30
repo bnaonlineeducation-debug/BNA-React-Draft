@@ -44,34 +44,103 @@
     />
     <meta name="twitter:image" content="/assets/optimized/hero.webp" />
 
-    <!-- Base Structured Data: Organization & WebSite -->
+    <!-- Base Structured Data: EducationalOrganization, WebSite, Services & FAQ -->
     <script type="application/ld+json" id="bna-base-ld-json">
       {
         "@context": "https://schema.org",
         "@graph": [
           {
-            "@type": "EducationalOrganization",
+            "@type": ["EducationalOrganization", "Organization"],
+            "@id": "https://bnaeducation.org/#organization",
             "name": "Brilliance Nexus Academy",
             "alternateName": ["BNA", "BNA Academy"],
-            "description": "Online AKUEB (Aga Khan University Examination Board) learning academy offering free past papers, exam blueprints, revision notes, and structured classes for SSC I (Grade 9), SSC II (Grade 10), HSSC I (Grade 11), and HSSC II (Grade 12).",
+            "url": "https://bnaeducation.org",
+            "logo": "https://bnaeducation.org/assets/optimized/logo.webp",
+            "image": "https://bnaeducation.org/assets/optimized/hero.webp",
+            "email": "bna.online.education@gmail.com",
+            "telephone": "+923162527814",
+            "address": {
+              "@type": "PostalAddress",
+              "addressCountry": "PK"
+            },
+            "contactPoint": [
+              {
+                "@type": "ContactPoint",
+                "telephone": "+923162527814",
+                "email": "bna.online.education@gmail.com",
+                "contactType": "customer support",
+                "areaServed": "PK",
+                "availableLanguage": ["en", "ur"]
+              }
+            ],
+            "sameAs": [
+              "https://www.youtube.com/@bna.education",
+              "https://wa.me/923162527814"
+            ],
+            "description": "Online AKUEB (Aga Khan University Examination Board) learning academy offering free past papers, exam blueprints, revision notes, and structured classes for SSC-I (Class 9), SSC-II (Class 10), HSSC-I (Class 11), and HSSC-II (Class 12).",
             "areaServed": "PK",
             "knowsAbout": [
               "AKUEB",
               "AKU-EB Past Papers",
-              "SSC I Past Papers",
-              "Grade 9 Past Papers AKUEB",
-              "SSC II Past Papers",
-              "HSSC I Past Papers",
-              "HSSC II Past Papers",
+              "SSC-I Past Papers",
+              "Class 9 Past Papers AKUEB",
+              "SSC-II Past Papers",
+              "HSSC-I Past Papers",
+              "HSSC-II Past Papers",
               "AKUEB Exam Blueprints",
               "AKUEB Study Notes"
             ]
           },
           {
             "@type": "WebSite",
+            "@id": "https://bnaeducation.org/#website",
+            "url": "https://bnaeducation.org",
             "name": "Brilliance Nexus Academy",
             "inLanguage": "en-PK",
-            "description": "AKUEB past papers, SSC I (Grade 9) to HSSC II study guides, topical blueprints, and courses."
+            "publisher": { "@id": "https://bnaeducation.org/#organization" },
+            "description": "AKUEB past papers, Class 9 to Class 12 study guides, topical solved blueprints, and courses."
+          },
+          {
+            "@type": "Service",
+            "name": "Free AKUEB Past Papers & Model Papers Archive",
+            "serviceType": "Educational Resource Library",
+            "provider": { "@id": "https://bnaeducation.org/#organization" },
+            "areaServed": "PK",
+            "url": "https://bnaeducation.org/past-papers",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "PKR"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Where can I download free AKUEB past papers for Classes 9 to 12?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Visit https://bnaeducation.org/past-papers to browse free AKUEB (AKU-EB) yearly past papers and model papers for Class 9 (SSC-I), Class 10 (SSC-II), Class 11 (HSSC-I), and Class 12 (HSSC-II), including Paper I MCQs, Paper II CRQs/ERQs, and English listening audio."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Are solved AKUEB past papers available separately from unsolved papers?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Unsolved original examination papers live at /past-papers, while teacher-reviewed worked solutions and topical solved Blueprints are listed honestly at /solved-past-papers and /blueprints with clear Free vs Premium labels."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How can I contact Brilliance Nexus Academy?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Email bna.online.education@gmail.com or call/WhatsApp +923162527814 (0316 2527814)."
+                }
+              }
+            ]
           }
         ]
       }
@@ -85,7 +154,9 @@
       rel="stylesheet"
     />
     <style id="bna-base-paint">
-      html,body{margin:0;padding:0;background:#faf9f6;color:#0f172a}
+      html,body{margin:0;background:#faf9f6;color:#0f172a}
+      body{padding-top:86px}
+      @media(max-width:768px){body{padding-top:74px}}
       html.dark-theme,html[data-theme="dark"],html.dark-theme body,html[data-theme="dark"] body{background:#161614;color:#f5f2e8}
     </style>
   </head>

@@ -1,0 +1,71 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server-card.schema.json",
+  "serverInfo": {
+    "name": "brilliance-nexus-academy",
+    "title": "Brilliance Nexus Academy — AKUEB Study Archive",
+    "version": "1.0.0",
+    "description": "Public read-only MCP server for Brilliance Nexus Academy (bnaeducation.org). Search AKUEB (AKU-EB) past papers, model papers, class/subject archives, solved blueprints, and study guides for Classes 9-12."
+  },
+  "name": "brilliance-nexus-academy",
+  "version": "1.0.0",
+  "url": "https://bnaeducation.org/api/mcp",
+  "endpoint": "https://bnaeducation.org/api/mcp",
+  "protocolVersion": "2025-03-26",
+  "transport": {
+    "type": "streamable-http",
+    "endpoint": "https://bnaeducation.org/api/mcp"
+  },
+  "documentationUrl": "https://bnaeducation.org/llms.txt",
+  "contact": {
+    "email": "bna.online.education@gmail.com",
+    "telephone": "+923162527814",
+    "url": "https://bnaeducation.org/about"
+  },
+  "capabilities": {
+    "tools": {
+      "listChanged": false
+    },
+    "resources": {
+      "subscribe": false,
+      "listChanged": false
+    },
+    "prompts": {
+      "listChanged": false
+    }
+  },
+  "tools": [
+    {
+      "name": "list_classes",
+      "description": "List available AKUEB (AKU-EB) classes (Classes 9-12 / SSC-I to HSSC-II) and their canonical archive URLs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "search_past_papers",
+      "description": "Search published AKUEB past papers and model papers by class, subject, year, or paper type (Paper I / Paper II).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "grade": { "type": "string", "description": "Optional grade: SSC I, SSC II, HSSC I, or HSSC II" },
+          "subject": { "type": "string", "description": "Optional subject name, e.g. Mathematics, Biology, English" },
+          "year": { "type": "number", "description": "Optional exam year, e.g. 2025" },
+          "paperType": { "type": "string", "description": "Optional Paper I or Paper II" }
+        }
+      }
+    },
+    {
+      "name": "get_site_info",
+      "description": "Get Brilliance Nexus Academy contact details, canonical links, study hubs, and solved blueprint catalogue summary.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  ],
+  "authentication": {
+    "required": false,
+    "type": "none"
+  }
+}

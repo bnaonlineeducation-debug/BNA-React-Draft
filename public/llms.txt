@@ -1,0 +1,47 @@
+# Brilliance Nexus Academy (BNA)
+
+> Online AKUEB (Aga Khan University Examination Board / AKU-EB) learning academy in Pakistan providing free yearly past papers, official-pattern model papers, English listening audio, topical solved blueprints, study notes, and online classes for Classes 9-12 (SSC-I, SSC-II, HSSC-I, and HSSC-II).
+
+- Canonical Site: https://bnaeducation.org
+- Email: bna.online.education@gmail.com
+- Phone / WhatsApp: +923162527814 (0316 2527814)
+- YouTube: https://www.youtube.com/@bna.education
+- Sitemap: https://bnaeducation.org/sitemap.xml
+- MCP Server Card: https://bnaeducation.org/.well-known/mcp/server-card.json
+- Content Usage: `search=yes, ai-input=yes, ai-train=no`
+
+## Key Study Hubs
+
+- [Home](https://bnaeducation.org/): Overview of Brilliance Nexus Academy, AKUEB programs, and direct navigation to all study resources.
+- [AKU-EB Study Resources Hub](https://bnaeducation.org/akueb): Complete guide to AKUEB (AKU-EB) exam structure, Paper I MCQs, Paper II CRQs/ERQs, English listening, and class-wise links.
+- [Past Papers Archive](https://bnaeducation.org/past-papers): Free unsolved yearly past papers and official-pattern model papers for Classes 9-12.
+- [Solved AKU-EB Past Papers](https://bnaeducation.org/solved-past-papers): Genuine teacher-reviewed worked solutions and topical solved Blueprints with clear Free vs Premium labels (unsolved papers are never labeled as solved).
+- [AKUEB Blueprints](https://bnaeducation.org/blueprints): Chapter-wise and SLO-organized topical solved past papers for SSC-I to HSSC-II.
+- [Study Notes & Resources](https://bnaeducation.org/resources): Revision notes, formula sheets, and exam preparation packs.
+- [Online Courses](https://bnaeducation.org/courses): Structured AKUEB subject classes and video lectures.
+- [Academic Programs](https://bnaeducation.org/programs): SSC, HSSC, ECAT, and MDCAT academic pathways.
+- [BNA Blog & Exam Guides](https://bnaeducation.org/blog): Study strategies for Paper I MCQs, Paper II CRQs/ERQs, and English listening comprehension.
+
+## Class-Wise Past Paper Archives
+
+- [Class 9 Past Papers (SSC-I)](https://bnaeducation.org/past-papers/class-9)
+- [Class 10 Past Papers (SSC-II)](https://bnaeducation.org/past-papers/class-10)
+- [Class 11 Past Papers (HSSC-I)](https://bnaeducation.org/past-papers/class-11)
+- [Class 12 Past Papers (HSSC-II)](https://bnaeducation.org/past-papers/class-12)
+- [Class 9 Model Papers (SSC-I)](https://bnaeducation.org/model-papers/class-9)
+- [Class 10 Model Papers (SSC-II)](https://bnaeducation.org/model-papers/class-10)
+- [Class 11 Model Papers (HSSC-I)](https://bnaeducation.org/model-papers/class-11)
+- [Class 12 Model Papers (HSSC-II)](https://bnaeducation.org/model-papers/class-12)
+
+## About, Admissions & Legal
+
+- [About Brilliance Nexus Academy](https://bnaeducation.org/about)
+- [Student Enrollment & Admissions](https://bnaeducation.org/enrollment)
+- [Privacy Policy](https://bnaeducation.org/privacy)
+- [Terms of Service](https://bnaeducation.org/terms)
+- [Cookie Policy](https://bnaeducation.org/cookies)
+
+## Machine-Readable Alternates
+
+- Append `?format=md` or send `Accept: text/markdown` to any public HTML route to receive a clean Markdown representation instead of HTML.
+- Public read-only MCP endpoint: `POST https://bnaeducation.org/api/mcp` (`list_classes`, `search_past_papers`, `get_site_info`).

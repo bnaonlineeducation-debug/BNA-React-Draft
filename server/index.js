@@ -33,7 +33,9 @@ import {
 } from './fileStore.js';
 import {
   CLASS_META,
+  buildDynamicLlmsTxt,
   extractSubjectRoutes,
+  renderMarkdownPage,
   renderSeoPage,
   resolveCanonicalRedirect,
 } from './seoRenderer.js';
@@ -3524,12 +3526,21 @@ app.get('/sitemap.xml', async (req, res) => {
         })),
     ];
 
+    const defaultLastMod = maxValidDate([
+      ...pastPapers.map((r) => r.updated_at),
+      ...resources.map((r) => r.updated_at),
+      ...blueprints.map((r) => r.updated_at),
+      ...blogPosts.map((r) => r.updated_at),
+      ...publicFiles.map((r) => r.updated_at),
+    ]);
+
     const xml = buildSitemapXml({
       baseUrl: baseUrl || 'https://bnaeducation.org',
       blogPosts,
       subjectRoutes,
       fileUrls,
       routeLastModMap,
+      defaultLastMod,
     });
     return sendGzipped(req, res, 200, 'application/xml; charset=utf-8', xml, 'public, max-age=1800');
   } catch (err) {
@@ -3543,7 +3554,241 @@ app.get('/sitemap.xml', async (req, res) => {
   }
 });
 
-// ---------- Safe Static Dist Serving + Canonical 301 Redirects + SSR SEO + Real 404 ----------
+// ---------- Agent Readiness: llms.txt, MCP Server Card (SEP-1649) & Read-Only MCP Endpoint ----------
+const CONTENT_SIGNAL_VALUE = 'search=yes, ai-input=yes, ai-train=no';
+
+function buildAgentLinkHeaders(reqPath) {
+  const clean = String(reqPath || '/').replace(/\/+$/, '') || '/';
+  const mdPath = clean === '/' ? '/?format=md' : `${clean}?format=md`;
+  return [
+    '</llms.txt>; rel="alternate"; type="text/plain"; title="LLM Site Guide"',
+    `<${mdPath}>; rel="alternate"; type="text/markdown"; title="Markdown Representation"`,
+    '</.well-known/mcp/server-card.json>; rel="describedby"; type="application/json"; title="MCP Server Card"',
+    '</sitemap.xml>; rel="sitemap"; type="application/xml"',
+  ].join(', ');
+}
+
+app.get('/llms.txt', async (req, res) => {
+  try {
+    const snapshot = await getSeoDbSnapshot();
+    const baseUrl = resolveCanonicalBaseUrl(req);
+    const txt = buildDynamicLlmsTxt({
+      baseUrl,
+      pastPapers: snapshot.pastPapers,
+      blueprints: snapshot.blueprints,
+      blogPosts: snapshot.blogPosts,
+    });
+    res.setHeader('Content-Signal', CONTENT_SIGNAL_VALUE);
+    return sendGzipped(req, res, 200, 'text/plain; charset=utf-8', txt, 'public, max-age=1800');
+  } catch {
+    const fallbackPath = path.resolve(DIST_DIR, 'llms.txt');
+    if (fallbackPath.startsWith(DIST_DIR + path.sep) && fs.existsSync(fallbackPath)) {
+      res.setHeader('Content-Signal', CONTENT_SIGNAL_VALUE);
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      return res.sendFile(fallbackPath);
+    }
+    return res.status(404).send('llms.txt unavailable.');
+  }
+});
+
+app.get('/.well-known/mcp/server-card.json', (req, res) => {
+  const baseUrl = resolveCanonicalBaseUrl(req);
+  res.setHeader('Content-Signal', CONTENT_SIGNAL_VALUE);
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  return res.json({
+    $schema: 'https://static.modelcontextprotocol.io/schemas/2025-12-11/server-card.schema.json',
+    serverInfo: {
+      name: 'brilliance-nexus-academy',
+      title: 'Brilliance Nexus Academy — AKUEB Study Archive',
+      version: '1.0.0',
+      description:
+        'Public read-only MCP server for Brilliance Nexus Academy (bnaeducation.org). Search AKUEB (AKU-EB) past papers, model papers, solved blueprints, and study guides for Classes 9-12.',
+    },
+    name: 'brilliance-nexus-academy',
+    version: '1.0.0',
+    url: `${baseUrl}/api/mcp`,
+    endpoint: `${baseUrl}/api/mcp`,
+    protocolVersion: '2025-03-26',
+    transport: {
+      type: 'streamable-http',
+      endpoint: `${baseUrl}/api/mcp`,
+    },
+    documentationUrl: `${baseUrl}/llms.txt`,
+    contact: {
+      email: 'bna.online.education@gmail.com',
+      telephone: '+923162527814',
+      url: `${baseUrl}/about`,
+    },
+    capabilities: {
+      tools: { listChanged: false },
+      resources: { subscribe: false, listChanged: false },
+      prompts: { listChanged: false },
+    },
+    tools: [
+      {
+        name: 'list_classes',
+        description:
+          'List available AKUEB (AKU-EB) classes (Classes 9-12 / SSC-I to HSSC-II) and their canonical archive URLs.',
+        inputSchema: { type: 'object', properties: {} },
+      },
+      {
+        name: 'search_past_papers',
+        description:
+          'Search published AKUEB past papers and model papers by grade, subject, year, or paper type.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            grade: { type: 'string', description: 'SSC I, SSC II, HSSC I, or HSSC II' },
+            subject: { type: 'string', description: 'e.g. Mathematics, Biology, English' },
+            year: { type: 'number', description: 'e.g. 2025' },
+            paperType: { type: 'string', description: 'Paper I or Paper II' },
+          },
+        },
+      },
+      {
+        name: 'get_site_info',
+        description:
+          'Get Brilliance Nexus Academy contact details, canonical links, study hubs, and catalog summary.',
+        inputSchema: { type: 'object', properties: {} },
+      },
+    ],
+    authentication: { required: false, type: 'none' },
+  });
+});
+
+app.post('/api/mcp', async (req, res) => {
+  const { jsonrpc = '2.0', id = null, method, params = {} } = req.body || {};
+  const baseUrl = resolveCanonicalBaseUrl(req);
+  if (method === 'initialize') {
+    return res.json({
+      jsonrpc: '2.0',
+      id,
+      result: {
+        protocolVersion: '2025-03-26',
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'brilliance-nexus-academy', version: '1.0.0' },
+      },
+    });
+  }
+  if (method === 'notifications/initialized') {
+    return res.status(204).end();
+  }
+  if (method === 'tools/list') {
+    return res.json({
+      jsonrpc: '2.0',
+      id,
+      result: {
+        tools: [
+          {
+            name: 'list_classes',
+            description: 'List AKUEB classes (9-12) and canonical URLs.',
+            inputSchema: { type: 'object', properties: {} },
+          },
+          {
+            name: 'search_past_papers',
+            description: 'Search published AKUEB past papers and model papers.',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                grade: { type: 'string' },
+                subject: { type: 'string' },
+                year: { type: 'number' },
+                paperType: { type: 'string' },
+              },
+            },
+          },
+          {
+            name: 'get_site_info',
+            description: 'Get BNA contact info and canonical study hub URLs.',
+            inputSchema: { type: 'object', properties: {} },
+          },
+        ],
+      },
+    });
+  }
+  if (method === 'tools/call') {
+    const toolName = String(params?.name || '');
+    const args = params?.arguments || {};
+    const snapshot = await getSeoDbSnapshot();
+    if (toolName === 'list_classes') {
+      const classes = Object.entries(CLASS_META).map(([slug, m]) => ({
+        class: m.titleLabel,
+        ssc: m.ssc,
+        grade: m.grade,
+        pastPapersUrl: `${baseUrl}/past-papers/${slug}`,
+        modelPapersUrl: `${baseUrl}/model-papers/${slug}`,
+      }));
+      return res.json({
+        jsonrpc: '2.0',
+        id,
+        result: { content: [{ type: 'text', text: JSON.stringify({ classes }, null, 2) }] },
+      });
+    }
+    if (toolName === 'search_past_papers') {
+      const gradeQ = String(args.grade || '').trim().toLowerCase();
+      const subjQ = String(args.subject || '').trim().toLowerCase();
+      const yearQ = args.year ? Number(args.year) : null;
+      const typeQ = String(args.paperType || '').trim().toLowerCase();
+      const matches = (snapshot.pastPapers || [])
+        .filter((p) => {
+          if (gradeQ && String(p.grade || '').toLowerCase() !== gradeQ) return false;
+          if (subjQ && !String(p.subject || '').toLowerCase().includes(subjQ)) return false;
+          if (yearQ && Number(p.year) !== yearQ) return false;
+          if (typeQ && !String(p.paper_type || '').toLowerCase().includes(typeQ)) return false;
+          return true;
+        })
+        .slice(0, 30)
+        .map((p) => ({
+          grade: p.grade,
+          subject: p.subject,
+          year: p.year,
+          paperType: p.paper_type,
+          category: p.paper_category === 'model' ? 'model' : 'yearly',
+          fileUrl: p.file_url && String(p.file_url).startsWith('/') ? `${baseUrl}${p.file_url}` : p.file_url || '',
+        }));
+      return res.json({
+        jsonrpc: '2.0',
+        id,
+        result: { content: [{ type: 'text', text: JSON.stringify({ count: matches.length, papers: matches }, null, 2) }] },
+      });
+    }
+    if (toolName === 'get_site_info') {
+      const info = {
+        name: 'Brilliance Nexus Academy',
+        url: baseUrl,
+        email: 'bna.online.education@gmail.com',
+        telephone: '+923162527814',
+        youtube: 'https://www.youtube.com/@bna.education',
+        hubs: {
+          akueb: `${baseUrl}/akueb`,
+          pastPapers: `${baseUrl}/past-papers`,
+          solvedPastPapers: `${baseUrl}/solved-past-papers`,
+          blueprints: `${baseUrl}/blueprints`,
+          resources: `${baseUrl}/resources`,
+          about: `${baseUrl}/about`,
+          enrollment: `${baseUrl}/enrollment`,
+          llmsTxt: `${baseUrl}/llms.txt`,
+          sitemap: `${baseUrl}/sitemap.xml`,
+        },
+        counts: {
+          publishedPapers: snapshot.pastPapers.length,
+          solvedBlueprints: snapshot.blueprints.length,
+          resources: snapshot.resources.length,
+          blogPosts: snapshot.blogPosts.length,
+        },
+      };
+      return res.json({
+        jsonrpc: '2.0',
+        id,
+        result: { content: [{ type: 'text', text: JSON.stringify(info, null, 2) }] },
+      });
+    }
+    return res.json({ jsonrpc: '2.0', id, error: { code: -32601, message: `Unknown tool: ${toolName}` } });
+  }
+  return res.status(200).json({ jsonrpc, id, error: { code: -32601, message: `Method not found: ${method}` } });
+});
+
+// ---------- Safe Static Dist Serving + Canonical 301 Redirects + SSR SEO + Markdown + Real 404 ----------
 if (fs.existsSync(DIST_DIR)) {
   app.use((req, res, next) => {
     const redirectTarget = resolveCanonicalRedirect(req);
@@ -3582,10 +3827,40 @@ if (fs.existsSync(DIST_DIR)) {
       return next();
     }
     try {
-      const templateHtml = getCachedIndexHtml(indexPath);
-      if (!templateHtml) return res.sendFile(indexPath);
       const snapshot = await getSeoDbSnapshot();
       const baseUrl = resolveCanonicalBaseUrl(req);
+      res.setHeader('Link', buildAgentLinkHeaders(req.path));
+      res.setHeader('Content-Signal', CONTENT_SIGNAL_VALUE);
+
+      // Serve clean Markdown when requested by AI agents via Accept header or ?format=md
+      const acceptHeader = String(req.headers.accept || '').toLowerCase();
+      const wantsMarkdown =
+        req.query?.format === 'md' ||
+        req.query?.format === 'markdown' ||
+        (acceptHeader.includes('text/markdown') && !acceptHeader.includes('text/html'));
+      if (wantsMarkdown) {
+        const md = renderMarkdownPage({
+          pathname: req.path,
+          baseUrl,
+          pastPapers: snapshot.pastPapers,
+          resources: snapshot.resources,
+          blueprints: snapshot.blueprints,
+          blogPosts: snapshot.blogPosts,
+        });
+        res.setHeader('Vary', 'Accept, Accept-Encoding');
+        if (md.status === 404) res.setHeader('X-Robots-Tag', 'noindex, follow');
+        return sendGzipped(
+          req,
+          res,
+          md.status,
+          'text/markdown; charset=utf-8',
+          md.markdown,
+          md.status === 404 ? 'no-cache' : 'public, max-age=60, stale-while-revalidate=300'
+        );
+      }
+
+      const templateHtml = getCachedIndexHtml(indexPath);
+      if (!templateHtml) return res.sendFile(indexPath);
       const { status, html } = renderSeoPage({
         templateHtml,
         pathname: req.path,
@@ -3595,6 +3870,7 @@ if (fs.existsSync(DIST_DIR)) {
         blueprints: snapshot.blueprints,
         blogPosts: snapshot.blogPosts,
       });
+      res.setHeader('Vary', 'Accept, Accept-Encoding');
       if (status === 404) {
         res.setHeader('X-Robots-Tag', 'noindex, follow');
         return sendGzipped(req, res, 404, 'text/html; charset=utf-8', html, 'no-cache');
