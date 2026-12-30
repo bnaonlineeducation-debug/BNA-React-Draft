@@ -2,6 +2,7 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
@@ -3339,17 +3340,50 @@ async function handleBnaAiRequest(req, res) {
 app.post('/api/bna-ai', handleBnaAiRequest);
 app.post('/api/ai/chat', handleBnaAiRequest);
 
-// ---------- Lightweight Cached Snapshot for SSR SEO & Sitemap ----------
-let seoSnapshotCache = { ts: 0, data: null };
-async function getSeoDbSnapshot() {
-  const now = Date.now();
-  if (seoSnapshotCache.data && now - seoSnapshotCache.ts < 30_000) {
-    return seoSnapshotCache.data;
+// ---------- Cached index.html Template & Zero-Dependency Gzip Helper ----------
+let indexHtmlCache = { mtimeMs: 0, html: '' };
+function getCachedIndexHtml(indexPath) {
+  try {
+    const stat = fs.statSync(indexPath);
+    if (!indexHtmlCache.html || stat.mtimeMs !== indexHtmlCache.mtimeMs) {
+      indexHtmlCache = { mtimeMs: stat.mtimeMs, html: fs.readFileSync(indexPath, 'utf8') };
+    }
+    return indexHtmlCache.html;
+  } catch {
+    return indexHtmlCache.html || '';
   }
+}
+
+function sendGzipped(req, res, statusCode, contentType, bodyString, cacheControl = '') {
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Vary', 'Accept-Encoding');
+  if (cacheControl) res.setHeader('Cache-Control', cacheControl);
+  const acceptEnc = String(req.headers['accept-encoding'] || '');
+  if (acceptEnc.includes('gzip') && bodyString.length > 1024) {
+    zlib.gzip(Buffer.from(bodyString, 'utf8'), { level: 5 }, (err, compressed) => {
+      if (err) {
+        return res.status(statusCode).send(bodyString);
+      }
+      res.setHeader('Content-Encoding', 'gzip');
+      return res.status(statusCode).send(compressed);
+    });
+    return;
+  }
+  res.status(statusCode).send(bodyString);
+}
+
+// ---------- Stale-While-Revalidate Snapshot for SSR SEO & Sitemap ----------
+let seoSnapshotCache = { ts: 0, data: null, refreshing: null };
+const SEO_CACHE_TTL_MS = 120_000;
+
+function refreshSeoDbSnapshot() {
+  if (seoSnapshotCache.refreshing) return seoSnapshotCache.refreshing;
   if (!dbPool) {
-    return { blogPosts: [], pastPapers: [], resources: [], blueprints: [], publicFiles: [] };
+    const empty = { blogPosts: [], pastPapers: [], resources: [], blueprints: [], publicFiles: [] };
+    seoSnapshotCache = { ts: Date.now(), data: empty, refreshing: null };
+    return Promise.resolve(empty);
   }
-  const [blogPosts, pastPapers, resources, blueprints, publicFiles] = await Promise.all([
+  const job = Promise.all([
     queryDb(
       "SELECT slug, title, excerpt, status, updated_at FROM blog_posts WHERE status = 'published' ORDER BY updated_at DESC LIMIT 300"
     ).catch(() => []),
@@ -3365,16 +3399,37 @@ async function getSeoDbSnapshot() {
     queryDb(
       "SELECT storage_key, mime_type, updated_at FROM bna_file_store WHERE scope = 'public' AND (mime_type LIKE 'application/pdf%' OR mime_type LIKE 'audio/%' OR storage_key LIKE '%.pdf' OR storage_key LIKE '%.mp3' OR storage_key LIKE '%.wav' OR storage_key LIKE '%.ogg' OR storage_key LIKE '%.m4a' OR storage_key LIKE '%.aac') ORDER BY updated_at DESC"
     ).catch(() => []),
-  ]);
-  const data = {
-    blogPosts: blogPosts || [],
-    pastPapers: pastPapers || [],
-    resources: resources || [],
-    blueprints: blueprints || [],
-    publicFiles: publicFiles || [],
-  };
-  seoSnapshotCache = { ts: now, data };
-  return data;
+  ])
+    .then(([blogPosts, pastPapers, resources, blueprints, publicFiles]) => {
+      const data = {
+        blogPosts: blogPosts || [],
+        pastPapers: pastPapers || [],
+        resources: resources || [],
+        blueprints: blueprints || [],
+        publicFiles: publicFiles || [],
+      };
+      seoSnapshotCache = { ts: Date.now(), data, refreshing: null };
+      return data;
+    })
+    .catch(() => {
+      seoSnapshotCache.refreshing = null;
+      return seoSnapshotCache.data || { blogPosts: [], pastPapers: [], resources: [], blueprints: [], publicFiles: [] };
+    });
+
+  seoSnapshotCache.refreshing = job;
+  return job;
+}
+
+async function getSeoDbSnapshot() {
+  const now = Date.now();
+  if (seoSnapshotCache.data) {
+    if (now - seoSnapshotCache.ts >= SEO_CACHE_TTL_MS) {
+      // Return cached data immediately while refreshing in the background
+      refreshSeoDbSnapshot();
+    }
+    return seoSnapshotCache.data;
+  }
+  return refreshSeoDbSnapshot();
 }
 
 function resolveCanonicalBaseUrl(req) {
@@ -3476,9 +3531,7 @@ app.get('/sitemap.xml', async (req, res) => {
       fileUrls,
       routeLastModMap,
     });
-    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=1800');
-    return res.send(xml);
+    return sendGzipped(req, res, 200, 'application/xml; charset=utf-8', xml, 'public, max-age=1800');
   } catch (err) {
     console.error('dynamic sitemap error:', err.message);
     const fallbackPath = path.resolve(DIST_DIR, 'sitemap.xml');
@@ -3500,7 +3553,21 @@ if (fs.existsSync(DIST_DIR)) {
     return next();
   });
 
-  app.use(express.static(DIST_DIR, { index: false }));
+  app.use(
+    express.static(DIST_DIR, {
+      index: false,
+      etag: true,
+      maxAge: '1d',
+      setHeaders(res, filePath) {
+        // Vite fingerprinted JS/CSS/font chunks can be cached immutably for 1 year
+        if (filePath.includes(`${path.sep}assets${path.sep}`) && !filePath.includes(`${path.sep}optimized${path.sep}`)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (/\.(webp|png|jpg|jpeg|svg|ico|woff2?|ttf)$/i.test(filePath)) {
+          res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
+        }
+      },
+    })
+  );
 
   app.use(async (req, res, next) => {
     if (
@@ -3515,7 +3582,8 @@ if (fs.existsSync(DIST_DIR)) {
       return next();
     }
     try {
-      const templateHtml = fs.readFileSync(indexPath, 'utf8');
+      const templateHtml = getCachedIndexHtml(indexPath);
+      if (!templateHtml) return res.sendFile(indexPath);
       const snapshot = await getSeoDbSnapshot();
       const baseUrl = resolveCanonicalBaseUrl(req);
       const { status, html } = renderSeoPage({
@@ -3527,11 +3595,11 @@ if (fs.existsSync(DIST_DIR)) {
         blueprints: snapshot.blueprints,
         blogPosts: snapshot.blogPosts,
       });
-      res.setHeader('Content-Type', 'text/html; charset=utf-8');
       if (status === 404) {
         res.setHeader('X-Robots-Tag', 'noindex, follow');
+        return sendGzipped(req, res, 404, 'text/html; charset=utf-8', html, 'no-cache');
       }
-      return res.status(status).send(html);
+      return sendGzipped(req, res, 200, 'text/html; charset=utf-8', html, 'public, max-age=60, stale-while-revalidate=300');
     } catch (err) {
       console.error('SSR SEO render error:', err?.message || err);
       return res.sendFile(indexPath);

@@ -21,8 +21,8 @@ export default function LoadingScreen() {
     } catch {
       // ignore storage quota errors
     }
-    const fadeTimer = setTimeout(() => setPhase('fading'), 650);
-    const doneTimer = setTimeout(() => setPhase('done'), 1050);
+    const fadeTimer = setTimeout(() => setPhase('fading'), 100);
+    const doneTimer = setTimeout(() => setPhase('done'), 280);
     return () => {
       clearTimeout(fadeTimer);
       clearTimeout(doneTimer);

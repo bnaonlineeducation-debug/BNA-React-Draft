@@ -303,7 +303,35 @@ function injectHeadAndRoot(templateHtml, { title, description, keywords, robots,
     `<meta name="twitter:image" content="${escapeHtml(fullImage)}" />`
   );
 
-  const extraHead = [];
+  // Tiny critical inline stylesheet so reloads paint immediately with BNA theme colors
+  // and clean typography (zero raw unstyled HTML flash) while keeping all SEO text & links
+  // visible and crawlable for search engines without JavaScript.
+  const criticalSsrCss = `<style id="bna-ssr-critical">
+html,body{margin:0;padding:0;background:#faf9f6;color:#0f172a;font-family:"Poppins",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+html.dark-theme,html[data-theme="dark"],html.dark-theme body,html[data-theme="dark"] body{background:#161614;color:#f5f2e8}
+.bna-ssr-shell{max-width:1040px;margin:0 auto;padding:72px 24px 64px;box-sizing:border-box}
+.bna-ssr-shell h1{font-family:"Alice",Georgia,serif;font-size:clamp(1.85rem,4vw,2.75rem);line-height:1.18;margin:0 0 14px;color:#071e46;text-align:center}
+html.dark-theme .bna-ssr-shell h1,html[data-theme="dark"] .bna-ssr-shell h1{color:#f5f0df}
+.bna-ssr-shell h2{font-family:"Alice",Georgia,serif;font-size:1.3rem;margin:28px 0 12px;color:#0f172a}
+html.dark-theme .bna-ssr-shell h2,html[data-theme="dark"] .bna-ssr-shell h2{color:#f0d27a}
+.bna-ssr-shell p{max-width:720px;margin:0 auto 18px;font-size:0.96rem;line-height:1.68;color:#475569;text-align:center}
+html.dark-theme .bna-ssr-shell p,html[data-theme="dark"] .bna-ssr-shell p{color:#c9c3b2}
+.bna-ssr-shell section{margin:28px auto 0;padding:20px 22px;border-radius:16px;background:rgba(255,255,255,0.82);border:1px solid rgba(15,23,42,0.08)}
+html.dark-theme .bna-ssr-shell section,html[data-theme="dark"] .bna-ssr-shell section{background:rgba(30,29,25,0.82);border-color:rgba(240,210,122,0.16)}
+.bna-ssr-shell ul{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.bna-ssr-shell li{padding:10px 14px;border-radius:10px;background:#ffffff;border:1px solid rgba(15,23,42,0.08);font-size:0.88rem;line-height:1.45}
+html.dark-theme .bna-ssr-shell li,html[data-theme="dark"] .bna-ssr-shell li{background:#1f1e1a;border-color:rgba(240,210,122,0.14)}
+.bna-ssr-shell a{color:#0f5fd7;text-decoration:none;font-weight:500}
+html.dark-theme .bna-ssr-shell a,html[data-theme="dark"] .bna-ssr-shell a{color:#f0d27a}
+.bna-ssr-shell a:hover{text-decoration:underline}
+.bna-ssr-shell small{color:#64748b;font-size:0.78rem}
+html.dark-theme .bna-ssr-shell small,html[data-theme="dark"] .bna-ssr-shell small{color:#9ca3af}
+.bna-ssr-shell nav{margin-top:32px;padding-top:18px;border-top:1px solid rgba(15,23,42,0.08);display:flex;flex-wrap:wrap;justify-content:center;gap:10px 16px;font-size:0.84rem;color:#94a3b8}
+html.dark-theme .bna-ssr-shell nav,html[data-theme="dark"] .bna-ssr-shell nav{border-top-color:rgba(240,210,122,0.14)}
+.bna-ssr-shell code{font-family:monospace;padding:2px 6px;border-radius:4px;background:rgba(15,23,42,0.06)}
+</style>`;
+
+  const extraHead = [criticalSsrCss];
   if (canonicalUrl) {
     extraHead.push(`<link rel="canonical" href="${escapeHtml(canonicalUrl)}" />`);
     extraHead.push(`<meta property="og:url" content="${escapeHtml(canonicalUrl)}" />`);
@@ -312,9 +340,7 @@ function injectHeadAndRoot(templateHtml, { title, description, keywords, robots,
     const safeJson = JSON.stringify(jsonLd).replace(/</g, '\\u003c');
     extraHead.push(`<script type="application/ld+json" id="bna-route-ld-json">${safeJson}</script>`);
   }
-  if (extraHead.length) {
-    html = html.replace('</head>', `    ${extraHead.join('\n    ')}\n  </head>`);
-  }
+  html = html.replace('</head>', `    ${extraHead.join('\n    ')}\n  </head>`);
 
   // Inject crawlable semantic HTML inside <div id="root"> so crawlers without JS see real H1, text, and anchor links.
   // React 19 replaces it on mount with the matching interactive UI.

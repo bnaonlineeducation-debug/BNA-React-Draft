@@ -16,36 +16,35 @@
 .bna-aura-orb {
   position: absolute;
   border-radius: 50%;
-  filter: blur(88px);
-  opacity: 0.28;
+  opacity: 0.42;
   will-change: transform;
   transform: translate3d(0, 0, 0);
 }
 
 .bna-aura-orb.is-one {
-  width: 520px;
-  height: 520px;
-  top: -140px;
-  left: -120px;
-  background: radial-gradient(circle, rgba(29, 98, 214, 0.34) 0%, rgba(29, 98, 214, 0) 70%);
+  width: 680px;
+  height: 680px;
+  top: -210px;
+  left: -190px;
+  background: radial-gradient(circle, rgba(29, 98, 214, 0.24) 0%, rgba(29, 98, 214, 0.08) 38%, rgba(29, 98, 214, 0) 70%);
   animation: bnaAuraFloatA 26s ease-in-out infinite alternate;
 }
 
 .bna-aura-orb.is-two {
-  width: 480px;
-  height: 480px;
-  top: 22%;
-  right: -150px;
-  background: radial-gradient(circle, rgba(234, 179, 8, 0.28) 0%, rgba(234, 179, 8, 0) 70%);
+  width: 620px;
+  height: 620px;
+  top: 18%;
+  right: -210px;
+  background: radial-gradient(circle, rgba(234, 179, 8, 0.2) 0%, rgba(234, 179, 8, 0.06) 40%, rgba(234, 179, 8, 0) 70%);
   animation: bnaAuraFloatB 30s ease-in-out infinite alternate;
 }
 
 .bna-aura-orb.is-three {
-  width: 540px;
-  height: 540px;
-  bottom: -180px;
-  left: 34%;
-  background: radial-gradient(circle, rgba(56, 132, 240, 0.22) 0%, rgba(56, 132, 240, 0) 70%);
+  width: 700px;
+  height: 700px;
+  bottom: -240px;
+  left: 30%;
+  background: radial-gradient(circle, rgba(56, 132, 240, 0.16) 0%, rgba(56, 132, 240, 0.05) 40%, rgba(56, 132, 240, 0) 70%);
   animation: bnaAuraFloatC 34s ease-in-out infinite alternate;
 }
 
@@ -599,41 +598,37 @@
   }
 }
 
-/* Keep the heavy blur off mobile cards where GPU budgets are tighter */
+/* Keep ambient orbs lighter on mobile where GPU budgets are tighter */
 @media (max-width: 640px) {
   .bna-aura-orb {
-    width: 300px;
-    height: 300px;
-    filter: blur(68px);
-    opacity: 0.22;
+    width: 360px;
+    height: 360px;
+    opacity: 0.3;
   }
 }
 
-/* 8. Interactive Liquid Blue Cursor & Environmental Disturbance */
+/* 8. Interactive Liquid Blue Cursor & Environmental Disturbance (GPU-only translate) */
 .bna-aura-orb.is-one {
-  margin-left: calc(var(--bna-px, 0) * -28px);
-  margin-top: calc(var(--bna-py, 0) * -20px);
-  transition: margin 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+  translate: calc(var(--bna-px, 0) * -28px) calc(var(--bna-py, 0) * -20px);
+  transition: translate 0.65s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .bna-aura-orb.is-two {
-  margin-left: calc(var(--bna-px, 0) * 32px);
-  margin-top: calc(var(--bna-py, 0) * 24px);
-  transition: margin 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+  translate: calc(var(--bna-px, 0) * 32px) calc(var(--bna-py, 0) * 24px);
+  transition: translate 0.8s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .bna-aura-orb.is-three {
-  margin-left: calc(var(--bna-px, 0) * -20px);
-  margin-top: calc(var(--bna-py, 0) * 26px);
-  transition: margin 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+  translate: calc(var(--bna-px, 0) * -20px) calc(var(--bna-py, 0) * 26px);
+  transition: translate 0.9s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .bna-cursor-aura {
   position: fixed;
   top: 0;
   left: 0;
-  width: 360px;
-  height: 360px;
+  width: 380px;
+  height: 380px;
   border-radius: 50%;
   background: radial-gradient(
     circle,
@@ -641,7 +636,6 @@
     rgba(59, 130, 246, 0.08) 38%,
     rgba(59, 130, 246, 0) 70%
   );
-  filter: blur(14px);
   opacity: 0;
   pointer-events: none;
   will-change: transform, opacity;
