@@ -1,89 +1,170 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <!-- Replace https://brilliancenexusacademy.com with your live Hostinger domain if different -->
+  <!-- Fallback static sitemap for https://bnaeducation.org/
+       When running on Hostinger Node.js (server.js), /sitemap.xml is generated dynamically
+       and automatically appends every published blog post and every individual public paper/PDF. -->
+
+  <!-- Primary Pages -->
   <url>
-    <loc>https://brilliancenexusacademy.com/</loc>
+    <loc>https://bnaeducation.org/</loc>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://brilliancenexusacademy.com/past-papers</loc>
+    <loc>https://bnaeducation.org/past-papers</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.95</priority>
+  </url>
+
+  <!-- Grade-Wise Past Papers (Yearly) -->
+  <url>
+    <loc>https://bnaeducation.org/past-papers/grade-9</loc>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
   </url>
   <url>
-    <loc>https://brilliancenexusacademy.com/past-papers/grade-9</loc>
+    <loc>https://bnaeducation.org/past-papers/grade-10</loc>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
   </url>
   <url>
-    <loc>https://brilliancenexusacademy.com/past-papers/grade-10</loc>
+    <loc>https://bnaeducation.org/past-papers/grade-11</loc>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
   </url>
   <url>
-    <loc>https://brilliancenexusacademy.com/past-papers/grade-11</loc>
+    <loc>https://bnaeducation.org/past-papers/grade-12</loc>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
   </url>
+
+  <!-- Grade-Wise Model Papers -->
   <url>
-    <loc>https://brilliancenexusacademy.com/past-papers/grade-12</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.95</priority>
-  </url>
-  <url>
-    <loc>https://brilliancenexusacademy.com/model-papers/grade-9</loc>
+    <loc>https://bnaeducation.org/model-papers/grade-9</loc>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://brilliancenexusacademy.com/model-papers/grade-10</loc>
+    <loc>https://bnaeducation.org/model-papers/grade-10</loc>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://brilliancenexusacademy.com/model-papers/grade-11</loc>
+    <loc>https://bnaeducation.org/model-papers/grade-11</loc>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://brilliancenexusacademy.com/model-papers/grade-12</loc>
+    <loc>https://bnaeducation.org/model-papers/grade-12</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+
+  <!-- Study Catalog & Learning Pages -->
+  <url>
+    <loc>https://bnaeducation.org/resources</loc>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://brilliancenexusacademy.com/resources</loc>
+    <loc>https://bnaeducation.org/blueprints</loc>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://brilliancenexusacademy.com/blueprints</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://brilliancenexusacademy.com/courses</loc>
+    <loc>https://bnaeducation.org/courses</loc>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://brilliancenexusacademy.com/programs</loc>
+    <loc>https://bnaeducation.org/programs</loc>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://brilliancenexusacademy.com/blog</loc>
+    <loc>https://bnaeducation.org/bna-ai</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <!-- Blog & Guides -->
+  <url>
+    <loc>https://bnaeducation.org/blog</loc>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://brilliancenexusacademy.com/enrollment</loc>
+    <loc>https://bnaeducation.org/blog/post-akueb-paper1-paper2-guide</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.75</priority>
+  </url>
+  <url>
+    <loc>https://bnaeducation.org/blog/post-english-listening-practice</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.75</priority>
+  </url>
+  <url>
+    <loc>https://bnaeducation.org/blog/post-hardcopy-notes-workflow</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.75</priority>
+  </url>
+
+  <!-- Academy, Admissions & Account -->
+  <url>
+    <loc>https://bnaeducation.org/enrollment</loc>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://brilliancenexusacademy.com/about</loc>
+    <loc>https://bnaeducation.org/about</loc>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.75</priority>
+  </url>
+  <url>
+    <loc>https://bnaeducation.org/account</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+
+  <!-- Legal Policies -->
+  <url>
+    <loc>https://bnaeducation.org/privacy</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://bnaeducation.org/terms</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://bnaeducation.org/cookies</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
   </url>
 </urlset>

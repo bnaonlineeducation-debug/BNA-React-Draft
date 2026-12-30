@@ -3309,28 +3309,46 @@ app.get('/sitemap.xml', async (req, res) => {
             ? APP_URL.split(',')[0].trim()
             : requestOrigin;
 
-    const [blogPosts, ppRows, resRows, bpRows] = await Promise.all([
+    const [blogPosts, ppRows, resRows, bpRows, publicFiles] = await Promise.all([
       queryDb("SELECT slug, updated_at FROM blog_posts WHERE status = 'published' ORDER BY updated_at DESC").catch(
         () => []
       ),
       queryDb(
-        "SELECT file_url, updated_at FROM past_papers WHERE status = 'ready' AND file_url IS NOT NULL AND file_url <> '' AND file_url NOT LIKE 'db://%'"
+        "SELECT file_url, audio_url, updated_at FROM past_papers WHERE status IN ('ready', 'available', 'published') ORDER BY updated_at DESC"
       ).catch(() => []),
       queryDb(
-        "SELECT preview_url, updated_at FROM resources WHERE status = 'ready' AND preview_url IS NOT NULL AND preview_url <> '' AND preview_url NOT LIKE 'db://%'"
+        "SELECT preview_url, updated_at FROM resources WHERE status IN ('ready', 'available', 'published') AND preview_url IS NOT NULL AND preview_url <> '' AND preview_url NOT LIKE 'db://%' AND preview_url NOT LIKE 'blob:%'"
       ).catch(() => []),
       queryDb(
-        "SELECT preview_url, updated_at FROM blueprints WHERE status = 'ready' AND preview_url IS NOT NULL AND preview_url <> '' AND preview_url NOT LIKE 'db://%'"
+        "SELECT preview_url, updated_at FROM blueprints WHERE status IN ('ready', 'available', 'published') AND preview_url IS NOT NULL AND preview_url <> '' AND preview_url NOT LIKE 'db://%' AND preview_url NOT LIKE 'blob:%'"
+      ).catch(() => []),
+      queryDb(
+        "SELECT storage_key, mime_type, updated_at FROM bna_file_store WHERE scope = 'public' AND (mime_type LIKE 'application/pdf%' OR mime_type LIKE 'audio/%' OR storage_key LIKE '%.pdf' OR storage_key LIKE '%.mp3' OR storage_key LIKE '%.wav' OR storage_key LIKE '%.ogg' OR storage_key LIKE '%.m4a') ORDER BY updated_at DESC"
       ).catch(() => []),
     ]);
 
     const fileUrls = [
-      ...(ppRows || []).map((r) => ({ url: r.file_url, updatedAt: r.updated_at, priority: '0.85' })),
-      ...(resRows || []).map((r) => ({ url: r.preview_url, updatedAt: r.updated_at, priority: '0.75' })),
-      ...(bpRows || []).map((r) => ({ url: r.preview_url, updatedAt: r.updated_at, priority: '0.75' })),
+      ...(ppRows || []).flatMap((r) => [
+        r.file_url ? { url: r.file_url, updatedAt: r.updated_at, priority: '0.88', changefreq: 'monthly' } : null,
+        r.audio_url ? { url: r.audio_url, updatedAt: r.updated_at, priority: '0.8', changefreq: 'monthly' } : null,
+      ]).filter(Boolean),
+      ...(resRows || []).map((r) => ({ url: r.preview_url, updatedAt: r.updated_at, priority: '0.75', changefreq: 'monthly' })),
+      ...(bpRows || []).map((r) => ({ url: r.preview_url, updatedAt: r.updated_at, priority: '0.75', changefreq: 'monthly' })),
+      ...(publicFiles || [])
+        .filter((f) => f?.storage_key)
+        .map((f) => ({
+          url: `/files/${f.storage_key}`,
+          updatedAt: f.updated_at,
+          priority: String(f.storage_key).toLowerCase().endsWith('.pdf') ? '0.88' : '0.8',
+          changefreq: 'monthly',
+        })),
     ];
 
-    const xml = buildSitemapXml({ baseUrl, blogPosts: blogPosts || [], fileUrls });
+    const xml = buildSitemapXml({
+      baseUrl: baseUrl || 'https://bnaeducation.org',
+      blogPosts: blogPosts || [],
+      fileUrls,
+    });
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=1800');
     return res.send(xml);

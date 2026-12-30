@@ -228,13 +228,35 @@ const STATIC_SITEMAP_ROUTES = [
   { path: '/blueprints', priority: '0.9', changefreq: 'weekly' },
   { path: '/courses', priority: '0.85', changefreq: 'weekly' },
   { path: '/programs', priority: '0.8', changefreq: 'monthly' },
+  { path: '/bna-ai', priority: '0.8', changefreq: 'weekly' },
   { path: '/blog', priority: '0.85', changefreq: 'daily' },
   { path: '/enrollment', priority: '0.8', changefreq: 'monthly' },
-  { path: '/about', priority: '0.7', changefreq: 'monthly' },
+  { path: '/about', priority: '0.75', changefreq: 'monthly' },
+  { path: '/account', priority: '0.5', changefreq: 'monthly' },
+  { path: '/privacy', priority: '0.3', changefreq: 'yearly' },
+  { path: '/terms', priority: '0.3', changefreq: 'yearly' },
+  { path: '/cookies', priority: '0.3', changefreq: 'yearly' },
 ];
 
+function normalizeSitemapFileUrl(rawUrl, origin) {
+  const val = String(rawUrl || '').trim();
+  if (!val) return '';
+  // Never emit non-crawlable browser/internal links
+  if (/^(blob:|data:|db:\/\/|javascript:)/i.test(val)) return '';
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(val)) return '';
+
+  // Rewrite temporary *.hostingersite.com or old /files/ URLs onto the live origin
+  if (/^https?:\/\//i.test(val)) {
+    const filesMatch = val.match(/https?:\/\/[^/]*hostingersite\.com(\/files\/.+)$/i);
+    if (filesMatch) return `${origin}${filesMatch[1]}`;
+    return val;
+  }
+
+  return `${origin}${val.startsWith('/') ? '' : '/'}${val}`;
+}
+
 export function buildSitemapXml({ baseUrl, blogPosts = [], fileUrls = [] }) {
-  const origin = String(baseUrl || 'https://brilliancenexusacademy.com').replace(/\/+$/, '');
+  const origin = String(baseUrl || 'https://bnaeducation.org').replace(/\/+$/, '');
   const today = new Date().toISOString().slice(0, 10);
   const seen = new Set();
   const entries = [];
@@ -243,9 +265,14 @@ export function buildSitemapXml({ baseUrl, blogPosts = [], fileUrls = [] }) {
     const cleanLoc = String(loc || '').trim();
     if (!cleanLoc || seen.has(cleanLoc)) return;
     seen.add(cleanLoc);
+    const dateVal = lastmod ? new Date(lastmod) : null;
+    const formattedDate =
+      dateVal && !Number.isNaN(dateVal.getTime())
+        ? dateVal.toISOString().slice(0, 10)
+        : today;
     entries.push(
       `  <url>\n    <loc>${escapeXml(cleanLoc)}</loc>\n    <lastmod>${escapeXml(
-        String(lastmod || today).slice(0, 10)
+        formattedDate
       )}</lastmod>\n    <changefreq>${escapeXml(changefreq || 'weekly')}</changefreq>\n    <priority>${escapeXml(
         priority || '0.8'
       )}</priority>\n  </url>`
@@ -262,9 +289,9 @@ export function buildSitemapXml({ baseUrl, blogPosts = [], fileUrls = [] }) {
   });
 
   fileUrls.forEach((f) => {
-    if (!f?.url) return;
-    const loc = f.url.startsWith('http') ? f.url : `${origin}${f.url.startsWith('/') ? '' : '/'}${f.url}`;
-    pushEntry(loc, f.updatedAt || today, 'monthly', f.priority || '0.8');
+    const loc = normalizeSitemapFileUrl(f?.url, origin);
+    if (!loc) return;
+    pushEntry(loc, f.updatedAt || today, f.changefreq || 'monthly', f.priority || '0.85');
   });
 
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join(
