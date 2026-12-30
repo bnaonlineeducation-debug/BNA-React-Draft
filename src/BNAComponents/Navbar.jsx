@@ -107,6 +107,9 @@ export default function Navbar() {
           </button>
         </div>
       </div>
+      <div className="bna-nav-scroll-track" aria-hidden="true">
+        <span className="bna-nav-scroll-bar" />
+      </div>
     </header>
   );
 }

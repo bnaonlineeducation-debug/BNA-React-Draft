@@ -1,0 +1,759 @@
+/* ==========================================================================
+   BRILLIANCE NEXUS ACADEMY — 2027 LIQUID GLASS & SPATIAL DEPTH SYSTEM
+   Refined frosted translucency, specular rim highlights, ambient light orbs,
+   and cursor-reactive glass sheen across light & warm-charcoal dark themes.
+   ========================================================================== */
+
+/* 1. Ambient Optical Light Field (gives see-through glass real light to refract) */
+.bna-ambient-aura {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.bna-aura-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(88px);
+  opacity: 0.42;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+}
+
+.bna-aura-orb.is-one {
+  width: 520px;
+  height: 520px;
+  top: -140px;
+  left: -120px;
+  background: radial-gradient(circle, rgba(29, 98, 214, 0.34) 0%, rgba(29, 98, 214, 0) 70%);
+  animation: bnaAuraFloatA 26s ease-in-out infinite alternate;
+}
+
+.bna-aura-orb.is-two {
+  width: 480px;
+  height: 480px;
+  top: 22%;
+  right: -150px;
+  background: radial-gradient(circle, rgba(234, 179, 8, 0.28) 0%, rgba(234, 179, 8, 0) 70%);
+  animation: bnaAuraFloatB 30s ease-in-out infinite alternate;
+}
+
+.bna-aura-orb.is-three {
+  width: 540px;
+  height: 540px;
+  bottom: -180px;
+  left: 34%;
+  background: radial-gradient(circle, rgba(56, 132, 240, 0.22) 0%, rgba(56, 132, 240, 0) 70%);
+  animation: bnaAuraFloatC 34s ease-in-out infinite alternate;
+}
+
+:is(.dark-theme, [data-theme='dark']) .bna-aura-orb {
+  opacity: 0.34;
+}
+
+:is(.dark-theme, [data-theme='dark']) .bna-aura-orb.is-one {
+  background: radial-gradient(circle, rgba(240, 210, 122, 0.24) 0%, rgba(240, 210, 122, 0) 70%);
+}
+
+:is(.dark-theme, [data-theme='dark']) .bna-aura-orb.is-two {
+  background: radial-gradient(circle, rgba(255, 246, 214, 0.14) 0%, rgba(255, 246, 214, 0) 70%);
+}
+
+:is(.dark-theme, [data-theme='dark']) .bna-aura-orb.is-three {
+  background: radial-gradient(circle, rgba(212, 174, 72, 0.2) 0%, rgba(212, 174, 72, 0) 70%);
+}
+
+@keyframes bnaAuraFloatA {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(68px, 52px, 0) scale(1.08); }
+}
+
+@keyframes bnaAuraFloatB {
+  0% { transform: translate3d(0, 0, 0) scale(1.04); }
+  100% { transform: translate3d(-58px, 64px, 0) scale(0.95); }
+}
+
+@keyframes bnaAuraFloatC {
+  0% { transform: translate3d(0, 0, 0) scale(0.96); }
+  100% { transform: translate3d(-44px, -54px, 0) scale(1.06); }
+}
+
+/* 2. Floating Liquid Glass Navbar Refinements & Scroll Progress Hairline */
+.bna-crystal-navbar {
+  background: var(--bna-glass-surface-strong);
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  border: 1px solid var(--bna-glass-rim);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(15, 52, 120, 0.05),
+    0 14px 36px -12px rgba(15, 23, 42, 0.1);
+  overflow: visible;
+}
+
+:is(.dark-theme, [data-theme='dark']) .bna-crystal-navbar {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 214, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35),
+    0 18px 44px -14px rgba(0, 0, 0, 0.58);
+}
+
+.bna-crystal-navbar.is-scrolled {
+  background: var(--bna-glass-surface-solid);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(15, 52, 120, 0.07),
+    0 20px 48px -16px rgba(15, 23, 42, 0.16);
+}
+
+:is(.dark-theme, [data-theme='dark']) .bna-crystal-navbar.is-scrolled {
+  border-color: rgba(240, 210, 122, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 214, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+    0 22px 52px -14px rgba(0, 0, 0, 0.72);
+}
+
+.bna-nav-scroll-track {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 0;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 999px;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+.bna-nav-scroll-bar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  transform: scaleX(var(--bna-scroll-progress, 0));
+  background: linear-gradient(90deg, var(--bna-primary), var(--bna-gold));
+  border-radius: 999px;
+  will-change: transform;
+}
+
+/* 3. Translucent Glass Surfaces Across Primary Landing & Archive Sections */
+.bna-hero-frame,
+.bna-qs-card,
+.bna-offer-card,
+.bna-system-card,
+.bna-review-card,
+.bna-founder-card,
+.bna-res-card,
+.bna-res-cat-card,
+.bna-bp-card,
+.bna-bp-seo-guide,
+.bna-res-stats-bar,
+.bna-res-grade-tabs,
+.bna-res-filter-card,
+.bna-res-search-box,
+.bna-bp-filter-bar,
+.bna-pp-filter-card,
+.bna-pp-grade-card,
+.bna-crs-search-box,
+.bna-crs-stats-bar,
+.bna-crs-grade-bar,
+.bna-crs-filter-card,
+.bna-crs-card,
+.bna-ba-search-box,
+.bna-blog-cat-bar,
+.bna-blog-featured-card,
+.bna-blog-card,
+.bna-about-mission-card,
+.bna-about-stat-box,
+.bna-about-pillar-card,
+.bna-about-step-card,
+.bna-blog-sources-box,
+.bna-auth-card,
+.bna-portal-card,
+.bna-enr-review-card,
+.bna-enr-sidebar,
+.bna-enr-prog-card,
+.bna-enr-nav-bar,
+.bna-enr-success-card,
+.bna-bp-alert-card,
+.footer-cta {
+  background: var(--bna-glass-surface);
+  backdrop-filter: blur(var(--bna-glass-blur)) saturate(165%);
+  -webkit-backdrop-filter: blur(var(--bna-glass-blur)) saturate(165%);
+  border-color: var(--bna-glass-rim);
+  box-shadow: var(--bna-glass-edge), var(--bna-glass-depth);
+}
+
+/* Spatial frosted backdrop for dialogs and modals */
+.bna-modal-backdrop,
+.bna-bp-alert-backdrop {
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+}
+
+.bna-offer-section,
+.bna-system-section,
+.achievements-section,
+.bna-reviews-section {
+  background: var(--bna-glass-section-bg);
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+  border-color: var(--bna-glass-rim);
+  box-shadow: var(--bna-glass-edge);
+}
+
+.bna-stats {
+  background: linear-gradient(
+    135deg,
+    rgba(238, 246, 255, 0.62) 0%,
+    rgba(255, 255, 255, 0.56) 58%,
+    rgba(255, 249, 223, 0.62) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: var(--bna-glass-edge), var(--bna-glass-depth);
+}
+
+:is(.dark-theme, [data-theme='dark']) .bna-stats {
+  background:
+    radial-gradient(circle at 12% 10%, rgba(240, 210, 122, 0.12), transparent 46%),
+    radial-gradient(circle at 88% 92%, rgba(255, 248, 224, 0.06), transparent 46%),
+    rgba(28, 27, 24, 0.58);
+  border-color: var(--bna-glass-rim);
+}
+
+.bna-review-header {
+  background: rgba(255, 253, 246, 0.48);
+}
+
+.bna-review-body,
+.bna-founder-content {
+  background: transparent;
+}
+
+.bna-review-footer {
+  background: rgba(255, 253, 246, 0.42);
+}
+
+:is(.dark-theme, [data-theme='dark']) .bna-review-header {
+  background: rgba(43, 41, 36, 0.46);
+}
+
+:is(.dark-theme, [data-theme='dark']) .bna-review-footer {
+  background: rgba(25, 24, 21, 0.46);
+}
+
+.stat-box {
+  background: var(--bna-glass-surface-strong);
+  backdrop-filter: blur(14px) saturate(165%);
+  -webkit-backdrop-filter: blur(14px) saturate(165%);
+  border-color: var(--bna-glass-rim);
+  box-shadow: var(--bna-glass-edge), 0 12px 28px -12px rgba(15, 23, 42, 0.08);
+}
+
+/* Preserve clean glassmorphism over the Hero frame caption */
+.bna-hero-frame {
+  padding: 0.7rem;
+  border-radius: 26px;
+}
+
+.bna-hero-caption {
+  margin-top: 0.55rem;
+  padding: 0.68rem 1rem;
+  border-radius: 14px;
+  background: var(--bna-glass-surface-strong);
+  border: 1px solid var(--bna-glass-rim);
+  box-shadow: var(--bna-glass-edge);
+}
+
+/* Floating translucent pills/badges with refined glass rim */
+.bna-res-badge,
+.bna-bp-hero-badge,
+.bna-pp-badge,
+.bna-founder-pill {
+  background: var(--bna-glass-surface-strong);
+  backdrop-filter: blur(16px) saturate(170%);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  border-color: var(--bna-glass-rim);
+  box-shadow: var(--bna-glass-edge), 0 8px 20px -10px rgba(15, 23, 42, 0.08);
+}
+
+/* Translucent buttons with silky specular sweep */
+.bna-btn-secondary,
+.bna-enroll-link,
+.bna-cart-icon-btn {
+  background: var(--bna-glass-surface-strong);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  border-color: var(--bna-glass-rim);
+  box-shadow: var(--bna-glass-edge), 0 6px 16px -10px rgba(15, 23, 42, 0.1);
+}
+
+.bna-btn-primary,
+.bna-signin-btn {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 0.2s ease;
+}
+
+.bna-btn-primary::before,
+.bna-signin-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 18%,
+    rgba(255, 255, 255, 0.28) 46%,
+    transparent 74%
+  );
+  transform: translateX(-115%);
+  transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+
+.bna-btn-primary:hover::before,
+.bna-signin-btn:hover::before {
+  transform: translateX(115%);
+}
+
+/* 4. Dark Mode Smoked Obsidian-Gold Glass Refinement */
+:is(.dark-theme, [data-theme='dark']) .bna-hero-frame,
+:is(.dark-theme, [data-theme='dark']) .bna-qs-card,
+:is(.dark-theme, [data-theme='dark']) .bna-offer-card,
+:is(.dark-theme, [data-theme='dark']) .bna-system-card,
+:is(.dark-theme, [data-theme='dark']) .bna-review-card,
+:is(.dark-theme, [data-theme='dark']) .bna-founder-card,
+:is(.dark-theme, [data-theme='dark']) .bna-res-card,
+:is(.dark-theme, [data-theme='dark']) .bna-res-cat-card,
+:is(.dark-theme, [data-theme='dark']) .bna-bp-card,
+:is(.dark-theme, [data-theme='dark']) .bna-bp-seo-guide,
+:is(.dark-theme, [data-theme='dark']) .bna-res-stats-bar,
+:is(.dark-theme, [data-theme='dark']) .bna-res-grade-tabs,
+:is(.dark-theme, [data-theme='dark']) .bna-res-filter-card,
+:is(.dark-theme, [data-theme='dark']) .bna-res-search-box,
+:is(.dark-theme, [data-theme='dark']) .bna-bp-filter-bar,
+:is(.dark-theme, [data-theme='dark']) .bna-pp-filter-card,
+:is(.dark-theme, [data-theme='dark']) .bna-crs-search-box,
+:is(.dark-theme, [data-theme='dark']) .bna-crs-stats-bar,
+:is(.dark-theme, [data-theme='dark']) .bna-crs-grade-bar,
+:is(.dark-theme, [data-theme='dark']) .bna-crs-filter-card,
+:is(.dark-theme, [data-theme='dark']) .bna-crs-card,
+:is(.dark-theme, [data-theme='dark']) .bna-ba-search-box,
+:is(.dark-theme, [data-theme='dark']) .bna-blog-cat-bar,
+:is(.dark-theme, [data-theme='dark']) .bna-blog-featured-card,
+:is(.dark-theme, [data-theme='dark']) .bna-blog-card,
+:is(.dark-theme, [data-theme='dark']) .bna-about-mission-card,
+:is(.dark-theme, [data-theme='dark']) .bna-about-stat-box,
+:is(.dark-theme, [data-theme='dark']) .bna-about-pillar-card,
+:is(.dark-theme, [data-theme='dark']) .bna-about-step-card,
+:is(.dark-theme, [data-theme='dark']) .bna-blog-sources-box,
+:is(.dark-theme, [data-theme='dark']) .bna-auth-card,
+:is(.dark-theme, [data-theme='dark']) .bna-portal-card,
+:is(.dark-theme, [data-theme='dark']) .bna-enr-review-card,
+:is(.dark-theme, [data-theme='dark']) .bna-enr-sidebar,
+:is(.dark-theme, [data-theme='dark']) .bna-enr-prog-card,
+:is(.dark-theme, [data-theme='dark']) .bna-enr-nav-bar,
+:is(.dark-theme, [data-theme='dark']) .bna-enr-success-card,
+:is(.dark-theme, [data-theme='dark']) .bna-bp-alert-card,
+:is(.dark-theme, [data-theme='dark']) .footer-cta {
+  background: var(--bna-glass-surface);
+  border-color: var(--bna-glass-rim);
+  box-shadow: var(--bna-glass-edge), var(--bna-glass-depth);
+}
+
+:is(.dark-theme, [data-theme='dark']) .bna-pp-grade-card {
+  background: var(--bna-glass-surface);
+  border-color: var(--bna-glass-rim);
+  box-shadow: var(--bna-glass-edge), var(--bna-glass-depth);
+}
+
+:is(.dark-theme, [data-theme='dark']) .bna-hero-caption {
+  background: rgba(24, 23, 19, 0.56);
+  border-color: rgba(240, 210, 122, 0.16);
+}
+
+:is(.dark-theme, [data-theme='dark']) .stat-box {
+  background: var(--bna-glass-surface-strong);
+  border-color: var(--bna-glass-rim);
+}
+
+/* 5. Cursor-Reactive Specular Sheen (enabled on pointer hover via GlassEnhancer) */
+.bna-qs-card,
+.bna-offer-card,
+.stat-box,
+.bna-system-card,
+.bna-review-card,
+.bna-hero-frame,
+.bna-res-card,
+.bna-res-cat-card,
+.bna-bp-card,
+.bna-bp-seo-guide,
+.bna-crs-card,
+.bna-blog-card,
+.bna-blog-featured-card,
+.bna-about-mission-card,
+.bna-about-pillar-card,
+.bna-about-step-card,
+.bna-portal-card,
+.bna-enr-prog-card,
+.footer-contact > a {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.22s ease,
+    background-color 0.22s ease;
+}
+
+.bna-qs-card::after,
+.bna-offer-card::after,
+.bna-res-card::after,
+.bna-res-cat-card::after,
+.bna-bp-card::after,
+.bna-crs-card::after,
+.bna-blog-card::after,
+.bna-blog-featured-card::after,
+.bna-about-mission-card::after,
+.bna-about-pillar-card::after,
+.bna-about-step-card::after,
+.bna-portal-card::after,
+.bna-enr-prog-card::after,
+.bna-review-card::after,
+.bna-hero-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    360px circle at var(--mx, 50%) var(--my, 50%),
+    var(--bna-glass-spotlight),
+    transparent 62%
+  );
+  opacity: 0;
+  transition: opacity 0.28s ease;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.bna-qs-card.is-glass-hovered::after,
+.bna-offer-card.is-glass-hovered::after,
+.bna-res-card.is-glass-hovered::after,
+.bna-res-cat-card.is-glass-hovered::after,
+.bna-bp-card.is-glass-hovered::after,
+.bna-crs-card.is-glass-hovered::after,
+.bna-blog-card.is-glass-hovered::after,
+.bna-blog-featured-card.is-glass-hovered::after,
+.bna-about-mission-card.is-glass-hovered::after,
+.bna-about-pillar-card.is-glass-hovered::after,
+.bna-about-step-card.is-glass-hovered::after,
+.bna-portal-card.is-glass-hovered::after,
+.bna-enr-prog-card.is-glass-hovered::after,
+.bna-review-card.is-glass-hovered::after,
+.bna-hero-frame.is-glass-hovered::after {
+  opacity: 1;
+}
+
+/* Keep card content crisp above the subtle optical spotlight layer */
+.bna-qs-card > *,
+.bna-offer-card > *,
+.bna-res-card > *,
+.bna-res-cat-card > *,
+.bna-bp-card > *,
+.bna-crs-card > *,
+.bna-blog-card > *,
+.bna-blog-featured-card > *,
+.bna-about-mission-card > *,
+.bna-about-pillar-card > *,
+.bna-about-step-card > *,
+.bna-portal-card > *,
+.bna-enr-prog-card > *,
+.bna-review-card > *,
+.bna-hero-frame > * {
+  position: relative;
+  z-index: 2;
+}
+
+/* 6. Refined Translucent Mobile Menu Drawer */
+@media (max-width: 1120px) {
+  .bna-nav-group {
+    background: var(--bna-glass-surface-solid);
+    backdrop-filter: blur(26px) saturate(190%);
+    -webkit-backdrop-filter: blur(26px) saturate(190%);
+    border-color: var(--bna-glass-rim);
+  }
+}
+
+/* 7. Accessibility: Respect Reduced Transparency & Legacy Browsers */
+@supports not (backdrop-filter: blur(12px)) {
+  .bna-crystal-navbar,
+  .bna-hero-frame,
+  .bna-qs-card,
+  .bna-offer-card,
+  .bna-system-card,
+  .bna-review-card,
+  .bna-founder-card,
+  .bna-res-card,
+  .bna-bp-card,
+  .footer-cta {
+    background: var(--bna-surface);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .bna-crystal-navbar,
+  .bna-hero-frame,
+  .bna-qs-card,
+  .bna-offer-card,
+  .bna-system-card,
+  .bna-review-card,
+  .bna-founder-card,
+  .bna-res-card,
+  .bna-bp-card,
+  .bna-pp-grade-card,
+  .footer-cta {
+    background: var(--bna-surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .bna-ambient-aura {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bna-aura-orb {
+    animation: none;
+  }
+  .bna-btn-primary::before,
+  .bna-signin-btn::before {
+    display: none;
+  }
+}
+
+/* Keep the heavy blur off mobile cards where GPU budgets are tighter */
+@media (max-width: 640px) {
+  .bna-aura-orb {
+    width: 300px;
+    height: 300px;
+    filter: blur(68px);
+    opacity: 0.28;
+  }
+  .bna-offer-section,
+  .bna-system-section,
+  .achievements-section,
+  .bna-reviews-section {
+    backdrop-filter: blur(10px) saturate(135%);
+    -webkit-backdrop-filter: blur(10px) saturate(135%);
+  }
+}
+
+/* 8. Interactive Liquid Blue Cursor & Environmental Disturbance */
+.bna-aura-orb.is-one {
+  margin-left: calc(var(--bna-px, 0) * -28px);
+  margin-top: calc(var(--bna-py, 0) * -20px);
+  transition: margin 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bna-aura-orb.is-two {
+  margin-left: calc(var(--bna-px, 0) * 32px);
+  margin-top: calc(var(--bna-py, 0) * 24px);
+  transition: margin 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bna-aura-orb.is-three {
+  margin-left: calc(var(--bna-px, 0) * -20px);
+  margin-top: calc(var(--bna-py, 0) * 26px);
+  transition: margin 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bna-cursor-aura {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 360px;
+  height: 360px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(22, 108, 240, 0.16) 0%,
+    rgba(59, 130, 246, 0.08) 38%,
+    rgba(59, 130, 246, 0) 70%
+  );
+  filter: blur(14px);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition: opacity 0.35s ease;
+}
+
+:is(.dark-theme, [data-theme='dark']) .bna-cursor-aura {
+  background: radial-gradient(
+    circle,
+    rgba(96, 165, 250, 0.18) 0%,
+    rgba(240, 210, 122, 0.08) 42%,
+    rgba(96, 165, 250, 0) 72%
+  );
+}
+
+.bna-cursor-aura.is-visible {
+  opacity: 1;
+}
+
+/* Hide OS arrow on non-text areas when custom blue cursor is active */
+.bna-has-custom-cursor,
+.bna-has-custom-cursor * {
+  cursor: none;
+}
+
+.bna-has-custom-cursor input,
+.bna-has-custom-cursor textarea,
+.bna-has-custom-cursor [contenteditable='true'] {
+  cursor: text;
+}
+
+.bna-has-custom-cursor select {
+  cursor: pointer;
+}
+
+.bna-cursor-ring {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2147483000;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(15, 95, 215, 0.62);
+  background: rgba(59, 130, 246, 0.06);
+  box-shadow:
+    0 0 18px rgba(15, 95, 215, 0.22),
+    inset 0 0 10px rgba(147, 197, 253, 0.28);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition:
+    opacity 0.2s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.bna-cursor-ring.is-visible {
+  opacity: 1;
+}
+
+.bna-cursor-ring.is-interactive {
+  border-color: rgba(15, 95, 215, 0.88);
+  background: rgba(59, 130, 246, 0.13);
+  box-shadow:
+    0 0 26px rgba(15, 95, 215, 0.34),
+    inset 0 0 14px rgba(191, 219, 254, 0.38);
+}
+
+.bna-cursor-ring.is-pressed {
+  background: rgba(15, 95, 215, 0.22);
+}
+
+:is(.dark-theme, [data-theme='dark']) .bna-cursor-ring {
+  border-color: rgba(110, 178, 255, 0.72);
+  background: rgba(96, 165, 250, 0.08);
+  box-shadow:
+    0 0 20px rgba(96, 165, 250, 0.28),
+    inset 0 0 10px rgba(191, 219, 254, 0.2);
+}
+
+:is(.dark-theme, [data-theme='dark']) .bna-cursor-ring.is-interactive {
+  border-color: rgba(147, 197, 253, 0.95);
+  background: rgba(96, 165, 250, 0.16);
+  box-shadow:
+    0 0 28px rgba(96, 165, 250, 0.42),
+    inset 0 0 14px rgba(240, 210, 122, 0.18);
+}
+
+.bna-cursor-dot {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2147483001;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #2b82ff 0%, #0f5fd7 100%);
+  box-shadow:
+    0 0 12px rgba(15, 95, 215, 0.65),
+    0 0 2px rgba(255, 255, 255, 0.9);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition: opacity 0.16s ease, box-shadow 0.2s ease;
+}
+
+.bna-cursor-dot.is-visible {
+  opacity: 1;
+}
+
+.bna-cursor-dot.is-interactive {
+  box-shadow:
+    0 0 16px rgba(22, 108, 240, 0.85),
+    0 0 0 2px rgba(255, 255, 255, 0.72);
+}
+
+:is(.dark-theme, [data-theme='dark']) .bna-cursor-dot {
+  background: linear-gradient(135deg, #93c5fd 0%, #3b82f6 100%);
+  box-shadow:
+    0 0 14px rgba(96, 165, 250, 0.82),
+    0 0 3px rgba(255, 255, 255, 0.85);
+}
+
+.bna-cursor-ripple-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482999;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.bna-cursor-click-ripple {
+  position: fixed;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(22, 108, 240, 0.65);
+  transform: translate(-50%, -50%) scale(0.4);
+  opacity: 0.85;
+  pointer-events: none;
+  animation: bnaCursorRipple 0.66s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+:is(.dark-theme, [data-theme='dark']) .bna-cursor-click-ripple {
+  border-color: rgba(125, 190, 255, 0.78);
+}
+
+@keyframes bnaCursorRipple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.4);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(4.8);
+    opacity: 0;
+  }
+}
+
+@media (hover: none), (pointer: coarse), (prefers-reduced-motion: reduce) {
+  .bna-cursor-aura,
+  .bna-cursor-ring,
+  .bna-cursor-dot,
+  .bna-cursor-ripple-layer {
+    display: none;
+  }
+}

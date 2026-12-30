@@ -20,13 +20,25 @@ import {
   listDbFilesMeta,
 } from '../utils/bnaCatalogStore';
 
+function isGenericUploadedName(slug) {
+  return (
+    !slug ||
+    slug.length < 6 ||
+    /^(doc|document|file|scan|img|image|pdf|download|untitled|paper|preview|sample|cover|book|notes|blueprint|audio|track)[-_0-9]*$/.test(
+      slug
+    )
+  );
+}
+
+function pickBestDocSlug(fileName, fallbackText, fallbackDefault = 'bna-document') {
+  const fromFile = slugifySeoDocName(fileName || '', '');
+  if (!isGenericUploadedName(fromFile)) return fromFile;
+  return slugifySeoDocName(fallbackText, fallbackDefault);
+}
+
 function pickBestPastPaperSlug(paper, fileName) {
   const fromFile = slugifySeoDocName(fileName || '', '');
-  const isGeneric =
-    !fromFile ||
-    fromFile.length < 6 ||
-    /^(doc|document|file|scan|img|image|pdf|download|untitled|paper)[-_0-9]*$/.test(fromFile);
-  if (!isGeneric) return fromFile;
+  if (!isGenericUploadedName(fromFile)) return fromFile;
   return buildPastPaperSeoSlug(paper);
 }
 
@@ -339,7 +351,11 @@ export default function AdminCatalogManager({
         next.fileUrl = uploaded.url;
       }
       if (ppAudioFile) {
-        const slugBase = buildPastPaperSeoSlug(next, 'listening-audio');
+        const slugBase = pickBestDocSlug(
+          ppAudioFile.name,
+          buildPastPaperSeoSlug(next, 'listening-audio'),
+          'akueb-listening-audio'
+        );
         const uploaded = await uploadCatalogFile(ppAudioFile, {
           slugBase,
           category: 'listening-audio',
@@ -385,7 +401,11 @@ export default function AdminCatalogManager({
     try {
       const next = { ...resForm };
       if (resPreviewFile) {
-        const slugBase = slugifySeoDocName(`${next.title} ${next.grade || ''} preview`);
+        const slugBase = pickBestDocSlug(
+          resPreviewFile.name,
+          `${next.title} ${next.grade || ''} preview`,
+          'bna-resource-preview'
+        );
         const uploaded = await uploadCatalogFile(resPreviewFile, {
           slugBase,
           category: 'resource-preview',
@@ -396,7 +416,11 @@ export default function AdminCatalogManager({
         next.previewUrl = uploaded.url;
       }
       if (resFullFile) {
-        const slugBase = slugifySeoDocName(`${next.title} ${next.grade || ''} full`);
+        const slugBase = pickBestDocSlug(
+          resFullFile.name,
+          `${next.title} ${next.grade || ''} full`,
+          'bna-resource-full'
+        );
         const uploaded = await uploadCatalogFile(resFullFile, {
           slugBase,
           category: 'resource-full',
@@ -442,7 +466,11 @@ export default function AdminCatalogManager({
     try {
       const next = { ...bpForm };
       if (bpImageFile) {
-        const slugBase = slugifySeoDocName(`${next.title} ${next.grade || ''} cover`);
+        const slugBase = pickBestDocSlug(
+          bpImageFile.name,
+          `${next.title} ${next.grade || ''} cover`,
+          'bna-blueprint-cover'
+        );
         const uploaded = await uploadCatalogFile(bpImageFile, {
           slugBase,
           category: 'blueprint-cover',
@@ -454,7 +482,11 @@ export default function AdminCatalogManager({
         next.imageUrl = uploaded.url;
       }
       if (bpPreviewFile) {
-        const slugBase = slugifySeoDocName(`${next.title} ${next.grade || ''} ${next.edition || ''} preview`);
+        const slugBase = pickBestDocSlug(
+          bpPreviewFile.name,
+          `${next.title} ${next.grade || ''} ${next.edition || ''} preview`,
+          'bna-blueprint-preview'
+        );
         const uploaded = await uploadCatalogFile(bpPreviewFile, {
           slugBase,
           category: 'blueprint-preview',
@@ -466,7 +498,11 @@ export default function AdminCatalogManager({
         next.hasPreview = true;
       }
       if (bpFullFile) {
-        const slugBase = slugifySeoDocName(`${next.title} ${next.grade || ''} ${next.edition || ''} full`);
+        const slugBase = pickBestDocSlug(
+          bpFullFile.name,
+          `${next.title} ${next.grade || ''} ${next.edition || ''} full`,
+          'bna-blueprint-full'
+        );
         const uploaded = await uploadCatalogFile(bpFullFile, {
           slugBase,
           category: 'blueprint-full',
@@ -565,7 +601,11 @@ export default function AdminCatalogManager({
         }
         if (isLocalOnlyUrl(p.audioUrl, p.audioKey)) {
           const uploaded = await uploadIndexedDbKey(p.audioKey, p.audioName, {
-            slugBase: buildPastPaperSeoSlug(p, 'listening-audio'),
+            slugBase: pickBestDocSlug(
+              p.audioName,
+              buildPastPaperSeoSlug(p, 'listening-audio'),
+              'akueb-listening-audio'
+            ),
             category: 'listening-audio',
             scope: 'public',
           });
@@ -591,7 +631,11 @@ export default function AdminCatalogManager({
         let changed = false;
         if (isLocalOnlyUrl(r.previewUrl, r.previewKey)) {
           const uploaded = await uploadIndexedDbKey(r.previewKey, r.previewFileName, {
-            slugBase: slugifySeoDocName(`${r.title} ${r.grade || ''} preview`),
+            slugBase: pickBestDocSlug(
+              r.previewFileName,
+              `${r.title} ${r.grade || ''} preview`,
+              'bna-resource-preview'
+            ),
             category: 'resource-preview',
             scope: 'public',
           });
@@ -607,7 +651,11 @@ export default function AdminCatalogManager({
         }
         if (isLocalOnlyUrl(r.fileUrl, r.fileKey)) {
           const uploaded = await uploadIndexedDbKey(r.fileKey, r.fileName, {
-            slugBase: slugifySeoDocName(`${r.title} ${r.grade || ''} full`),
+            slugBase: pickBestDocSlug(
+              r.fileName,
+              `${r.title} ${r.grade || ''} full`,
+              'bna-resource-full'
+            ),
             category: 'resource-full',
             scope: 'protected',
           });
@@ -633,7 +681,11 @@ export default function AdminCatalogManager({
         let changed = false;
         if (isLocalOnlyUrl(b.imageUrl || b.image, b.imageKey)) {
           const uploaded = await uploadIndexedDbKey(b.imageKey, b.imageName, {
-            slugBase: slugifySeoDocName(`${b.title} ${b.grade || ''} cover`),
+            slugBase: pickBestDocSlug(
+              b.imageName,
+              `${b.title} ${b.grade || ''} cover`,
+              'bna-blueprint-cover'
+            ),
             category: 'blueprint-cover',
             scope: 'public',
           });
@@ -650,7 +702,11 @@ export default function AdminCatalogManager({
         }
         if (isLocalOnlyUrl(b.previewUrl, b.previewKey)) {
           const uploaded = await uploadIndexedDbKey(b.previewKey, b.previewFileName, {
-            slugBase: slugifySeoDocName(`${b.title} ${b.grade || ''} ${b.edition || ''} preview`),
+            slugBase: pickBestDocSlug(
+              b.previewFileName,
+              `${b.title} ${b.grade || ''} ${b.edition || ''} preview`,
+              'bna-blueprint-preview'
+            ),
             category: 'blueprint-preview',
             scope: 'public',
           });
@@ -667,7 +723,11 @@ export default function AdminCatalogManager({
         }
         if (isLocalOnlyUrl(b.fileUrl, b.fileKey)) {
           const uploaded = await uploadIndexedDbKey(b.fileKey, b.fileName, {
-            slugBase: slugifySeoDocName(`${b.title} ${b.grade || ''} ${b.edition || ''} full`),
+            slugBase: pickBestDocSlug(
+              b.fileName,
+              `${b.title} ${b.grade || ''} ${b.edition || ''} full`,
+              'bna-blueprint-full'
+            ),
             category: 'blueprint-full',
             scope: 'protected',
           });
@@ -1034,7 +1094,18 @@ export default function AdminCatalogManager({
                       : `Stored: ${ppForm.fileName}`}
                   </span>
                 )}
-                {!ppPdfFile && ppForm.subject && (
+                {!ppPdfFile && ppForm.fileUrl && ppForm.fileUrl.startsWith('/files/') && (
+                  <a
+                    href={ppForm.fileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="bna-meta-line bna-mono"
+                    style={{ textDecoration: 'underline' }}
+                  >
+                    Live SEO Link: {ppForm.fileUrl}
+                  </a>
+                )}
+                {!ppPdfFile && !(ppForm.fileUrl && ppForm.fileUrl.startsWith('/files/')) && ppForm.subject && (
                   <span className="bna-meta-line bna-mono">
                     Auto SEO Link: /files/{pickBestPastPaperSlug(ppForm, ppForm.fileName)}.pdf
                   </span>
@@ -1427,10 +1498,34 @@ export default function AdminCatalogManager({
                 {(resPreviewFile || resForm.previewFileName) && (
                   <span className="bna-meta-line bna-mono">
                     {resPreviewFile
-                      ? `Auto SEO Link: /files/${slugifySeoDocName(`${resForm.title || 'resource'} ${resForm.grade || ''} preview`)}.pdf (${formatBytes(resPreviewFile.size)})`
+                      ? `Auto SEO Link: /files/${pickBestDocSlug(resPreviewFile.name, `${resForm.title || 'resource'} ${resForm.grade || ''} preview`, 'bna-resource-preview')}.pdf (${formatBytes(resPreviewFile.size)})`
                       : `Stored: ${resForm.previewFileName}`}
                   </span>
                 )}
+                {!resPreviewFile && resForm.previewUrl && resForm.previewUrl.startsWith('/files/') && (
+                  <a
+                    href={resForm.previewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="bna-meta-line bna-mono"
+                    style={{ textDecoration: 'underline' }}
+                  >
+                    Live SEO Link: {resForm.previewUrl}
+                  </a>
+                )}
+                {!resPreviewFile &&
+                  !(resForm.previewUrl && resForm.previewUrl.startsWith('/files/')) &&
+                  resForm.title && (
+                    <span className="bna-meta-line bna-mono">
+                      Auto SEO Link: /files/
+                      {pickBestDocSlug(
+                        resForm.previewFileName,
+                        `${resForm.title} ${resForm.grade || ''} preview`,
+                        'bna-resource-preview'
+                      )}
+                      .pdf
+                    </span>
+                  )}
                 <input
                   type="text"
                   className="bna-input bna-input-sm"
@@ -1859,10 +1954,34 @@ export default function AdminCatalogManager({
                 {(bpPreviewFile || bpForm.previewFileName) && (
                   <span className="bna-meta-line bna-mono">
                     {bpPreviewFile
-                      ? `Auto SEO Link: /files/${slugifySeoDocName(`${bpForm.title || 'blueprint'} ${bpForm.grade || ''} ${bpForm.edition || ''} preview`)}.pdf`
+                      ? `Auto SEO Link: /files/${pickBestDocSlug(bpPreviewFile.name, `${bpForm.title || 'blueprint'} ${bpForm.grade || ''} ${bpForm.edition || ''} preview`, 'bna-blueprint-preview')}.pdf (${formatBytes(bpPreviewFile.size)})`
                       : `Stored: ${bpForm.previewFileName}`}
                   </span>
                 )}
+                {!bpPreviewFile && bpForm.previewUrl && bpForm.previewUrl.startsWith('/files/') && (
+                  <a
+                    href={bpForm.previewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="bna-meta-line bna-mono"
+                    style={{ textDecoration: 'underline' }}
+                  >
+                    Live SEO Link: {bpForm.previewUrl}
+                  </a>
+                )}
+                {!bpPreviewFile &&
+                  !(bpForm.previewUrl && bpForm.previewUrl.startsWith('/files/')) &&
+                  bpForm.title && (
+                    <span className="bna-meta-line bna-mono">
+                      Auto SEO Link: /files/
+                      {pickBestDocSlug(
+                        bpForm.previewFileName,
+                        `${bpForm.title} ${bpForm.grade || ''} ${bpForm.edition || ''} preview`,
+                        'bna-blueprint-preview'
+                      )}
+                      .pdf
+                    </span>
+                  )}
                 <input
                   type="text"
                   className="bna-input bna-input-sm"

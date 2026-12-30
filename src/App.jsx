@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'r
 import Navbar from './BNAComponents/Navbar';
 import Footer from './BNAComponents/Footer';
 import ConstellationBg from './BNAComponents/ConstellationBg';
+import GlassEnhancer from './BNAComponents/GlassEnhancer';
 import BnaAiWidget from './BNAComponents/BnaAiWidget';
 import LoadingScreen from './BNAComponents/LoadingScreen';
 import { CartProvider } from './context/CartContext';
@@ -26,6 +27,7 @@ import AdminPortal from './pages/AdminPortal';
 import EditorialStudio from './pages/EditorialStudio';
 import LegalPage from './pages/LegalPage';
 import SeoHead from './BNAComponents/SeoHead';
+import './styles/Glass2027.css';
 
 function AppShell() {
   const { pathname } = useLocation();
@@ -51,6 +53,7 @@ function AppShell() {
   return (
     <>
       <LoadingScreen />
+      <GlassEnhancer />
       <ConstellationBg />
       <SeoHead />
       {!isFullAiPage && <Navbar />}
