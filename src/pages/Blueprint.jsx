@@ -26,8 +26,7 @@ export default function Blueprint() {
   const [toastMessage, setToastMessage] = useState('');
 
   useEffect(() => {
-    document.title =
-      'Blueprint Library — Topical Solved Past Papers & Exam Blueprints | Brilliance Nexus Academy';
+    document.title = 'AKUEB Blueprints - Topical Solved Past Papers | BNA';
   }, []);
 
   useEffect(() => {
@@ -160,7 +159,7 @@ export default function Blueprint() {
           </div>
 
           <h1 id="bp-hero-heading" className="bna-bp-hero-title">
-            Exam <span>Blueprint Library</span>
+            AKU-EB <span>Topical Solved Past Papers &amp; Blueprints</span>
           </h1>
 
           <p className="bna-bp-hero-subtitle">

@@ -1,31 +1,85 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import {
+  GRADE_CLASS_NUMBERS,
+  GRADE_SHORT_CODES,
+  GRADE_SLUGS,
   GRADE_THEMES,
+  LEGACY_GRADE_ALIASES,
   PAPER_CATEGORIES,
   SLUG_TO_GRADE,
   SUBJECT_ICONS,
   getPapersPath,
   getPapersRouteSeo,
+  getVerifiedYearRange,
+  matchSubjectFromSlug,
+  slugifySubject,
 } from '../data/pastPapersData';
 import { fetchCatalogData, getCatalogSnapshotSync } from '../utils/bnaApi';
 import { CATALOG_EVENT, getDbFileObjectUrl } from '../utils/bnaCatalogStore';
 import '../styles/PastPapers.css';
 import BlueprintAlertModal from '../BNAComponents/BlueprintAlertModal';
+import NotFound from './NotFound';
 import { applyPageSeo } from '../utils/seo';
 
 const GRADE_ORDER = ['SSC I', 'SSC II', 'HSSC I', 'HSSC II'];
 const CATEGORY_ORDER = ['yearly', 'model'];
 
+function YearCoverageNote({ papers }) {
+  const yearRange = useMemo(() => getVerifiedYearRange(papers), [papers]);
+  const years = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          (papers || [])
+            .filter((p) => {
+              const s = String(p?.status || '').toLowerCase();
+              return s === 'available' || s === 'ready' || s === 'published';
+            })
+            .map((p) => Number(p?.year))
+            .filter((y) => Number.isFinite(y) && y >= 2000 && y <= 2035)
+        )
+      ).sort((a, b) => b - a),
+    [papers]
+  );
+
+  if (!yearRange) return null;
+  const covers2020 = years.includes(2020) || (yearRange.min <= 2020 && yearRange.max >= 2020);
+  const covers2021or22 =
+    years.includes(2021) ||
+    years.includes(2022) ||
+    (yearRange.min <= 2022 && yearRange.max >= 2021);
+
+  return (
+    <div className="bna-pp-format-note" role="note">
+      <div className="bna-pp-format-note-head">
+        <i className="fa-solid fa-circle-info" aria-hidden="true"></i>
+        <strong>Verified Archive Coverage: {yearRange.label}</strong>
+      </div>
+      <p>
+        Available examination papers in this section are <strong>unsolved original papers</strong>.
+        {covers2020 &&
+          ' Note: 2020 annual AKU-EB board examinations were cancelled due to COVID-19.'}
+        {covers2021or22 &&
+          ' 2021–2022 examinations followed AKU-EB’s condensed single objective/modified format for affected subjects.'}{' '}
+        Need worked answers? Visit{' '}
+        <Link to="/solved-past-papers">Solved AKU-EB Past Papers</Link> or{' '}
+        <Link to="/blueprints">Exam Blueprints</Link>.
+      </p>
+    </div>
+  );
+}
+
 export default function PastPapers({ category = 'yearly' }) {
-  const { gradeSlug } = useParams();
-  const isInvalidSlug = Boolean(gradeSlug && !SLUG_TO_GRADE[gradeSlug]);
-  const selectedGrade = gradeSlug ? SLUG_TO_GRADE[gradeSlug] || null : null;
+  const { gradeSlug, subjectSlug } = useParams();
+  const normalizedSlug = String(gradeSlug || '').toLowerCase();
+  const legacyTargetSlug = LEGACY_GRADE_ALIASES[normalizedSlug] || null;
   const selectedCategory = category === 'model' ? 'model' : 'yearly';
 
   const [papers, setPapers] = useState(() =>
     getCatalogSnapshotSync().pastPapers.filter((p) => p.status !== 'hidden')
   );
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [resolvedUrls, setResolvedUrls] = useState({});
 
   useEffect(() => {
@@ -34,8 +88,11 @@ export default function PastPapers({ category = 'yearly' }) {
       setPapers(getCatalogSnapshotSync().pastPapers.filter((p) => p.status !== 'hidden'));
     };
     fetchCatalogData().then((data) => {
-      if (!active || !data?.pastPapers) return;
-      setPapers(data.pastPapers.filter((p) => p.status !== 'hidden'));
+      if (!active) return;
+      if (data?.pastPapers) {
+        setPapers(data.pastPapers.filter((p) => p.status !== 'hidden'));
+      }
+      setCatalogLoaded(true);
     });
     window.addEventListener(CATALOG_EVENT, sync);
     window.addEventListener('storage', sync);
@@ -46,24 +103,66 @@ export default function PastPapers({ category = 'yearly' }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (isInvalidSlug) return;
-    if (!selectedGrade) {
-      applyPageSeo({
-        title: 'AKUEB Past Papers & Model Papers (SSC I to HSSC II) | BNA',
-        description:
-          'Download free AKUEB (AKU-EB) yearly past papers and official-pattern model papers for SSC I (Grade 9), SSC II (Grade 10), HSSC I & HSSC II. Filter by subject, year, Paper I MCQs, Paper II CRQs/ERQs, and listening audio.',
-        keywords:
-          'AKUEB, AKUEB Past Papers, AKUEB Model Papers, SSC I Past Papers, Grade 9 Past Papers AKUEB, SSC I Model Papers AKUEB, SSC II Past Papers, HSSC I Past Papers, HSSC II Past Papers',
-        canonicalUrl: `${window.location.origin}/past-papers`,
+  const selectedGrade = normalizedSlug ? SLUG_TO_GRADE[normalizedSlug] || null : null;
+  const isUnknownGrade = Boolean(gradeSlug && !legacyTargetSlug && !selectedGrade);
+
+  const matchedSubject = useMemo(() => {
+    if (!subjectSlug || !selectedGrade) return null;
+    const yearlyInGrade = papers.filter((p) => {
+      const cat = p.paperCategory === 'model' ? 'model' : 'yearly';
+      return cat === 'yearly' && p.grade === selectedGrade;
+    });
+    return matchSubjectFromSlug(yearlyInGrade, selectedGrade, subjectSlug);
+  }, [papers, selectedGrade, subjectSlug]);
+
+  const yearRangeAll = useMemo(
+    () =>
+      getVerifiedYearRange(
+        papers.filter((p) => (p.paperCategory === 'model' ? 'model' : 'yearly') === 'yearly')
+      ),
+    [papers]
+  );
+
+  // Compute crawlable class×subject discovery links from real uploaded papers
+  const subjectDiscoveryByGrade = useMemo(() => {
+    const map = {};
+    GRADE_ORDER.forEach((g) => {
+      const seen = new Map();
+      papers.forEach((p) => {
+        const cat = p.paperCategory === 'model' ? 'model' : 'yearly';
+        if (cat !== 'yearly' || p.grade !== g || !p.subject) return;
+        const slug = slugifySubject(p.subject);
+        if (!slug) return;
+        if (!seen.has(slug)) {
+          seen.set(slug, { subject: p.subject, slug, count: 0 });
+        }
+        seen.get(slug).count += 1;
       });
+      map[g] = Array.from(seen.values()).sort((a, b) => a.subject.localeCompare(b.subject));
+    });
+    return map;
+  }, [papers]);
+
+  useEffect(() => {
+    if (legacyTargetSlug || isUnknownGrade) return;
+    if (!selectedGrade) {
+      const seo = getPapersRouteSeo('/past-papers', {
+        yearRangeLabel: yearRangeAll?.label || '',
+      });
+      if (seo) applyPageSeo(seo);
+      return;
+    }
+    if (subjectSlug) {
+      if (!matchedSubject && catalogLoaded) return;
+      const seo = getPapersRouteSeo(getPapersPath(selectedGrade, 'yearly', matchedSubject || subjectSlug), {
+        subjectLabel: matchedSubject || '',
+      });
+      if (seo) applyPageSeo(seo);
       return;
     }
     const routeSeo = getPapersRouteSeo(getPapersPath(selectedGrade, selectedCategory));
-    if (routeSeo) {
-      applyPageSeo(routeSeo);
-    }
-  }, [selectedGrade, selectedCategory, isInvalidSlug]);
+    if (routeSeo) applyPageSeo(routeSeo);
+  }, [selectedGrade, selectedCategory, subjectSlug, matchedSubject, legacyTargetSlug, isUnknownGrade, catalogLoaded, yearRangeAll]);
 
   useEffect(() => {
     let active = true;
@@ -87,11 +186,22 @@ export default function PastPapers({ category = 'yearly' }) {
     };
   }, [papers]);
 
-  if (isInvalidSlug) {
-    return <Navigate to="/past-papers" replace />;
+  // Client-side canonical mirror for legacy /grade-9..12 paths (server also issues 301)
+  if (legacyTargetSlug) {
+    const prefix = selectedCategory === 'model' ? '/model-papers' : '/past-papers';
+    const suffix = subjectSlug && selectedCategory !== 'model' ? `/${slugifySubject(subjectSlug)}` : '';
+    return <Navigate to={`${prefix}/${legacyTargetSlug}${suffix}`} replace />;
   }
 
-  // GRADE SELECTION VIEW — Two identical rows: Yearly Past Papers & Model Papers
+  if (isUnknownGrade) {
+    return <NotFound />;
+  }
+
+  if (subjectSlug && catalogLoaded && !matchedSubject) {
+    return <NotFound />;
+  }
+
+  // GRADE SELECTION HUB VIEW (/past-papers)
   if (!selectedGrade) {
     return (
       <main className="bna-pp-page">
@@ -109,15 +219,13 @@ export default function PastPapers({ category = 'yearly' }) {
             </div>
 
             <h1 className="bna-pp-hero-title">
-              AKU-EB Past Papers &amp; Model Papers
-              <br />
-              for Grades 9, 10, 11 &amp; 12
+              AKU-EB Past Papers for Classes 9-12
             </h1>
 
             <p className="bna-pp-hero-subtitle">
-              Choose your grade from either Yearly Past Papers or Model Papers. Each archive can be
-              filtered by board, subject, year and Paper I (MCQs only) or Paper II (CRQs &amp;
-              ERQs).
+              Choose your class below for free Yearly Past Papers or official-pattern Model Papers
+              {yearRangeAll ? ` (${yearRangeAll.label} verified coverage)` : ''}. Filter by board,
+              subject, year, Paper I (MCQs) or Paper II (CRQs &amp; ERQs).
             </p>
           </div>
         </section>
@@ -140,6 +248,8 @@ export default function PastPapers({ category = 'yearly' }) {
                   <div className="bna-pp-grade-grid">
                     {GRADE_ORDER.map((gradeKey) => {
                       const theme = GRADE_THEMES[gradeKey];
+                      const classNum = GRADE_CLASS_NUMBERS[gradeKey];
+                      const sscLabel = GRADE_SHORT_CODES[gradeKey];
                       return (
                         <Link
                           key={`${categoryKey}-${gradeKey}`}
@@ -153,9 +263,9 @@ export default function PastPapers({ category = 'yearly' }) {
                           }}
                         >
                           <span className="bna-pp-grade-num">{theme.code}</span>
-                          <strong className="bna-pp-grade-title">{theme.gradeLabel}</strong>
+                          <strong className="bna-pp-grade-title">Class {classNum}</strong>
                           <div className="bna-pp-grade-bottom">
-                            <span>{theme.className}</span>
+                            <span>{sscLabel} • {cat.shortLabel}</span>
                             <i className="fa-solid fa-arrow-right" aria-hidden="true"></i>
                           </div>
                         </Link>
@@ -168,20 +278,61 @@ export default function PastPapers({ category = 'yearly' }) {
           </div>
         </section>
 
+        {/* Crawlable Class + Subject Discovery Index */}
         <section className="bna-pp-grade-picker" style={{ paddingTop: 0 }}>
           <div className="bna-pp-container">
-            <article className="bna-pp-seo-guide">
-              <h2>Complete AKUEB Past Papers &amp; Model Papers Archive (SSC I / Grade 9 to HSSC II)</h2>
+            <div className="bna-pp-discovery-panel">
+              <div className="bna-pp-picker-head" style={{ textAlign: 'left', marginBottom: '1.1rem' }}>
+                <span>SUBJECT &amp; CLASS INDEX</span>
+                <h2>Browse AKUEB Past Papers by Subject</h2>
+                <p>Jump straight to any class and subject archive with direct links to Paper I &amp; Paper II PDFs.</p>
+              </div>
+              <div className="bna-pp-discovery-grid">
+                {GRADE_ORDER.map((gradeKey) => {
+                  const list = subjectDiscoveryByGrade[gradeKey] || [];
+                  const classNum = GRADE_CLASS_NUMBERS[gradeKey];
+                  const sscLabel = GRADE_SHORT_CODES[gradeKey];
+                  if (list.length === 0) return null;
+                  return (
+                    <div key={gradeKey} className="bna-pp-discovery-col">
+                      <h3>
+                        <Link to={getPapersPath(gradeKey, 'yearly')}>
+                          Class {classNum} ({sscLabel})
+                        </Link>
+                      </h3>
+                      <ul>
+                        {list.map((item) => (
+                          <li key={`${gradeKey}-${item.slug}`}>
+                            <Link to={getPapersPath(gradeKey, 'yearly', item.subject)}>
+                              <span>{item.subject}</span>
+                              <small>{item.count}</small>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <YearCoverageNote
+              papers={papers.filter((p) => (p.paperCategory === 'model' ? 'model' : 'yearly') === 'yearly')}
+            />
+
+            <article className="bna-pp-seo-guide" style={{ marginTop: '1.5rem' }}>
+              <h2>Complete AKUEB (AKU-EB) Past Papers &amp; Model Papers Archive</h2>
               <p>
                 Whether you are searching for <strong>AKUEB past papers</strong>,{' '}
                 <strong>AKUEB model papers</strong>,{' '}
-                <strong>SSC I past papers (Grade 9 past papers AKUEB)</strong>,{' '}
-                <strong>SSC II (Grade 10)</strong>, <strong>HSSC I (Grade 11)</strong>, or{' '}
-                <strong>HSSC II (Grade 12)</strong>, Brilliance Nexus Academy organizes every
-                examination paper cleanly by category, board, subject, year, and paper format.
-                Filter between <strong>Paper I (MCQs only)</strong> and{' '}
-                <strong>Paper II (CRQs &amp; ERQs)</strong>, and play English listening
-                comprehension audio tracks directly alongside the papers.
+                <strong>Class 9 past papers (SSC-I)</strong>,{' '}
+                <strong>Class 10 (SSC-II)</strong>, <strong>Class 11 (HSSC-I)</strong>, or{' '}
+                <strong>Class 12 (HSSC-II)</strong>, Brilliance Nexus Academy organizes every
+                unsolved examination paper cleanly by class, subject, year, and paper format.
+                Looking for worked solutions? Visit{' '}
+                <Link to="/solved-past-papers">Solved AKU-EB Past Papers</Link>, browse{' '}
+                <Link to="/blueprints">Exam Blueprints</Link>, or read the{' '}
+                <Link to="/akueb">AKU-EB Study Resources Guide</Link>.
               </p>
             </article>
           </div>
@@ -190,31 +341,42 @@ export default function PastPapers({ category = 'yearly' }) {
     );
   }
 
-  // SELECTED GRADE ARCHIVE VIEW
+  // SELECTED GRADE (AND OPTIONAL SUBJECT) ARCHIVE VIEW
   return (
     <PastPapersArchive
-      key={`${selectedCategory}-${selectedGrade}`}
+      key={`${selectedCategory}-${selectedGrade}-${subjectSlug || 'all'}`}
       papers={papers}
       resolvedUrls={resolvedUrls}
       selectedGrade={selectedGrade}
       selectedCategory={selectedCategory}
+      matchedSubject={matchedSubject || ''}
+      subjectDiscoveryList={subjectDiscoveryByGrade[selectedGrade] || []}
     />
   );
 }
 
-function PastPapersArchive({ papers, resolvedUrls, selectedGrade, selectedCategory }) {
+function PastPapersArchive({
+  papers,
+  resolvedUrls,
+  selectedGrade,
+  selectedCategory,
+  matchedSubject,
+  subjectDiscoveryList,
+}) {
   const [searchSubject, setSearchSubject] = useState('');
   const [boardFilter, setBoardFilter] = useState('All Boards');
-  const [subjectFilter, setSubjectFilter] = useState('All Subjects');
+  const [subjectFilter, setSubjectFilter] = useState(matchedSubject || 'All Subjects');
   const [yearFilter, setYearFilter] = useState('All Years');
   const [paperFilter, setPaperFilter] = useState('All Papers');
 
   const gradePapers = useMemo(() => {
     return papers.filter((p) => {
       const cat = p.paperCategory === 'model' ? 'model' : 'yearly';
-      return p.grade === selectedGrade && cat === selectedCategory;
+      if (p.grade !== selectedGrade || cat !== selectedCategory) return false;
+      if (matchedSubject && slugifySubject(p.subject) !== slugifySubject(matchedSubject)) return false;
+      return true;
     });
-  }, [papers, selectedGrade, selectedCategory]);
+  }, [papers, selectedGrade, selectedCategory, matchedSubject]);
 
   const boards = useMemo(() => {
     const set = new Set(gradePapers.map((p) => p.board));
@@ -251,13 +413,17 @@ function PastPapersArchive({ papers, resolvedUrls, selectedGrade, selectedCatego
   function handleResetFilters() {
     setSearchSubject('');
     setBoardFilter('All Boards');
-    setSubjectFilter('All Subjects');
+    setSubjectFilter(matchedSubject || 'All Subjects');
     setYearFilter('All Years');
     setPaperFilter('All Papers');
   }
 
   const activeTheme = GRADE_THEMES[selectedGrade];
+  const classNum = GRADE_CLASS_NUMBERS[selectedGrade];
+  const sscLabel = GRADE_SHORT_CODES[selectedGrade];
+  const classSlug = GRADE_SLUGS[selectedGrade];
   const activeCategory = PAPER_CATEGORIES[selectedCategory] || PAPER_CATEGORIES.yearly;
+  const isSubjectPage = Boolean(matchedSubject);
 
   return (
     <main
@@ -269,24 +435,23 @@ function PastPapersArchive({ papers, resolvedUrls, selectedGrade, selectedCatego
         '--grade-border-light': activeTheme.accentBorder,
       }}
     >
-      {/* Grade Hero + Search + Stats Bar */}
       <section className="bna-pp-hero bna-pp-grade-hero">
         <div className="bna-pp-container">
           <div className="bna-pp-badge">
             <i className="fa-solid fa-file-lines" aria-hidden="true"></i>
-            <span>AKU-EB {activeCategory.heading}</span>
+            <span>AKU-EB {isSubjectPage ? `${classNum} • ${matchedSubject}` : activeCategory.heading}</span>
           </div>
 
           <h1 className="bna-pp-hero-title">
-            AKU-EB {activeTheme.className}
-            <br />({activeTheme.gradeLabel}) {activeCategory.heroTitleSuffix}
+            {isSubjectPage
+              ? `Class ${classNum} ${matchedSubject} Past Papers - AKU-EB`
+              : `AKU-EB Class ${classNum} ${activeCategory.heroTitleSuffix} (${sscLabel})`}
           </h1>
 
           <p className="bna-pp-hero-subtitle">
-            Browse {activeTheme.gradeLabel} ({activeTheme.className}) AKU-EB{' '}
-            {activeCategory.shortLabel.toLowerCase()} by subject. Use the board, subject, year and
-            Paper I (MCQs only) / Paper II (CRQs &amp; ERQs) filters to reach the exact examination
-            paper you need.
+            {isSubjectPage
+              ? `Browse verified Class ${classNum} (${sscLabel}) AKU-EB ${matchedSubject} unsolved past papers organized by year, Paper I (MCQs) and Paper II (CRQs & ERQs).`
+              : `Browse Class ${classNum} (${sscLabel}) AKU-EB ${activeCategory.shortLabel.toLowerCase()} by subject, year, Paper I (MCQs only) or Paper II (CRQs & ERQs).`}
           </p>
 
           <div className="bna-pp-search-box">
@@ -295,8 +460,8 @@ function PastPapersArchive({ papers, resolvedUrls, selectedGrade, selectedCatego
               type="text"
               value={searchSubject}
               onChange={(e) => setSearchSubject(e.target.value)}
-              placeholder="Search a subject..."
-              aria-label="Search a subject"
+              placeholder={isSubjectPage ? 'Filter by year or paper type...' : 'Search a subject...'}
+              aria-label="Search past papers"
             />
           </div>
 
@@ -310,42 +475,74 @@ function PastPapersArchive({ papers, resolvedUrls, selectedGrade, selectedCatego
               <span>Boards Supported</span>
             </div>
             <div className="bna-pp-stat-cell">
-              <strong>{Math.max(0, subjects.length - 1)}</strong>
-              <span>Subjects</span>
+              <strong>{Math.max(0, years.length - 1)}</strong>
+              <span>Years Listed</span>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Breadcrumb + Quick Category Toggle + Filter Bar + Paper Cards Grid */}
       <section className="bna-pp-archive-sec">
         <div className="bna-pp-container">
           <div className="bna-pp-breadcrumb-row">
-            <Link to="/past-papers" className="bna-pp-back-btn">
-              <i className="fa-solid fa-arrow-left" aria-hidden="true"></i> All Grades
-            </Link>
+            <div className="bna-pp-crumb-links">
+              <Link to="/past-papers" className="bna-pp-back-btn">
+                <i className="fa-solid fa-arrow-left" aria-hidden="true"></i> All Classes
+              </Link>
+              {isSubjectPage && (
+                <Link to={`/past-papers/${classSlug}`} className="bna-pp-back-btn">
+                  / Class {classNum} ({sscLabel})
+                </Link>
+              )}
+            </div>
 
-            <div className="bna-pp-cat-switch" role="tablist" aria-label="Paper Category">
-              {CATEGORY_ORDER.map((catKey) => {
-                const cat = PAPER_CATEGORIES[catKey];
+            {!isSubjectPage && (
+              <div className="bna-pp-cat-switch" role="tablist" aria-label="Paper Category">
+                {CATEGORY_ORDER.map((catKey) => {
+                  const cat = PAPER_CATEGORIES[catKey];
+                  return (
+                    <Link
+                      key={catKey}
+                      to={getPapersPath(selectedGrade, catKey)}
+                      role="tab"
+                      aria-selected={selectedCategory === catKey}
+                      className={`bna-pp-cat-tab ${selectedCategory === catKey ? 'is-active' : ''}`}
+                    >
+                      {cat.heading}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+
+            <span className="bna-pp-crumb-right">
+              AKU-EB Class {classNum} • {sscLabel}
+            </span>
+          </div>
+
+          {/* Crawlable Subject Discovery Links */}
+          {selectedCategory === 'yearly' && subjectDiscoveryList.length > 0 && (
+            <nav className="bna-pp-subject-links" aria-label={`Class ${classNum} subjects`}>
+              <Link
+                to={`/past-papers/${classSlug}`}
+                className={`bna-pp-subj-chip ${!isSubjectPage ? 'is-active' : ''}`}
+              >
+                All Subjects
+              </Link>
+              {subjectDiscoveryList.map((item) => {
+                const isCurrent = isSubjectPage && slugifySubject(matchedSubject) === item.slug;
                 return (
                   <Link
-                    key={catKey}
-                    to={getPapersPath(selectedGrade, catKey)}
-                    role="tab"
-                    aria-selected={selectedCategory === catKey}
-                    className={`bna-pp-cat-tab ${selectedCategory === catKey ? 'is-active' : ''}`}
+                    key={item.slug}
+                    to={getPapersPath(selectedGrade, 'yearly', item.subject)}
+                    className={`bna-pp-subj-chip ${isCurrent ? 'is-active' : ''}`}
                   >
-                    {cat.heading}
+                    {item.subject} <span>({item.count})</span>
                   </Link>
                 );
               })}
-            </div>
-
-            <span className="bna-pp-crumb-right">
-              AKU-EB {activeTheme.className} • {activeTheme.gradeLabel}
-            </span>
-          </div>
+            </nav>
+          )}
 
           <div className="bna-pp-filter-card">
             <div className="bna-pp-filter-item">
@@ -365,22 +562,24 @@ function PastPapersArchive({ papers, resolvedUrls, selectedGrade, selectedCatego
               </select>
             </div>
 
-            <div className="bna-pp-filter-item">
-              <label htmlFor="pp-subject">
-                <i className="fa-solid fa-book" aria-hidden="true"></i> SUBJECT
-              </label>
-              <select
-                id="pp-subject"
-                value={subjectFilter}
-                onChange={(e) => setSubjectFilter(e.target.value)}
-              >
-                {subjects.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {!isSubjectPage && (
+              <div className="bna-pp-filter-item">
+                <label htmlFor="pp-subject">
+                  <i className="fa-solid fa-book" aria-hidden="true"></i> SUBJECT
+                </label>
+                <select
+                  id="pp-subject"
+                  value={subjectFilter}
+                  onChange={(e) => setSubjectFilter(e.target.value)}
+                >
+                  {subjects.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div className="bna-pp-filter-item">
               <label htmlFor="pp-year">
@@ -420,7 +619,8 @@ function PastPapersArchive({ papers, resolvedUrls, selectedGrade, selectedCatego
           </div>
 
           <div className="bna-pp-showing-text">
-            Showing {filteredPapers.length} of {gradePapers.length} {activeTheme.gradeLabel}{' '}
+            Showing {filteredPapers.length} of {gradePapers.length} Class {classNum}{' '}
+            {isSubjectPage ? `${matchedSubject} ` : ''}
             {activeCategory.shortLabel.toLowerCase()}
           </div>
 
@@ -428,7 +628,7 @@ function PastPapersArchive({ papers, resolvedUrls, selectedGrade, selectedCatego
             <div className="bna-pp-empty">
               <i className="fa-regular fa-folder-open" aria-hidden="true"></i>
               <h3>{activeCategory.emptyTitle}</h3>
-              <p>Try resetting your filters or searching another subject.</p>
+              <p>Try resetting your filters or searching another year or subject.</p>
               <button type="button" className="bna-pp-reset-btn" onClick={handleResetFilters}>
                 Reset Filters
               </button>
@@ -450,6 +650,7 @@ function PastPapersArchive({ papers, resolvedUrls, selectedGrade, selectedCatego
                 const isPaper1 = paper.paperType === 'Paper I';
                 const isEnglishPaper1 = paper.subject === 'English' && isPaper1;
                 const subjectIcon = SUBJECT_ICONS[paper.subject] || 'fa-solid fa-book';
+                const descriptivePdfLabel = `${paper.year} AKUEB Class ${classNum} ${paper.subject} ${paper.paperType}${selectedCategory === 'model' ? ' Model' : ''} PDF`;
 
                 return (
                   <article key={paper.id} className="bna-pp-card">
@@ -465,7 +666,7 @@ function PastPapersArchive({ papers, resolvedUrls, selectedGrade, selectedCatego
                     </div>
 
                     <div className="bna-pp-pills-row">
-                      <span className="bna-pp-pill-grade">{paper.grade}</span>
+                      <span className="bna-pp-pill-grade">{sscLabel}</span>
                       <span className={`bna-pp-pill-paper ${isPaper1 ? 'is-p1' : 'is-p2'}`}>
                         {paper.paperType}
                       </span>
@@ -491,11 +692,10 @@ function PastPapersArchive({ papers, resolvedUrls, selectedGrade, selectedCatego
                       </span>
                       <span>
                         <i className="fa-regular fa-file" aria-hidden="true"></i>{' '}
-                        {paper.paperLabel || activeCategory.singular}
+                        {paper.paperLabel || (selectedCategory === 'model' ? 'Model Paper' : 'Unsolved Paper')}
                       </span>
                     </div>
 
-                    {/* Listening Audio for All English Paper I Papers */}
                     {isEnglishPaper1 && (
                       <div className="bna-pp-audio-box">
                         <div className="bna-pp-audio-label">
@@ -523,8 +723,10 @@ function PastPapersArchive({ papers, resolvedUrls, selectedGrade, selectedCatego
                             target="_blank"
                             rel="noopener noreferrer"
                             className="bna-pp-btn-view"
+                            title={descriptivePdfLabel}
+                            aria-label={`View ${descriptivePdfLabel}`}
                           >
-                            <i className="fa-regular fa-eye" aria-hidden="true"></i> View
+                            <i className="fa-regular fa-eye" aria-hidden="true"></i> View PDF
                           </a>
 
                           <a
@@ -534,6 +736,8 @@ function PastPapersArchive({ papers, resolvedUrls, selectedGrade, selectedCatego
                               `${paper.subject}-${paper.year}-${paper.paperType}.pdf`
                             }
                             className="bna-pp-btn-download"
+                            title={`Download ${descriptivePdfLabel}`}
+                            aria-label={`Download ${descriptivePdfLabel}`}
                           >
                             <i className="fa-solid fa-download" aria-hidden="true"></i> Download
                           </a>
@@ -554,6 +758,10 @@ function PastPapersArchive({ papers, resolvedUrls, selectedGrade, selectedCatego
               })}
             </div>
           )}
+
+          <div style={{ marginTop: '1.75rem' }}>
+            <YearCoverageNote papers={gradePapers} />
+          </div>
         </div>
       </section>
     </main>

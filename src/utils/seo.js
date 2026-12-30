@@ -34,11 +34,17 @@ export function applyPageSeo({
   jsonLd,
 }) {
   if (typeof document === 'undefined') return;
-  const resolvedUrl = canonicalUrl || `${window.location.origin}${window.location.pathname}`;
+  const host = window.location.hostname.toLowerCase();
+  const canonicalOrigin =
+    host === 'bnaeducation.org' || host === 'www.bnaeducation.org'
+      ? 'https://bnaeducation.org'
+      : window.location.origin;
+  const cleanPathname = window.location.pathname.replace(/\/+$/, '') || '/';
+  const resolvedUrl = canonicalUrl || `${canonicalOrigin}${cleanPathname}`;
   const fullImage =
     ogImage && ogImage.startsWith('http')
       ? ogImage
-      : `${window.location.origin}${ogImage || DEFAULT_OG_IMAGE}`;
+      : `${canonicalOrigin}${ogImage || DEFAULT_OG_IMAGE}`;
 
   if (title) document.title = title;
   upsertMeta('name', 'description', description);

@@ -265,24 +265,24 @@ export function escapeXml(raw) {
 
 const STATIC_SITEMAP_ROUTES = [
   { path: '/', priority: '1.0', changefreq: 'weekly' },
+  { path: '/akueb', priority: '0.95', changefreq: 'weekly' },
   { path: '/past-papers', priority: '0.95', changefreq: 'daily' },
-  { path: '/past-papers/grade-9', priority: '0.95', changefreq: 'weekly' },
-  { path: '/past-papers/grade-10', priority: '0.95', changefreq: 'weekly' },
-  { path: '/past-papers/grade-11', priority: '0.95', changefreq: 'weekly' },
-  { path: '/past-papers/grade-12', priority: '0.95', changefreq: 'weekly' },
-  { path: '/model-papers/grade-9', priority: '0.9', changefreq: 'weekly' },
-  { path: '/model-papers/grade-10', priority: '0.9', changefreq: 'weekly' },
-  { path: '/model-papers/grade-11', priority: '0.9', changefreq: 'weekly' },
-  { path: '/model-papers/grade-12', priority: '0.9', changefreq: 'weekly' },
-  { path: '/resources', priority: '0.9', changefreq: 'weekly' },
+  { path: '/past-papers/class-9', priority: '0.95', changefreq: 'weekly' },
+  { path: '/past-papers/class-10', priority: '0.95', changefreq: 'weekly' },
+  { path: '/past-papers/class-11', priority: '0.95', changefreq: 'weekly' },
+  { path: '/past-papers/class-12', priority: '0.95', changefreq: 'weekly' },
+  { path: '/model-papers/class-9', priority: '0.88', changefreq: 'weekly' },
+  { path: '/model-papers/class-10', priority: '0.88', changefreq: 'weekly' },
+  { path: '/model-papers/class-11', priority: '0.88', changefreq: 'weekly' },
+  { path: '/model-papers/class-12', priority: '0.88', changefreq: 'weekly' },
+  { path: '/solved-past-papers', priority: '0.9', changefreq: 'weekly' },
   { path: '/blueprints', priority: '0.9', changefreq: 'weekly' },
+  { path: '/resources', priority: '0.9', changefreq: 'weekly' },
   { path: '/courses', priority: '0.85', changefreq: 'weekly' },
   { path: '/programs', priority: '0.8', changefreq: 'monthly' },
-  { path: '/bna-ai', priority: '0.8', changefreq: 'weekly' },
   { path: '/blog', priority: '0.85', changefreq: 'daily' },
   { path: '/enrollment', priority: '0.8', changefreq: 'monthly' },
   { path: '/about', priority: '0.75', changefreq: 'monthly' },
-  { path: '/account', priority: '0.5', changefreq: 'monthly' },
   { path: '/privacy', priority: '0.3', changefreq: 'yearly' },
   { path: '/terms', priority: '0.3', changefreq: 'yearly' },
   { path: '/cookies', priority: '0.3', changefreq: 'yearly' },
@@ -305,9 +305,16 @@ function normalizeSitemapFileUrl(rawUrl, origin) {
   return `${origin}${val.startsWith('/') ? '' : '/'}${val}`;
 }
 
-export function buildSitemapXml({ baseUrl, blogPosts = [], fileUrls = [] }) {
-  const origin = String(baseUrl || 'https://bnaeducation.org').replace(/\/+$/, '');
-  const today = new Date().toISOString().slice(0, 10);
+export function buildSitemapXml({
+  baseUrl,
+  blogPosts = [],
+  subjectRoutes = [],
+  fileUrls = [],
+  routeLastModMap = {},
+}) {
+  const origin = String(baseUrl || 'https://bnaeducation.org')
+    .replace(/\/+$/, '')
+    .replace(/^https?:\/\/www\.bnaeducation\.org$/i, 'https://bnaeducation.org');
   const seen = new Set();
   const entries = [];
 
@@ -319,29 +326,33 @@ export function buildSitemapXml({ baseUrl, blogPosts = [], fileUrls = [] }) {
     const formattedDate =
       dateVal && !Number.isNaN(dateVal.getTime())
         ? dateVal.toISOString().slice(0, 10)
-        : today;
+        : null;
+    const lastModTag = formattedDate ? `\n    <lastmod>${escapeXml(formattedDate)}</lastmod>` : '';
     entries.push(
-      `  <url>\n    <loc>${escapeXml(cleanLoc)}</loc>\n    <lastmod>${escapeXml(
-        formattedDate
-      )}</lastmod>\n    <changefreq>${escapeXml(changefreq || 'weekly')}</changefreq>\n    <priority>${escapeXml(
-        priority || '0.8'
-      )}</priority>\n  </url>`
+      `  <url>\n    <loc>${escapeXml(cleanLoc)}</loc>${lastModTag}\n    <changefreq>${escapeXml(
+        changefreq || 'weekly'
+      )}</changefreq>\n    <priority>${escapeXml(priority || '0.8')}</priority>\n  </url>`
     );
   };
 
   STATIC_SITEMAP_ROUTES.forEach((r) => {
-    pushEntry(`${origin}${r.path}`, today, r.changefreq, r.priority);
+    pushEntry(`${origin}${r.path}`, routeLastModMap[r.path] || null, r.changefreq, r.priority);
+  });
+
+  subjectRoutes.forEach((sr) => {
+    if (!sr?.path) return;
+    pushEntry(`${origin}${sr.path}`, sr.updatedAt || null, 'weekly', '0.9');
   });
 
   blogPosts.forEach((p) => {
     if (!p?.slug) return;
-    pushEntry(`${origin}/blog/${p.slug}`, p.updated_at || today, 'monthly', '0.75');
+    pushEntry(`${origin}/blog/${p.slug}`, p.updated_at || null, 'monthly', '0.75');
   });
 
   fileUrls.forEach((f) => {
     const loc = normalizeSitemapFileUrl(f?.url, origin);
     if (!loc) return;
-    pushEntry(loc, f.updatedAt || today, f.changefreq || 'monthly', f.priority || '0.85');
+    pushEntry(loc, f.updatedAt || null, f.changefreq || 'monthly', f.priority || '0.85');
   });
 
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join(

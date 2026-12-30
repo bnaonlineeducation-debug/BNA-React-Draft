@@ -80,54 +80,205 @@ export const PAPER_CATEGORIES = {
 };
 
 export const GRADE_SLUGS = {
-  'SSC I': 'grade-9',
-  'SSC II': 'grade-10',
-  'HSSC I': 'grade-11',
-  'HSSC II': 'grade-12',
+  'SSC I': 'class-9',
+  'SSC II': 'class-10',
+  'HSSC I': 'class-11',
+  'HSSC II': 'class-12',
 };
 
 export const SLUG_TO_GRADE = {
-  'grade-9': 'SSC I',
-  'grade-10': 'SSC II',
-  'grade-11': 'HSSC I',
-  'grade-12': 'HSSC II',
+  'class-9': 'SSC I',
+  'class-10': 'SSC II',
+  'class-11': 'HSSC I',
+  'class-12': 'HSSC II',
 };
 
-export function getPapersPath(grade, category = 'yearly') {
+export const LEGACY_GRADE_ALIASES = {
+  'grade-9': 'class-9',
+  'grade-10': 'class-10',
+  'grade-11': 'class-11',
+  'grade-12': 'class-12',
+};
+
+export const GRADE_SHORT_CODES = {
+  'SSC I': 'SSC-I',
+  'SSC II': 'SSC-II',
+  'HSSC I': 'HSSC-I',
+  'HSSC II': 'HSSC-II',
+};
+
+export const GRADE_CLASS_NUMBERS = {
+  'SSC I': '9',
+  'SSC II': '10',
+  'HSSC I': '11',
+  'HSSC II': '12',
+};
+
+export function slugifySubject(subject) {
+  return String(subject || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export function matchSubjectFromSlug(papers, gradeKey, subjectSlug) {
+  const cleanSlug = slugifySubject(subjectSlug);
+  if (!cleanSlug) return null;
+  for (const p of papers || []) {
+    if (gradeKey && p.grade !== gradeKey) continue;
+    if (slugifySubject(p.subject) === cleanSlug) return p.subject;
+  }
+  return null;
+}
+
+export function getVerifiedYearRange(papers) {
+  const years = (papers || [])
+    .filter((p) => {
+      const s = String(p?.status || '').toLowerCase();
+      return s === 'available' || s === 'ready' || s === 'published';
+    })
+    .map((p) => Number(p?.year))
+    .filter((y) => Number.isFinite(y) && y >= 2000 && y <= 2035);
+  if (years.length === 0) return null;
+  const min = Math.min(...years);
+  const max = Math.max(...years);
+  return { min, max, label: min === max ? String(min) : `${min}-${max}` };
+}
+
+export function getPapersPath(grade, category = 'yearly', subject = '') {
   if (!grade) return '/past-papers';
   const slug = GRADE_SLUGS[grade];
   if (!slug) return '/past-papers';
-  return category === 'model' ? `/model-papers/${slug}` : `/past-papers/${slug}`;
+  const base = category === 'model' ? `/model-papers/${slug}` : `/past-papers/${slug}`;
+  if (subject && category !== 'model') {
+    const subjSlug = slugifySubject(subject);
+    if (subjSlug) return `${base}/${subjSlug}`;
+  }
+  return base;
 }
 
-export function getPapersRouteSeo(pathname) {
-  const match = String(pathname || '').match(/^\/(past-papers|model-papers)\/(grade-(?:9|10|11|12))\/?$/);
+export function getCanonicalOrigin() {
+  if (typeof window === 'undefined') return 'https://bnaeducation.org';
+  const host = window.location.hostname.toLowerCase();
+  if (host === 'bnaeducation.org' || host === 'www.bnaeducation.org') {
+    return 'https://bnaeducation.org';
+  }
+  return window.location.origin;
+}
+
+export function getPapersRouteSeo(pathname, { subjectLabel = '', yearRangeLabel = '' } = {}) {
+  const cleanPath = String(pathname || '').replace(/\/+$/, '') || '/';
+  const origin = getCanonicalOrigin();
+
+  if (cleanPath === '/past-papers') {
+    const titleRange = yearRangeLabel ? ` ${yearRangeLabel}` : '';
+    return {
+      title: `AKUEB Past Papers${titleRange} | Classes 9-12 | BNA`,
+      description:
+        'Browse free AKUEB (AKU-EB) yearly past papers and model papers for Classes 9, 10, 11, and 12 (SSC-I to HSSC-II). Filter by subject, year, Paper I MCQs, Paper II CRQs/ERQs, and English listening audio.',
+      keywords:
+        'AKUEB, AKU-EB, AKUEB Past Papers, AKUEB Model Papers, Class 9 Past Papers AKUEB, SSC-I Past Papers, SSC-II Past Papers, HSSC-I Past Papers, HSSC-II Past Papers',
+      robots: 'index, follow',
+      ogType: 'website',
+      ogImage: '/assets/optimized/topical.webp',
+      canonicalUrl: `${origin}/past-papers`,
+    };
+  }
+
+  const subjectMatch = cleanPath.match(/^\/past-papers\/(class-(?:9|10|11|12))\/([a-z0-9-]+)$/);
+  if (subjectMatch) {
+    const gradeKey = SLUG_TO_GRADE[subjectMatch[1]];
+    if (!gradeKey) return null;
+    const theme = GRADE_THEMES[gradeKey];
+    const classNum = GRADE_CLASS_NUMBERS[gradeKey];
+    const sscLabel = GRADE_SHORT_CODES[gradeKey];
+    const prettySubject =
+      subjectLabel ||
+      subjectMatch[2]
+        .split('-')
+        .map((part) => (part ? part[0].toUpperCase() + part.slice(1) : ''))
+        .join(' ');
+    const path = `/past-papers/${subjectMatch[1]}/${subjectMatch[2]}`;
+
+    return {
+      title: `AKUEB Class ${classNum} ${prettySubject} Past Papers | BNA`,
+      description: `Download free AKUEB (AKU-EB) Class ${classNum} (${sscLabel}) ${prettySubject} past papers organized by year, Paper I (MCQs), and Paper II (CRQs & ERQs).`,
+      keywords: `AKUEB Class ${classNum} ${prettySubject} Past Papers, ${sscLabel} ${prettySubject} Past Papers, AKU-EB ${prettySubject}, ${theme.className} ${prettySubject} PDF`,
+      robots: 'index, follow',
+      ogType: 'website',
+      ogImage: '/assets/optimized/topical.webp',
+      canonicalUrl: `${origin}${path}`,
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'CollectionPage',
+            name: `Class ${classNum} ${prettySubject} Past Papers - AKU-EB`,
+            description: `Yearly AKUEB Class ${classNum} (${sscLabel}) ${prettySubject} Paper I and Paper II archive.`,
+            educationalLevel: `Class ${classNum} (${sscLabel})`,
+            about: prettySubject,
+            provider: {
+              '@type': 'EducationalOrganization',
+              name: 'Brilliance Nexus Academy',
+            },
+          },
+          {
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+              { '@type': 'ListItem', position: 2, name: 'Past Papers', item: `${origin}/past-papers` },
+              {
+                '@type': 'ListItem',
+                position: 3,
+                name: `Class ${classNum} (${sscLabel})`,
+                item: `${origin}/past-papers/${subjectMatch[1]}`,
+              },
+              { '@type': 'ListItem', position: 4, name: prettySubject, item: `${origin}${path}` },
+            ],
+          },
+        ],
+      },
+    };
+  }
+
+  const match = cleanPath.match(/^\/(past-papers|model-papers)\/(class-(?:9|10|11|12))$/);
   if (!match) return null;
   const categoryKey = match[1] === 'model-papers' ? 'model' : 'yearly';
   const gradeKey = SLUG_TO_GRADE[match[2]];
   if (!gradeKey) return null;
 
   const theme = GRADE_THEMES[gradeKey];
+  const classNum = GRADE_CLASS_NUMBERS[gradeKey];
+  const sscLabel = GRADE_SHORT_CODES[gradeKey];
   const catMeta = PAPER_CATEGORIES[categoryKey];
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const path = `/${match[1]}/${match[2]}`;
 
   return {
-    title: `${theme.className} (${theme.gradeLabel}) AKUEB ${catMeta.heroTitleSuffix} | BNA`,
-    description: `Free ${theme.className} (${theme.gradeLabel}) AKUEB ${catMeta.shortLabel.toLowerCase()} organized by subject, year, Paper I (MCQs), Paper II (CRQs/ERQs), and English listening audio.`,
-    keywords: `AKUEB, AKUEB ${catMeta.shortLabel}, ${theme.className} ${catMeta.shortLabel}, ${theme.gradeLabel} ${catMeta.shortLabel} AKUEB, ${theme.className} ${theme.gradeLabel} AKUEB`,
+    title:
+      categoryKey === 'yearly'
+        ? `AKUEB Class ${classNum} Past Papers (${sscLabel}) | BNA`
+        : `AKUEB Class ${classNum} Model Papers (${sscLabel}) | BNA`,
+    description: `Free AKUEB (AKU-EB) Class ${classNum} (${sscLabel}) ${catMeta.shortLabel.toLowerCase()} organized by subject, year, Paper I (MCQs), Paper II (CRQs/ERQs), and English listening audio.`,
+    keywords: `AKUEB, AKU-EB, AKUEB Class ${classNum} ${catMeta.shortLabel}, ${sscLabel} ${catMeta.shortLabel} AKUEB, ${theme.className} ${catMeta.shortLabel}`,
     robots: 'index, follow',
     ogType: 'website',
     ogImage: '/assets/optimized/topical.webp',
-    canonicalUrl: origin ? `${origin}${path}` : undefined,
+    canonicalUrl: `${origin}${path}`,
     jsonLd: {
       '@context': 'https://schema.org',
       '@graph': [
         {
           '@type': 'CollectionPage',
-          name: `AKUEB ${theme.className} (${theme.gradeLabel}) ${catMeta.heroTitleSuffix}`,
-          description: `Free ${theme.className} (${theme.gradeLabel}) AKUEB ${catMeta.shortLabel.toLowerCase()} filtered by board, subject, year, Paper I MCQs, and Paper II CRQs/ERQs.`,
-          educationalLevel: `${theme.className} (${theme.gradeLabel})`,
+          name:
+            categoryKey === 'yearly'
+              ? `AKU-EB Class ${classNum} Past Papers (${sscLabel})`
+              : `AKU-EB Class ${classNum} Model Papers (${sscLabel})`,
+          description: `Free Class ${classNum} (${sscLabel}) AKUEB ${catMeta.shortLabel.toLowerCase()} organized by subject, year, Paper I MCQs, and Paper II CRQs/ERQs.`,
+          educationalLevel: `Class ${classNum} (${sscLabel})`,
           provider: {
             '@type': 'EducationalOrganization',
             name: 'Brilliance Nexus Academy',
@@ -140,19 +291,19 @@ export function getPapersRouteSeo(pathname) {
               '@type': 'ListItem',
               position: 1,
               name: 'Home',
-              item: origin ? `${origin}/` : '/',
+              item: `${origin}/`,
             },
             {
               '@type': 'ListItem',
               position: 2,
               name: 'Past Papers & Model Papers',
-              item: origin ? `${origin}/past-papers` : '/past-papers',
+              item: `${origin}/past-papers`,
             },
             {
               '@type': 'ListItem',
               position: 3,
-              name: `${theme.className} ${catMeta.shortLabel}`,
-              item: origin ? `${origin}${path}` : path,
+              name: `Class ${classNum} ${catMeta.shortLabel} (${sscLabel})`,
+              item: `${origin}${path}`,
             },
           ],
         },

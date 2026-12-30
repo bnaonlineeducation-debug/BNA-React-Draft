@@ -16,12 +16,30 @@ const ROUTE_SEO = {
     robots: 'index, follow',
     ogType: 'website',
   },
-  '/past-papers': {
-    title: 'AKUEB Past Papers & Model Papers (SSC I to HSSC II) | BNA',
+  '/akueb': {
+    title: 'AKUEB (AKU-EB) Study Resources for Classes 9-12',
     description:
-      'Free AKUEB (AKU-EB) yearly past papers and model papers for SSC I (Grade 9), SSC II (Grade 10), HSSC I & HSSC II. Filter by subject, year, Paper I MCQs, Paper II CRQs/ERQs, and English audio.',
+      'Complete AKUEB (AKU-EB) study hub for Classes 9-12 (SSC-I to HSSC-II): past papers, model papers, solved blueprints, Paper I MCQs, Paper II CRQs/ERQs, and study notes.',
     keywords:
-      'AKUEB Past Papers, AKUEB Model Papers, SSC I Past Papers, Grade 9 Past Papers AKUEB, SSC I Model Papers AKUEB, SSC II Past Papers AKUEB, HSSC I Past Papers, HSSC II Past Papers, AKUEB MCQs, AKUEB English Listening',
+      'AKUEB, AKU-EB, AKUEB study resources, AKUEB past papers, SSC-I, SSC-II, HSSC-I, HSSC-II',
+    robots: 'index, follow',
+    ogType: 'website',
+  },
+  '/solved-past-papers': {
+    title: 'Solved AKUEB Past Papers | Step-by-Step Solutions | BNA',
+    description:
+      'Explore teacher-reviewed solved AKUEB (AKU-EB) topical past papers and worked Paper I & II Blueprints with clear Free vs Premium labels.',
+    keywords:
+      'Solved AKUEB Past Papers, AKU-EB Solved Past Papers, Topical Solved Past Papers, AKUEB Worked Solutions',
+    robots: 'index, follow',
+    ogType: 'website',
+  },
+  '/past-papers': {
+    title: 'AKUEB Past Papers | Classes 9-12 | BNA',
+    description:
+      'Free AKUEB (AKU-EB) yearly past papers and model papers for Classes 9, 10, 11, and 12 (SSC-I to HSSC-II). Filter by subject, year, Paper I MCQs, Paper II CRQs/ERQs, and English audio.',
+    keywords:
+      'AKUEB Past Papers, AKUEB Model Papers, Class 9 Past Papers AKUEB, SSC-I Past Papers, SSC-II Past Papers, HSSC-I Past Papers, HSSC-II Past Papers, AKUEB MCQs, AKUEB English Listening',
     robots: 'index, follow',
     ogType: 'website',
     jsonLd: {
@@ -88,11 +106,11 @@ const ROUTE_SEO = {
     },
   },
   '/blueprints': {
-    title: 'AKUEB Exam Blueprints & Topical Solved Past Papers | BNA',
+    title: 'AKUEB Blueprints - Topical Solved Past Papers | BNA',
     description:
-      'Master SLO-based exams with BNA AKUEB Exam Blueprints and topical solved past papers for SSC I (Grade 9), SSC II, HSSC I, and HSSC II across key subjects.',
+      'Master SLO-based exams with BNA AKUEB Exam Blueprints and topical solved past papers for Classes 9, 10, 11, and 12 (SSC-I to HSSC-II).',
     keywords:
-      'AKUEB Blueprints, AKUEB Topical Solved Past Papers, Grade 9 AKUEB Solved Papers, SSC I Blueprint, HSSC Exam Blueprint',
+      'AKUEB Blueprints, AKUEB Topical Solved Past Papers, Class 9 AKUEB Solved Papers, SSC-I Blueprint, HSSC Exam Blueprint',
     robots: 'index, follow',
     ogType: 'website',
     jsonLd: {

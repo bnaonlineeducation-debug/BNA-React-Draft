@@ -18,6 +18,9 @@ import BnaAiPage from './pages/BnaAiPage';
 import './styles/variables.css';
 import './styles/BnaAiWidget.css';
 import PastPapers from './pages/PastPapers';
+import AkuebHub from './pages/AkuebHub';
+import SolvedPastPapers from './pages/SolvedPastPapers';
+import NotFound from './pages/NotFound';
 import Blog from './pages/Blog';
 import About from './pages/About';
 import Enrollment from './pages/Enrollment';
@@ -70,10 +73,13 @@ function AppShell() {
         <Route path="/account/admin" element={<AdminPortal />} />
         <Route path="/account/editorial" element={<EditorialStudio />} />
         <Route path="/resources" element={<Resources />} />
+        <Route path="/akueb" element={<AkuebHub />} />
+        <Route path="/solved-past-papers" element={<SolvedPastPapers />} />
         <Route path="/blueprints" element={<Blueprint />} />
         <Route path="/blueprint" element={<Navigate to="/blueprints" replace />} />
         <Route path="/past-papers" element={<PastPapers />} />
         <Route path="/past-papers/:gradeSlug" element={<PastPapers category="yearly" />} />
+        <Route path="/past-papers/:gradeSlug/:subjectSlug" element={<PastPapers category="yearly" />} />
         <Route path="/model-papers" element={<Navigate to="/past-papers" replace />} />
         <Route path="/model-papers/:gradeSlug" element={<PastPapers category="model" />} />
         <Route path="/cart" element={<Cart />} />
@@ -82,7 +88,7 @@ function AppShell() {
         <Route path="/privacy" element={<LegalPage type="privacy" />} />
         <Route path="/terms" element={<LegalPage type="terms" />} />
         <Route path="/cookies" element={<LegalPage type="cookies" />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
       {!isFullAiPage && <Footer />}
       {!isFullAiPage && <BnaAiWidget pathname={pathname} />}

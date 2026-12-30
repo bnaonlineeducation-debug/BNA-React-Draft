@@ -1,7 +1,9 @@
 User-agent: *
 Allow: /
+Allow: /akueb
 Allow: /past-papers
 Allow: /model-papers
+Allow: /solved-past-papers
 Allow: /resources
 Allow: /blueprints
 Allow: /courses
@@ -9,16 +11,16 @@ Allow: /programs
 Allow: /blog
 Allow: /about
 Allow: /enrollment
-Allow: /bna-ai
 Allow: /files/
-Allow: /account
 Allow: /privacy
 Allow: /terms
 Allow: /cookies
+Disallow: /account
 Disallow: /account/admin
 Disallow: /account/teacher
 Disallow: /account/student
 Disallow: /account/editorial
 Disallow: /cart
+Disallow: /api/
 
 Sitemap: https://bnaeducation.org/sitemap.xml

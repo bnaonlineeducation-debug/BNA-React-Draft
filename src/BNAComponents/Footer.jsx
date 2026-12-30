@@ -117,10 +117,12 @@ export default function Footer() {
             <div className="footer-column">
               <h4>Explore BNA</h4>
               <ul>
+                <li><Link to="/akueb">AKU-EB Study Hub</Link></li>
                 <li><Link to="/about">About BNA</Link></li>
                 <li><Link to="/blog">BNA Blog</Link></li>
                 <li><Link to="/resources">Resources</Link></li>
                 <li><Link to="/past-papers">Past Papers</Link></li>
+                <li><Link to="/solved-past-papers">Solved Past Papers</Link></li>
                 <li><Link to="/courses">Video Lectures</Link></li>
                 <li><Link to="/blueprints">Exam Blueprints</Link></li>
               </ul>

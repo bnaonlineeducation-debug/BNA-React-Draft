@@ -30,6 +30,12 @@ import {
   saveFileToDbStore,
   verifyMagicBytes,
 } from './fileStore.js';
+import {
+  CLASS_META,
+  extractSubjectRoutes,
+  renderSeoPage,
+  resolveCanonicalRedirect,
+} from './seoRenderer.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -3333,7 +3339,73 @@ async function handleBnaAiRequest(req, res) {
 app.post('/api/bna-ai', handleBnaAiRequest);
 app.post('/api/ai/chat', handleBnaAiRequest);
 
-// ---------- Dynamic Live Sitemap XML (Includes All Public SEO Document PDFs & Grades) ----------
+// ---------- Lightweight Cached Snapshot for SSR SEO & Sitemap ----------
+let seoSnapshotCache = { ts: 0, data: null };
+async function getSeoDbSnapshot() {
+  const now = Date.now();
+  if (seoSnapshotCache.data && now - seoSnapshotCache.ts < 30_000) {
+    return seoSnapshotCache.data;
+  }
+  if (!dbPool) {
+    return { blogPosts: [], pastPapers: [], resources: [], blueprints: [], publicFiles: [] };
+  }
+  const [blogPosts, pastPapers, resources, blueprints, publicFiles] = await Promise.all([
+    queryDb(
+      "SELECT slug, title, excerpt, status, updated_at FROM blog_posts WHERE status = 'published' ORDER BY updated_at DESC LIMIT 300"
+    ).catch(() => []),
+    queryDb(
+      "SELECT paper_category, grade, subject, year, paper_type, paper_label, file_url, audio_url, status, updated_at FROM past_papers WHERE status IN ('ready', 'available', 'published') ORDER BY year DESC, updated_at DESC"
+    ).catch(() => []),
+    queryDb(
+      "SELECT title, grade, subject, price, preview_url, status, updated_at FROM resources WHERE status IN ('ready', 'available', 'published') ORDER BY updated_at DESC"
+    ).catch(() => []),
+    queryDb(
+      "SELECT title, grade, subject, price, preview_url, status, updated_at FROM blueprints WHERE status IN ('ready', 'available', 'published') ORDER BY updated_at DESC"
+    ).catch(() => []),
+    queryDb(
+      "SELECT storage_key, mime_type, updated_at FROM bna_file_store WHERE scope = 'public' AND (mime_type LIKE 'application/pdf%' OR mime_type LIKE 'audio/%' OR storage_key LIKE '%.pdf' OR storage_key LIKE '%.mp3' OR storage_key LIKE '%.wav' OR storage_key LIKE '%.ogg' OR storage_key LIKE '%.m4a' OR storage_key LIKE '%.aac') ORDER BY updated_at DESC"
+    ).catch(() => []),
+  ]);
+  const data = {
+    blogPosts: blogPosts || [],
+    pastPapers: pastPapers || [],
+    resources: resources || [],
+    blueprints: blueprints || [],
+    publicFiles: publicFiles || [],
+  };
+  seoSnapshotCache = { ts: now, data };
+  return data;
+}
+
+function resolveCanonicalBaseUrl(req) {
+  const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase()
+    .split(':')[0];
+  if (rawHost === 'bnaeducation.org' || rawHost === 'www.bnaeducation.org') {
+    return 'https://bnaeducation.org';
+  }
+  const configured = APP_URL ? APP_URL.split(',')[0].trim() : '';
+  if (configured && /^https?:\/\//i.test(configured)) {
+    return configured.replace(/^https?:\/\/www\.bnaeducation\.org/i, 'https://bnaeducation.org');
+  }
+  return 'https://bnaeducation.org';
+}
+
+function maxValidDate(dates) {
+  let latest = null;
+  for (const d of dates) {
+    if (!d) continue;
+    const t = new Date(d);
+    if (!Number.isNaN(t.getTime()) && (!latest || t > latest)) {
+      latest = t;
+    }
+  }
+  return latest;
+}
+
+// ---------- Dynamic Live Sitemap XML (Canonical URLs, Subject Pages & Public PDFs) ----------
 app.get('/sitemap.xml', async (req, res) => {
   if (!dbPool) {
     const fallbackPath = path.resolve(DIST_DIR, 'sitemap.xml');
@@ -3348,42 +3420,46 @@ app.get('/sitemap.xml', async (req, res) => {
       "SELECT setting_value FROM site_settings WHERE setting_key = 'site_domain' LIMIT 1"
     ).catch(() => []);
     const configuredDomain = String(settingsRows?.[0]?.setting_value || '').trim();
-    const requestOrigin = `${req.protocol}://${req.get('host')}`;
-    const baseUrl =
-      configuredDomain && /^https?:\/\//i.test(configuredDomain)
-        ? configuredDomain
-        : configuredDomain
-          ? `https://${configuredDomain}`
-          : APP_URL
-            ? APP_URL.split(',')[0].trim()
-            : requestOrigin;
+    const baseUrl = configuredDomain
+      ? (/^https?:\/\//i.test(configuredDomain) ? configuredDomain : `https://${configuredDomain}`)
+          .replace(/^https?:\/\/www\.bnaeducation\.org/i, 'https://bnaeducation.org')
+      : resolveCanonicalBaseUrl(req);
 
-    const [blogPosts, ppRows, resRows, bpRows, publicFiles] = await Promise.all([
-      queryDb("SELECT slug, updated_at FROM blog_posts WHERE status = 'published' ORDER BY updated_at DESC").catch(
-        () => []
-      ),
-      queryDb(
-        "SELECT file_url, audio_url, updated_at FROM past_papers WHERE status IN ('ready', 'available', 'published') ORDER BY updated_at DESC"
-      ).catch(() => []),
-      queryDb(
-        "SELECT preview_url, updated_at FROM resources WHERE status IN ('ready', 'available', 'published') AND preview_url IS NOT NULL AND preview_url <> '' AND preview_url NOT LIKE 'db://%' AND preview_url NOT LIKE 'blob:%'"
-      ).catch(() => []),
-      queryDb(
-        "SELECT preview_url, updated_at FROM blueprints WHERE status IN ('ready', 'available', 'published') AND preview_url IS NOT NULL AND preview_url <> '' AND preview_url NOT LIKE 'db://%' AND preview_url NOT LIKE 'blob:%'"
-      ).catch(() => []),
-      queryDb(
-        "SELECT storage_key, mime_type, updated_at FROM bna_file_store WHERE scope = 'public' AND (mime_type LIKE 'application/pdf%' OR mime_type LIKE 'audio/%' OR storage_key LIKE '%.pdf' OR storage_key LIKE '%.mp3' OR storage_key LIKE '%.wav' OR storage_key LIKE '%.ogg' OR storage_key LIKE '%.m4a') ORDER BY updated_at DESC"
-      ).catch(() => []),
-    ]);
+    const { blogPosts, pastPapers, resources, blueprints, publicFiles } = await getSeoDbSnapshot();
+    const subjectRoutes = extractSubjectRoutes(pastPapers);
+
+    const routeLastModMap = {
+      '/past-papers': maxValidDate(pastPapers.map((r) => r.updated_at)),
+      '/resources': maxValidDate(resources.map((r) => r.updated_at)),
+      '/blueprints': maxValidDate(blueprints.map((r) => r.updated_at)),
+      '/solved-past-papers': maxValidDate(blueprints.map((r) => r.updated_at)),
+      '/blog': maxValidDate(blogPosts.map((r) => r.updated_at)),
+    };
+    Object.entries(CLASS_META).forEach(([classSlug, meta]) => {
+      const yearlyRows = pastPapers.filter(
+        (r) => r.grade === meta.grade && String(r.paper_category || '').toLowerCase() !== 'model'
+      );
+      const modelRows = pastPapers.filter(
+        (r) => r.grade === meta.grade && String(r.paper_category || '').toLowerCase() === 'model'
+      );
+      routeLastModMap[`/past-papers/${classSlug}`] = maxValidDate(yearlyRows.map((r) => r.updated_at));
+      routeLastModMap[`/model-papers/${classSlug}`] = maxValidDate(modelRows.map((r) => r.updated_at));
+    });
 
     const fileUrls = [
-      ...(ppRows || []).flatMap((r) => [
-        r.file_url ? { url: r.file_url, updatedAt: r.updated_at, priority: '0.88', changefreq: 'monthly' } : null,
-        r.audio_url ? { url: r.audio_url, updatedAt: r.updated_at, priority: '0.8', changefreq: 'monthly' } : null,
-      ]).filter(Boolean),
-      ...(resRows || []).map((r) => ({ url: r.preview_url, updatedAt: r.updated_at, priority: '0.75', changefreq: 'monthly' })),
-      ...(bpRows || []).map((r) => ({ url: r.preview_url, updatedAt: r.updated_at, priority: '0.75', changefreq: 'monthly' })),
-      ...(publicFiles || [])
+      ...pastPapers
+        .flatMap((r) => [
+          r.file_url ? { url: r.file_url, updatedAt: r.updated_at, priority: '0.88', changefreq: 'monthly' } : null,
+          r.audio_url ? { url: r.audio_url, updatedAt: r.updated_at, priority: '0.8', changefreq: 'monthly' } : null,
+        ])
+        .filter(Boolean),
+      ...resources
+        .filter((r) => r.preview_url && !/^(db:\/\/|blob:|data:)/i.test(String(r.preview_url)))
+        .map((r) => ({ url: r.preview_url, updatedAt: r.updated_at, priority: '0.75', changefreq: 'monthly' })),
+      ...blueprints
+        .filter((r) => r.preview_url && !/^(db:\/\/|blob:|data:)/i.test(String(r.preview_url)))
+        .map((r) => ({ url: r.preview_url, updatedAt: r.updated_at, priority: '0.75', changefreq: 'monthly' })),
+      ...publicFiles
         .filter((f) => f?.storage_key)
         .map((f) => ({
           url: `/files/${f.storage_key}`,
@@ -3395,8 +3471,10 @@ app.get('/sitemap.xml', async (req, res) => {
 
     const xml = buildSitemapXml({
       baseUrl: baseUrl || 'https://bnaeducation.org',
-      blogPosts: blogPosts || [],
+      blogPosts,
+      subjectRoutes,
       fileUrls,
+      routeLastModMap,
     });
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=1800');
@@ -3412,22 +3490,52 @@ app.get('/sitemap.xml', async (req, res) => {
   }
 });
 
-// ---------- Safe Static Dist Serving for Full-Stack Hostinger Deployment ----------
+// ---------- Safe Static Dist Serving + Canonical 301 Redirects + SSR SEO + Real 404 ----------
 if (fs.existsSync(DIST_DIR)) {
-  app.use(express.static(DIST_DIR));
   app.use((req, res, next) => {
+    const redirectTarget = resolveCanonicalRedirect(req);
+    if (redirectTarget) {
+      return res.redirect(301, redirectTarget);
+    }
+    return next();
+  });
+
+  app.use(express.static(DIST_DIR, { index: false }));
+
+  app.use(async (req, res, next) => {
     if (
-      req.method !== 'GET' ||
+      (req.method !== 'GET' && req.method !== 'HEAD') ||
       req.path.startsWith('/api/') ||
       req.path.startsWith('/files/')
     ) {
       return next();
     }
     const indexPath = path.resolve(DIST_DIR, 'index.html');
-    if (indexPath.startsWith(DIST_DIR + path.sep) && fs.existsSync(indexPath)) {
+    if (!indexPath.startsWith(DIST_DIR + path.sep) || !fs.existsSync(indexPath)) {
+      return next();
+    }
+    try {
+      const templateHtml = fs.readFileSync(indexPath, 'utf8');
+      const snapshot = await getSeoDbSnapshot();
+      const baseUrl = resolveCanonicalBaseUrl(req);
+      const { status, html } = renderSeoPage({
+        templateHtml,
+        pathname: req.path,
+        baseUrl,
+        pastPapers: snapshot.pastPapers,
+        resources: snapshot.resources,
+        blueprints: snapshot.blueprints,
+        blogPosts: snapshot.blogPosts,
+      });
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      if (status === 404) {
+        res.setHeader('X-Robots-Tag', 'noindex, follow');
+      }
+      return res.status(status).send(html);
+    } catch (err) {
+      console.error('SSR SEO render error:', err?.message || err);
       return res.sendFile(indexPath);
     }
-    return next();
   });
 }
 
