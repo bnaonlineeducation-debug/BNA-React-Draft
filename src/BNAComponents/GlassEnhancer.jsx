@@ -30,6 +30,7 @@ const INTERACTIVE_SELECTOR = [
   'button',
   '[role="button"]',
   '[role="tab"]',
+  '[role="menuitem"]',
   'summary',
   '.bna-pp-grade-card',
   '.bna-qs-card',

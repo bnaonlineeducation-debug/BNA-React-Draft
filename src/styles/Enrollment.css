@@ -133,13 +133,14 @@
   margin: 0 0 0.55rem;
   font-family: "Alice", serif;
   font-size: 1.45rem;
+  color: #ffffff;
 }
 
 .bna-enr-review-card p {
   margin: 0 0 1.35rem;
   font-size: 0.82rem;
   line-height: 1.6;
-  color: rgba(255, 255, 255, 0.88);
+  color: rgba(255, 255, 255, 0.92);
 }
 
 .bna-enr-pipeline {
@@ -148,9 +149,10 @@
   justify-content: space-between;
   gap: 0.4rem;
   padding-top: 0.95rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  border-top: 1px solid rgba(255, 255, 255, 0.24);
   font-size: 0.78rem;
   font-weight: 700;
+  color: #ffffff;
 }
 
 .bna-enr-pipeline i {
@@ -338,6 +340,7 @@
   margin: 0;
   font-size: 0.95rem;
   letter-spacing: 0.05em;
+  color: #ffffff;
 }
 
 .bna-enr-error {

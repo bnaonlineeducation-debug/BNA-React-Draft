@@ -1,5 +1,12 @@
 export const SESSION_KEY = 'bna_auth_session_v1';
 export const PROVISIONED_ACCOUNTS_KEY = 'bna_admin_provisioned_accounts_v1';
+export const AUTH_EVENT = 'bna:auth-changed';
+
+function emitAuthChange() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(AUTH_EVENT));
+  }
+}
 
 export function getActiveSession() {
   try {
@@ -24,6 +31,7 @@ export function setActiveSession(sessionObj, remember = true) {
   } catch {
     // ignore storage errors
   }
+  emitAuthChange();
 }
 
 export function clearActiveSession() {
@@ -33,6 +41,7 @@ export function clearActiveSession() {
   } catch {
     // ignore storage errors
   }
+  emitAuthChange();
 }
 
 export function getProvisionedAccounts() {

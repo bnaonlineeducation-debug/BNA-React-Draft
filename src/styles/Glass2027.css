@@ -17,7 +17,7 @@
   position: absolute;
   border-radius: 50%;
   filter: blur(88px);
-  opacity: 0.42;
+  opacity: 0.28;
   will-change: transform;
   transform: translate3d(0, 0, 0);
 }
@@ -87,9 +87,9 @@
   -webkit-backdrop-filter: blur(22px) saturate(185%);
   border: 1px solid var(--bna-glass-rim);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    inset 0 -1px 0 rgba(15, 52, 120, 0.05),
-    0 14px 36px -12px rgba(15, 23, 42, 0.1);
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    inset 0 -1px 0 rgba(15, 52, 120, 0.04),
+    0 12px 30px -12px rgba(15, 23, 42, 0.1);
   overflow: visible;
 }
 
@@ -102,10 +102,11 @@
 
 .bna-crystal-navbar.is-scrolled {
   background: var(--bna-glass-surface-solid);
+  border-color: rgba(15, 52, 120, 0.15);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.92),
-    inset 0 -1px 0 rgba(15, 52, 120, 0.07),
-    0 20px 48px -16px rgba(15, 23, 42, 0.16);
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 0 rgba(15, 52, 120, 0.06),
+    0 18px 42px -16px rgba(15, 23, 42, 0.14);
 }
 
 :is(.dark-theme, [data-theme='dark']) .bna-crystal-navbar.is-scrolled {
@@ -156,7 +157,6 @@
 .bna-res-search-box,
 .bna-bp-filter-bar,
 .bna-pp-filter-card,
-.bna-pp-grade-card,
 .bna-crs-search-box,
 .bna-crs-stats-bar,
 .bna-crs-grade-bar,
@@ -173,17 +173,45 @@
 .bna-blog-sources-box,
 .bna-auth-card,
 .bna-portal-card,
-.bna-enr-review-card,
-.bna-enr-sidebar,
+.bna-enr-pillar-tile,
+.bna-enr-sheet,
 .bna-enr-prog-card,
-.bna-enr-nav-bar,
 .bna-enr-success-card,
 .bna-bp-alert-card,
 .footer-cta {
   background: var(--bna-glass-surface);
-  backdrop-filter: blur(var(--bna-glass-blur)) saturate(165%);
-  -webkit-backdrop-filter: blur(var(--bna-glass-blur)) saturate(165%);
+  backdrop-filter: blur(var(--bna-glass-blur)) saturate(155%);
+  -webkit-backdrop-filter: blur(var(--bna-glass-blur)) saturate(155%);
   border-color: var(--bna-glass-rim);
+  box-shadow: var(--bna-glass-edge), var(--bna-glass-depth);
+}
+
+/* Deep royal-blue glass accents on Enrollment hero card & step sidebar so white/gold headings stay sharp */
+.bna-enr-review-card {
+  background: linear-gradient(145deg, rgba(7, 47, 120, 0.94) 0%, rgba(15, 95, 215, 0.92) 100%);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 20px 44px -14px rgba(15, 95, 215, 0.34);
+}
+
+.bna-enr-sidebar {
+  background: linear-gradient(180deg, rgba(7, 47, 120, 0.96) 0%, rgba(10, 58, 138, 0.95) 100%);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+/* Preserve each Past Papers grade card's light academic tint with crisp frosted rim */
+.bna-pp-grade-card {
+  background: color-mix(in srgb, var(--grade-tint-light, #ffffff) 82%, rgba(255, 255, 255, 0.88));
+  backdrop-filter: blur(12px) saturate(145%);
+  -webkit-backdrop-filter: blur(12px) saturate(145%);
+  border-color: rgba(15, 52, 120, 0.12);
   box-shadow: var(--bna-glass-edge), var(--bna-glass-depth);
 }
 
@@ -194,13 +222,14 @@
   -webkit-backdrop-filter: blur(12px) saturate(135%);
 }
 
+/* Keep outer section wrappers clean without nested double-blur so inner glass cards pop */
 .bna-offer-section,
 .bna-system-section,
 .achievements-section,
 .bna-reviews-section {
   background: var(--bna-glass-section-bg);
-  backdrop-filter: blur(14px) saturate(145%);
-  -webkit-backdrop-filter: blur(14px) saturate(145%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border-color: var(--bna-glass-rim);
   box-shadow: var(--bna-glass-edge);
 }
@@ -208,13 +237,13 @@
 .bna-stats {
   background: linear-gradient(
     135deg,
-    rgba(238, 246, 255, 0.62) 0%,
-    rgba(255, 255, 255, 0.56) 58%,
-    rgba(255, 249, 223, 0.62) 100%
+    rgba(241, 246, 255, 0.82) 0%,
+    rgba(255, 255, 255, 0.88) 56%,
+    rgba(255, 250, 232, 0.82) 100%
   );
-  border-color: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border-color: rgba(15, 52, 120, 0.12);
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
   box-shadow: var(--bna-glass-edge), var(--bna-glass-depth);
 }
 
@@ -227,32 +256,41 @@
 }
 
 .bna-review-header {
-  background: rgba(255, 253, 246, 0.48);
+  background: rgba(255, 252, 242, 0.86);
+  border-bottom-color: rgba(15, 52, 120, 0.08);
 }
 
 .bna-review-body,
 .bna-founder-content {
-  background: transparent;
+  background: rgba(255, 255, 255, 0.62);
 }
 
 .bna-review-footer {
-  background: rgba(255, 253, 246, 0.42);
+  background: rgba(255, 252, 242, 0.84);
+  border-top-color: rgba(15, 52, 120, 0.08);
 }
 
 :is(.dark-theme, [data-theme='dark']) .bna-review-header {
   background: rgba(43, 41, 36, 0.46);
+  border-bottom-color: var(--bna-border);
+}
+
+:is(.dark-theme, [data-theme='dark']) .bna-review-body,
+:is(.dark-theme, [data-theme='dark']) .bna-founder-content {
+  background: transparent;
 }
 
 :is(.dark-theme, [data-theme='dark']) .bna-review-footer {
   background: rgba(25, 24, 21, 0.46);
+  border-top-color: var(--bna-border);
 }
 
 .stat-box {
   background: var(--bna-glass-surface-strong);
-  backdrop-filter: blur(14px) saturate(165%);
-  -webkit-backdrop-filter: blur(14px) saturate(165%);
+  backdrop-filter: blur(12px) saturate(145%);
+  -webkit-backdrop-filter: blur(12px) saturate(145%);
   border-color: var(--bna-glass-rim);
-  box-shadow: var(--bna-glass-edge), 0 12px 28px -12px rgba(15, 23, 42, 0.08);
+  box-shadow: var(--bna-glass-edge), 0 10px 24px -12px rgba(15, 23, 42, 0.08);
 }
 
 /* Preserve clean glassmorphism over the Hero frame caption */
@@ -276,21 +314,42 @@
 .bna-pp-badge,
 .bna-founder-pill {
   background: var(--bna-glass-surface-strong);
-  backdrop-filter: blur(16px) saturate(170%);
-  -webkit-backdrop-filter: blur(16px) saturate(170%);
-  border-color: var(--bna-glass-rim);
-  box-shadow: var(--bna-glass-edge), 0 8px 20px -10px rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  border-color: rgba(15, 52, 120, 0.14);
+  box-shadow: var(--bna-glass-edge), 0 6px 16px -10px rgba(15, 23, 42, 0.08);
 }
 
 /* Translucent buttons with silky specular sweep */
 .bna-btn-secondary,
 .bna-enroll-link,
-.bna-cart-icon-btn {
+.bna-cart-icon-btn,
+.bna-profile-trigger {
   background: var(--bna-glass-surface-strong);
-  backdrop-filter: blur(14px) saturate(160%);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  border-color: rgba(15, 52, 120, 0.14);
+  box-shadow: var(--bna-glass-edge), 0 6px 16px -10px rgba(15, 23, 42, 0.08);
+}
+
+.bna-profile-dropdown {
+  background: var(--bna-glass-surface-solid);
+  backdrop-filter: blur(22px) saturate(175%);
+  -webkit-backdrop-filter: blur(22px) saturate(175%);
   border-color: var(--bna-glass-rim);
-  box-shadow: var(--bna-glass-edge), 0 6px 16px -10px rgba(15, 23, 42, 0.1);
+  box-shadow: var(--bna-glass-edge), 0 22px 48px -16px rgba(15, 23, 42, 0.18);
+}
+
+:is(.dark-theme, [data-theme='dark']) .bna-res-badge,
+:is(.dark-theme, [data-theme='dark']) .bna-bp-hero-badge,
+:is(.dark-theme, [data-theme='dark']) .bna-pp-badge,
+:is(.dark-theme, [data-theme='dark']) .bna-founder-pill,
+:is(.dark-theme, [data-theme='dark']) .bna-btn-secondary,
+:is(.dark-theme, [data-theme='dark']) .bna-enroll-link,
+:is(.dark-theme, [data-theme='dark']) .bna-cart-icon-btn,
+:is(.dark-theme, [data-theme='dark']) .bna-profile-trigger,
+:is(.dark-theme, [data-theme='dark']) .bna-profile-dropdown {
+  border-color: var(--bna-glass-rim);
 }
 
 .bna-btn-primary,
@@ -357,10 +416,11 @@
 :is(.dark-theme, [data-theme='dark']) .bna-blog-sources-box,
 :is(.dark-theme, [data-theme='dark']) .bna-auth-card,
 :is(.dark-theme, [data-theme='dark']) .bna-portal-card,
+:is(.dark-theme, [data-theme='dark']) .bna-enr-pillar-tile,
+:is(.dark-theme, [data-theme='dark']) .bna-enr-sheet,
 :is(.dark-theme, [data-theme='dark']) .bna-enr-review-card,
 :is(.dark-theme, [data-theme='dark']) .bna-enr-sidebar,
 :is(.dark-theme, [data-theme='dark']) .bna-enr-prog-card,
-:is(.dark-theme, [data-theme='dark']) .bna-enr-nav-bar,
 :is(.dark-theme, [data-theme='dark']) .bna-enr-success-card,
 :is(.dark-theme, [data-theme='dark']) .bna-bp-alert-card,
 :is(.dark-theme, [data-theme='dark']) .footer-cta {
@@ -545,14 +605,7 @@
     width: 300px;
     height: 300px;
     filter: blur(68px);
-    opacity: 0.28;
-  }
-  .bna-offer-section,
-  .bna-system-section,
-  .achievements-section,
-  .bna-reviews-section {
-    backdrop-filter: blur(10px) saturate(135%);
-    -webkit-backdrop-filter: blur(10px) saturate(135%);
+    opacity: 0.22;
   }
 }
 
