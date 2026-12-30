@@ -1,20 +1,29 @@
 import crypto from 'node:crypto';
 
-export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MB per file
+export const MAX_UPLOAD_BYTES = 40 * 1024 * 1024; // 40 MB per file (supports long English listening MP3s)
 const CHUNK_SIZE_BYTES = 1024 * 1024; // 1 MB chunks (safe for Hostinger MariaDB packets)
 
 export const SAFE_FILE_SLUG_RE =
-  /^[a-z0-9][a-z0-9-]{0,145}\.(pdf|mp3|wav|ogg|m4a|webp|png|jpg)$/;
+  /^[a-z0-9][a-z0-9-]{0,145}\.(pdf|mp3|wav|ogg|m4a|aac|webp|png|jpg)$/;
 
 const ALLOWED_TYPES = {
   'application/pdf': { ext: 'pdf', mime: 'application/pdf', kind: 'pdf' },
   'audio/mpeg': { ext: 'mp3', mime: 'audio/mpeg', kind: 'audio' },
+  'audio/x-mpeg': { ext: 'mp3', mime: 'audio/mpeg', kind: 'audio' },
   'audio/mp3': { ext: 'mp3', mime: 'audio/mpeg', kind: 'audio' },
+  'audio/x-mp3': { ext: 'mp3', mime: 'audio/mpeg', kind: 'audio' },
+  'audio/mpeg3': { ext: 'mp3', mime: 'audio/mpeg', kind: 'audio' },
+  'audio/x-mpeg-3': { ext: 'mp3', mime: 'audio/mpeg', kind: 'audio' },
+  'audio/mpg': { ext: 'mp3', mime: 'audio/mpeg', kind: 'audio' },
+  'audio/x-mpg': { ext: 'mp3', mime: 'audio/mpeg', kind: 'audio' },
   'audio/wav': { ext: 'wav', mime: 'audio/wav', kind: 'audio' },
   'audio/x-wav': { ext: 'wav', mime: 'audio/wav', kind: 'audio' },
+  'audio/wave': { ext: 'wav', mime: 'audio/wav', kind: 'audio' },
   'audio/ogg': { ext: 'ogg', mime: 'audio/ogg', kind: 'audio' },
   'audio/mp4': { ext: 'm4a', mime: 'audio/mp4', kind: 'audio' },
   'audio/x-m4a': { ext: 'm4a', mime: 'audio/mp4', kind: 'audio' },
+  'audio/aac': { ext: 'aac', mime: 'audio/aac', kind: 'audio' },
+  'audio/x-aac': { ext: 'aac', mime: 'audio/aac', kind: 'audio' },
   'image/webp': { ext: 'webp', mime: 'image/webp', kind: 'image' },
   'image/png': { ext: 'png', mime: 'image/png', kind: 'image' },
   'image/jpeg': { ext: 'jpg', mime: 'image/jpeg', kind: 'image' },
@@ -24,9 +33,13 @@ const ALLOWED_TYPES = {
 const EXT_FALLBACK_TYPES = {
   pdf: ALLOWED_TYPES['application/pdf'],
   mp3: ALLOWED_TYPES['audio/mpeg'],
+  mpga: ALLOWED_TYPES['audio/mpeg'],
+  mpeg: ALLOWED_TYPES['audio/mpeg'],
+  mpg: ALLOWED_TYPES['audio/mpeg'],
   wav: ALLOWED_TYPES['audio/wav'],
   ogg: ALLOWED_TYPES['audio/ogg'],
   m4a: ALLOWED_TYPES['audio/mp4'],
+  aac: ALLOWED_TYPES['audio/aac'],
   webp: ALLOWED_TYPES['image/webp'],
   png: ALLOWED_TYPES['image/png'],
   jpg: ALLOWED_TYPES['image/jpeg'],
@@ -57,10 +70,42 @@ export function resolveAllowedType(mimeType, fileName) {
   return null;
 }
 
+function hasValidMp3Sync(buffer) {
+  const scanLimit = Math.min(buffer.length - 1, 65536);
+  // Check for ID3v2 header at start or after leading padding/BOM bytes
+  for (let i = 0; i < Math.min(buffer.length - 3, 1024); i += 1) {
+    if (buffer[i] === 0x49 && buffer[i + 1] === 0x44 && buffer[i + 2] === 0x33) {
+      return true;
+    }
+  }
+  // Scan first 64KB for an MPEG Audio frame sync word (0xFF 0xE0+) with valid version/layer bits
+  for (let i = 0; i < scanLimit; i += 1) {
+    if (buffer[i] === 0xff && (buffer[i + 1] & 0xe0) === 0xe0) {
+      const versionBits = (buffer[i + 1] >> 3) & 0x03; // 01 is reserved
+      const layerBits = (buffer[i + 1] >> 1) & 0x03; // 00 is reserved (valid for MP1/2/3; AAC ADTS uses 00)
+      if (versionBits !== 0x01 && (layerBits !== 0x00 || (buffer[i + 1] & 0xf6) === 0xf0)) {
+        return true;
+      }
+    }
+  }
+  // Some converters save RIFF/MP3 or M4A audio with a .mp3 extension
+  if (buffer.length >= 12 && buffer.subarray(0, 4).toString('ascii') === 'RIFF') {
+    return true;
+  }
+  if (buffer.length >= 8 && buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
+    return true;
+  }
+  return false;
+}
+
 export function verifyMagicBytes(buffer, ext) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 4) return false;
   if (ext === 'pdf') {
-    return buffer.subarray(0, 5).toString('ascii') === '%PDF-';
+    const pdfScanLimit = Math.min(buffer.length - 5, 1024);
+    for (let i = 0; i <= pdfScanLimit; i += 1) {
+      if (buffer.subarray(i, i + 5).toString('ascii') === '%PDF-') return true;
+    }
+    return false;
   }
   if (ext === 'png') {
     return (
@@ -81,9 +126,14 @@ export function verifyMagicBytes(buffer, ext) {
     );
   }
   if (ext === 'mp3') {
-    const isId3 = buffer.subarray(0, 3).toString('ascii') === 'ID3';
-    const isSync = buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0;
-    return isId3 || isSync;
+    return hasValidMp3Sync(buffer);
+  }
+  if (ext === 'aac') {
+    return (
+      (buffer[0] === 0xff && (buffer[1] & 0xf6) === 0xf0) ||
+      (buffer.length >= 8 && buffer.subarray(4, 8).toString('ascii') === 'ftyp') ||
+      hasValidMp3Sync(buffer)
+    );
   }
   if (ext === 'wav') {
     return (

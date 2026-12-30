@@ -1696,28 +1696,43 @@ export function buildPastPaperSeoSlug(paper, suffix = '') {
   return slugifySeoDocName(parts, 'akueb-past-paper');
 }
 
-function readFileAsBase64(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Could not read the selected file.'));
-    reader.readAsDataURL(file);
-  });
-}
-
 export async function uploadCatalogFile(file, { slugBase, category = 'catalog', scope = 'public' } = {}) {
-  const dataBase64 = await readFileAsBase64(file);
-  return apiRequest('/api/admin/files/upload', {
+  if (!file) throw new Error('No file selected.');
+  const maxBytes = 40 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    throw new Error('File is larger than 40 MB. Please compress the MP3 (e.g., 64–96 kbps) and try again.');
+  }
+  const session = getActiveSession();
+  const safeSlug = slugifySeoDocName(slugBase || file?.name || 'bna-document');
+  const res = await fetch('/api/admin/files/upload', {
     method: 'POST',
-    body: JSON.stringify({
-      slugBase: slugifySeoDocName(slugBase || file?.name || 'bna-document'),
-      category,
-      scope,
-      fileName: file?.name || 'document.pdf',
-      mimeType: file?.type || '',
-      dataBase64,
-    }),
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      ...(session?.token ? { Authorization: `Bearer ${session.token}` } : {}),
+      'X-BNA-Slug': encodeURIComponent(safeSlug),
+      'X-BNA-Category': encodeURIComponent(String(category || 'catalog')),
+      'X-BNA-Scope': encodeURIComponent(scope === 'protected' ? 'protected' : 'public'),
+      'X-BNA-Filename': encodeURIComponent(String(file?.name || 'document.pdf')),
+      'X-BNA-Mimetype': encodeURIComponent(String(file?.type || '')),
+    },
+    body: file,
   });
+
+  const contentType = res.headers.get('content-type') || '';
+  const isJson = contentType.includes('application/json');
+  if (!res.ok) {
+    if (res.status === 413) {
+      throw new Error(
+        'Upload rejected as too large by the server (413). Compress the MP3 to 64–96 kbps or host it externally and paste the link.'
+      );
+    }
+    const errBody = isJson ? await res.json().catch(() => ({})) : {};
+    throw new Error(errBody.error || `File upload failed (${res.status}).`);
+  }
+  if (!isJson) {
+    throw new Error('Upload service returned an unexpected response. Make sure the live Node.js server is running.');
+  }
+  return res.json();
 }
 
 export async function fetchAdminProtectedFileBlobUrl(url) {

@@ -374,9 +374,11 @@ export default function AdminCatalogManager({
       onToast?.(
         next.fileUrl && next.fileUrl.startsWith('/files/')
           ? `Saved! Live SEO link: ${next.fileUrl}`
-          : ppForm.id
-            ? 'Past Paper updated in database.'
-            : 'New Past Paper added to website & database.'
+          : next.audioUrl && next.audioUrl.startsWith('/files/')
+            ? `Saved! Audio link: ${next.audioUrl}`
+            : ppForm.id
+              ? 'Past Paper updated in database.'
+              : 'New Past Paper added to website & database.'
       );
     } catch (err) {
       onToast?.(err?.message || 'Failed to upload or save past paper.');
@@ -1125,7 +1127,7 @@ export default function AdminCatalogManager({
                 <input
                   id="pp-audio-file"
                   type="file"
-                  accept="audio/*,.mp3,.wav,.m4a"
+                  accept="audio/*,.mp3,.mpga,.mpeg,.wav,.ogg,.m4a,.aac"
                   className="bna-input"
                   onChange={(e) => setPpAudioFile(e.target.files?.[0] || null)}
                 />

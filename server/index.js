@@ -1274,34 +1274,83 @@ function sendStoredBufferWithRange(req, res, meta, data, { isPublic = true } = {
   return res.end(data);
 }
 
+const uploadJsonParser = express.json({ limit: '58mb' });
+const uploadRawParser = express.raw({ type: 'application/octet-stream', limit: '42mb' });
+
 app.post(
   '/api/admin/files/upload',
   requireAdmin,
-  express.json({ limit: '25mb' }),
+  (req, res, next) => {
+    const ct = String(req.headers['content-type'] || '').toLowerCase();
+    if (ct.includes('application/octet-stream')) {
+      return uploadRawParser(req, res, next);
+    }
+    return uploadJsonParser(req, res, next);
+  },
   async (req, res) => {
     if (!dbPool) {
       return res.status(503).json({ error: 'Database is not connected on the server yet.' });
     }
     try {
-      const { slugBase, category, scope, fileName, mimeType, dataBase64 } = req.body || {};
-      if (!dataBase64 || typeof dataBase64 !== 'string') {
-        return res.status(400).json({ error: 'Missing file content.' });
+      const isRaw = Buffer.isBuffer(req.body);
+      let slugBase = '';
+      let category = 'catalog';
+      let scope = 'public';
+      let fileName = '';
+      let mimeType = '';
+      let buffer = null;
+
+      if (isRaw) {
+        const decodeHeader = (val) => {
+          try {
+            return decodeURIComponent(String(val || ''));
+          } catch {
+            return String(val || '');
+          }
+        };
+        slugBase = decodeHeader(req.headers['x-bna-slug']);
+        category = decodeHeader(req.headers['x-bna-category']) || 'catalog';
+        scope = decodeHeader(req.headers['x-bna-scope']) || 'public';
+        fileName = decodeHeader(req.headers['x-bna-filename']);
+        mimeType = decodeHeader(req.headers['x-bna-mimetype']);
+        buffer = req.body;
+      } else {
+        const body = req.body || {};
+        slugBase = body.slugBase;
+        category = body.category || 'catalog';
+        scope = body.scope || 'public';
+        fileName = body.fileName;
+        mimeType = body.mimeType;
+        if (!body.dataBase64 || typeof body.dataBase64 !== 'string') {
+          return res.status(400).json({ error: 'Missing file content.' });
+        }
+        const cleanedBase64 = body.dataBase64.replace(/^data:[^;]+;base64,/, '');
+        buffer = Buffer.from(cleanedBase64, 'base64');
       }
+
       const typeInfo = resolveAllowedType(mimeType, fileName);
       if (!typeInfo) {
-        return res
-          .status(400)
-          .json({ error: 'Unsupported file type. Allowed: PDF, MP3/WAV/OGG/M4A audio, or PNG/JPG/WEBP image.' });
+        return res.status(400).json({
+          error: 'Unsupported file type. Allowed: PDF, MP3/WAV/OGG/M4A/AAC audio, or PNG/JPG/WEBP image.',
+        });
       }
-      const cleanedBase64 = dataBase64.replace(/^data:[^;]+;base64,/, '');
-      const buffer = Buffer.from(cleanedBase64, 'base64');
-      if (!buffer.length || buffer.length > MAX_UPLOAD_BYTES) {
-        return res
-          .status(400)
-          .json({ error: `File must be between 1 byte and ${Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))} MB.` });
+      if (!buffer || !buffer.length || buffer.length > MAX_UPLOAD_BYTES) {
+        return res.status(400).json({
+          error: `File must be between 1 byte and ${Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))} MB.`,
+        });
       }
       if (!verifyMagicBytes(buffer, typeInfo.ext)) {
-        return res.status(400).json({ error: 'File content does not match the declared file type.' });
+        return res.status(400).json({
+          error: `File content does not look like a valid .${typeInfo.ext.toUpperCase()} file. Try re-exporting it as standard MP3 (128 kbps) or uploading as M4A/WAV.`,
+        });
+      }
+
+      // If an MP3-named file is actually an M4A/RIFF container, preserve a playable MIME header
+      let storedMime = typeInfo.mime;
+      if (typeInfo.ext === 'mp3' && buffer.length >= 8 && buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
+        storedMime = 'audio/mp4';
+      } else if (typeInfo.ext === 'mp3' && buffer.length >= 12 && buffer.subarray(0, 4).toString('ascii') === 'RIFF') {
+        storedMime = 'audio/wav';
       }
 
       const safeScope = scope === 'protected' ? 'protected' : 'public';
@@ -1309,9 +1358,9 @@ app.post(
       const saved = await saveFileToDbStore(queryDb, {
         storageKey,
         scope: safeScope,
-        category: category || 'catalog',
+        category,
         originalName: fileName || storageKey,
-        mimeType: typeInfo.mime,
+        mimeType: storedMime,
         buffer,
         uploadedByCode: req.user?.accountId || 'admin',
       });
@@ -1321,7 +1370,7 @@ app.post(
         key: storageKey,
         url: publicUrl,
         fileName: storageKey,
-        mimeType: typeInfo.mime,
+        mimeType: storedMime,
         sizeBytes: saved.sizeBytes,
         scope: safeScope,
       });
