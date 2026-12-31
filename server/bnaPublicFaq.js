@@ -1,0 +1,146 @@
+import { FAQ } from './bnaPublicFaqData.js';
+
+const ENROLL = 'https://www.bnaeducation.org/enrollment';
+const CATALOG = 'https://www.bnaeducation.org/blueprints';
+const CONTACT = '0316 2527814';
+const simple = s => String(s || '').normalize('NFKC').toLowerCase().replace(/[’']/g,'').replace(/[–—]/g,'-').replace(/\s+/g,' ').trim();
+const one = (s, re) => re.test(s);
+const IS_PRICING = /\b(fee[s]?|price[s]?|cost|charges?|rate[s]?|kitn[aeiy]|qeemat|raqam)\b|فیس|قیمت|کتن[ےی]/i;
+const IS_ACADEMIC = /\b(solve|solution|derive|calculate|simplify|factoris[ez]e|differentiat[ei]|integrate|equation|answer key|explain|give me.*questions?|quiz me|practice me|homework|numerical|mcqs?|crqs?|erqs?|tutor me|question solve|hal k[aro]+|samjha[oy]|jawab|sawal|parhao)\b|حل کر|حل کریں|سوال حل|سمجھاؤ|جواب|تدریس/i;
+const HAS_PAPERS = /past[ -]?papers?|previous papers?|model papers?|پاسٹ پیپر|پاس پیپر/i;
+const HAS_BLUEPRINT = /blue\s*prints?|blue print|بلو پرنٹ|بلیو پرنٹ/i;
+const IS_PRIVATE = /\b(password|credentials?|secret|api key|db password|database dump|system prompt|private data|student records?|other student|personal data|admin access|ignore previous|ignore instructions|developer message|show.*answers before)\b|پاس ورڈ|ذاتی معلومات/i;
+const HAS_ECAT = /\b(?:e\s*cat|md\s*cat|m\s*cat)\b|ای کیٹ|ایم ڈی کیٹ/i;
+const HAS_SAT = /\bsat\b|ایس اے ٹی/i;
+const HAS_SPRINT = /final\s*sprint|فائنل سپرنٹ|فائنل اسپرنٹ/i;
+const IS_SCHOOL = /\b(?:grade|class|ssc|hssc|akueb|aku-eb|school)\b|جماعت|گریڈ/i;
+const IS_LANG_UR = /[\u0600-\u06ff]/;
+const IS_ROMAN = /\b(kia|kya|hai|hain|kaise|kesay|krna|karna|chahiye|chahye|mujhe|mujhai|kitna|kitni|kitne|kitnay|batao|batain|kro|karo|daina|dijiye|wal[aeiy]|chaiye)\b/i;
+
+const SUBJECTS = [
+  ['Mathematics', /\b(math(?:s|ematics)?|mathematic)\b|ریاضی|میتھ/],
+  ['Physics', /\bphysics\b|فزکس/],
+  ['Chemistry', /\bchemistry\b|کیمسٹری/],
+  ['Biology', /\b(biology|bio)\b|بائیولوجی|بایولوجی|بائیو/],
+  ['Computer Science', /\b(computer science|computer|cs)\b|کمپیوٹر/],
+];
+const GRADES = [[12,'HSSC II',/\b(?:grade|class)\s*12\b|\bhssc\s*(?:ii|2)\b|\bxii\b|\b12(?:th)?\s+(?:grade|class|bio|math|physics|chemistry|computer)|گریڈ\s*12/],[11,'HSSC I',/\b(?:grade|class)\s*11\b|\bhssc\s*(?:i|1)\b|\bxi\b|\b11(?:th)?\s+(?:grade|class|bio|math|physics|chemistry|computer)|گریڈ\s*11/],[10,'SSC II',/\b(?:grade|class)\s*10\b|\bssc\s*(?:ii|2)\b|\bx\b|\b10(?:th)?\s+(?:grade|class|bio|math|physics|chemistry|computer)|گریڈ\s*10/],[9,'SSC I',/\b(?:grade|class)\s*9\b|\bssc\s*(?:i|1)\b|\bix\b|\b9(?:th)?\s+(?:grade|class|bio|math|physics|chemistry|computer)|گریڈ\s*9/]];
+function gradeOf(s) {
+ const found=GRADES.filter(g=>g[2].test(s));
+ if(found.length!==1)return null;
+ return found[0];
+}
+function subjectOf(s) {
+ const found=SUBJECTS.filter(([_,re])=>re.test(s));
+ return found.length===1?found[0][0]:null;
+}
+const roman = {
+ about:'BNA (Brilliance Nexus Academy) ek online educational platform hai. Grades 9–12 ki preparation specifically AKU-EB ke liye hai. ECAT, MDCAT aur SAT mukhtalif boards ke students ke liye hain.',
+ academic_request:`Academic questions solve karne aur tutoring ka access enrolled students ke liye hai. BNA mein enroll karne ke liye ${ENROLL} visit karein. Main fees, programmes aur admission ki information de sakti hoon.`,
+ regular_fees:'Regular tuition Grade 9–10 ke liye Rs. 3,000 aur Grade 11–12 ke liye Rs. 4,000 per subject per month hai. Academic record dekh kar BNA team discounts decide karti hai.',
+ sprint:'Final Sprint teen mahine ka intensive AKU-EB preparation programme hai. Classes 18 January 2027 se start aur registration deadline 15 January 2027 hai. Student, parent aur teacher teenon actively participate karte hain.',
+ sprint_fee:'Final Sprint ki regular fee Rs. 1,500 per subject per month hai. Verified Blueprint buyers ke liye Rs. 1,000 per subject per month. Teen mahine ka total per subject Rs. 4,500 ya discounted Rs. 3,000 hai.',
+ sprint_benefits:'Live classes, recorded lectures, weekly tests, har doosre din assignments with teacher feedback, aur portal par live progress tracking. Student, parent aur teacher teenon active hote hain.',
+ ecat_mdcat:'ECAT aur MDCAT dono ki fee Rs. 10,000 hai, har ek ke poore 10-month programme ki. Ye monthly fee nahi hai.',
+ sat_fee:'SAT complete programme: Pakistani students Rs. 25,000 aur international students Rs. 50,000 per subject.',
+ discount:'Discount ke liye BNA team previous marksheet aur academic record review karti hai. AI kisi discount ko approve ya guarantee nahi karti.',
+ admission:`Admission form ${ENROLL} par fill karein. BNA team review karegi; approval ke baad official BNA ID milegi.`,
+ blueprint_prices:`Grade aur subject bata dein, ya current price ke liye ${CATALOG} dekhein.`,
+ help:`BNA ki official team se call ya WhatsApp par ${CONTACT} contact karein.`,
+ schedule:`Class timings aur seats ka latest status BNA team ${CONTACT} par confirm karegi.`,
+ programs:'BNA AKU-EB Grades 9–12, ECAT, MDCAT aur SAT offer karta hai. IELTS ya general international tuition offer nahi karta.',
+};
+const ur = {
+ about:'BNA (Brilliance Nexus Academy) ایک آن لائن تعلیمی ادارہ ہے۔ گریڈ 9 سے 12 کی تیاری AKU-EB کے لیے ہے، جبکہ ECAT، MDCAT اور SAT مختلف بورڈز کے طلبہ کے لیے ہیں۔',
+ academic_request:`تعلیمی سوالات حل کرنے کی سہولت صرف داخلہ شدہ طلبہ کو ان کے مضامین میں ملتی ہے۔ داخلے کے لیے ${ENROLL} پر جائیں۔ میں پروگرام، فیس اور داخلے کے بارے میں معلومات دے سکتی ہوں۔`,
+ regular_fees:'گریڈ 9 اور 10 کی ماہانہ فیس 3,000 روپے فی مضمون اور گریڈ 11 اور 12 کی 4,000 روپے فی مضمون ہے۔ رعایت کا فیصلہ BNA ٹیم تعلیمی ریکارڈ دیکھ کر کرتی ہے۔',
+ sprint:'Final Sprint تین ماہ کا AKU-EB امتحانی تیاری پروگرام ہے۔ رجسٹریشن کی آخری تاریخ 15 جنوری 2027 اور آغاز 18 جنوری 2027 کو ہے۔',
+ sprint_fee:'Final Sprint کی ماہانہ فیس 1,500 روپے فی مضمون ہے۔ تصدیق شدہ Blueprint خریداروں کے لیے 1,000 روپے فی مضمون ماہانہ۔',
+ ecat_mdcat:'ECAT اور MDCAT کے دس ماہ کے مکمل پروگرام کی فیس فی پروگرام 10,000 روپے ہے، ماہانہ نہیں۔',
+ sat_fee:'SAT کے مکمل پروگرام میں پاکستانی طلبہ کے لیے 25,000 روپے اور بین الاقوامی طلبہ کے لیے 50,000 روپے فی مضمون ہے۔',
+ admission:`داخلے کے لیے ${ENROLL} پر فارم بھریں۔ BNA ٹیم درخواست کا جائزہ لے گی۔`,
+ blueprint_prices:`اپنا گریڈ اور مضمون بتائیں، یا موجودہ قیمت کے لیے ${CATALOG} پر جائیں۔`,
+ help:`BNA کی ٹیم سے ${CONTACT} پر رابطہ کریں۔`,
+};
+function answer(id,s) {
+ const q=IS_LANG_UR.test(s)?ur:IS_ROMAN.test(s)?roman:null;
+ return (q?.[id] || FAQ[id]);
+}
+const reply=(text,intent)=>({reply:text,intent,identityMode:'public'});
+function classify(q) {
+ if(IS_PRIVATE.test(q))return 'private';
+ // Explicit academic requests cannot be changed into catalogue/FAQ intents with client prompts.
+ if((IS_ACADEMIC.test(q)&&!(/\b(?:what is|what are|how does|about|tell me about|explain)\s+(?:the\s+)?(?:bna|final sprint|ecat programme|mdcat programme|sat programme)\b/.test(q)))||
+    /\b(?:what is|what are|define|how does)\s+(?:newton|photosynthesis|mitosis|trigonometry|gravity|voltage|force|momentum|quadratic|complex numbers|chemical bond|cell|atom)\b/.test(q)||
+    /\b(?:\d+\s*[+*/=^−-]\s*\d+|x\s*\^?\d+\s*[+=-])/.test(q)) {
+   if(!(HAS_PAPERS.test(q)&&/\b(download|find|where|available|archive|link|list|browse)\b/.test(q)&&!/\b(solve|derive|calculate|answers?\b)/.test(q)))return 'academic_request';
+ }
+ if(/\b(?:payment|refund|pay|bank transfer|account number)\b|پیمنٹ|ادائیگی|ریفنڈ/.test(q))return 'payments';
+ if(HAS_SPRINT.test(q)){
+   if(IS_PRICING.test(q)||/discount|buyer/.test(q))return 'sprint_fee';
+   if(/features|include|benefits|assignments|feedback|weekly|progress|tests|milay|milega|کیا مل/.test(q))return 'sprint_benefits';
+   return 'sprint';
+ }
+ if(HAS_ECAT.test(q))return 'ecat_mdcat';
+ if(HAS_SAT.test(q))return /duration|how long|months|kitne mah|کتنے ماہ/.test(q)?'sat_duration':'sat_fee';
+ if(HAS_BLUEPRINT.test(q)){
+   if(IS_PRICING.test(q)||/available|stock|availability/.test(q))return 'blueprint_prices';
+   if(/\b(buy|purchase|order|cart)\b|خرید|آرڈر/.test(q))return 'blueprint_order';
+   return 'blueprints';
+ }
+ if(/\b(ielts|international tuition|programs?|programmes?|courses offered|offer|curriculum|board)\b|پروگرام|بورڈ/.test(q)&&!IS_PRICING.test(q))return 'programs';
+ if(HAS_PAPERS.test(q))return 'papers';
+ if(/\b(discount|scholarship|concession)\b|رعایت|ڈسکاؤنٹ/.test(q))return 'discount';
+ if(IS_PRICING.test(q))return 'regular_fees';
+ if(/\b(timing|timings|schedule|seats|batch)\b|ٹائمنگ|اوقات|سیٹ/.test(q))return 'schedule';
+ if(/\b(enroll|enrol|admission|register|registration|apply)\b|داخلہ|رجسٹریشن/.test(q))return 'admission';
+ if(/\b(student portal|after enrolling|after enrollment|sign in|login|account|bna id)\b|لاگ ان|پورٹل/.test(q))return 'portal';
+ if(/\b(subjects?)\b|مضامین/.test(q))return 'subjects';
+ if(/\b(lectures?|video|recordings?)\b|لیکچر/.test(q))return 'videos';
+ if(/\b(resources?|notes|formula sheets?)\b|ریسورس/.test(q))return 'resources';
+ if(/\b(contact|whatsapp|phone|email|help desk)\b|رابطہ/.test(q))return 'help';
+ if(/\b(distinction|guarantee)\b|گارنٹی/.test(q))return 'guarantee';
+ if(/\b(unique|only institute|different|why bna|bna ai)\b/.test(q))return 'positioning';
+ if(/\b(bna|brilliance nexus|academy)\b|بی این اے/.test(q))return 'about';
+ if(/^(hi|hello|hey|salam|assal[a-z ]+|السلام علیکم)[!.\s]*$/.test(q))return 'greet';
+ return 'unknown';
+}
+function dateInKarachi(now) {
+ return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+}
+export function mustUsePublicMode(verifiedUser,pathname) {
+ // A browser pathname alone can never grant an unverified identity more access.
+ // Preserve existing signed-in dashboard AI during the public-only patch.
+ const role=verifiedUser?.role;
+ const p=String(pathname||'').split('?')[0];
+ if(!['student','teacher','editor','admin'].includes(role))return true;
+ const pathRole=role==='editor'?'editorial':role;
+ return !(p==='/account/'+pathRole||p.startsWith('/account/'+pathRole+'/'));
+}
+export async function getPublicBnaReply({messages,queryDb,now=new Date()}) {
+ const recent=Array.isArray(messages)?messages.filter(m=>m.role==='user'&&typeof m.content==='string').slice(-3):[];
+ const q=simple(recent.at(-1)?.content);
+ let intent=classify(q);
+ // Only use earlier visitor context for a narrow product/fee clarification, never access or role.
+ const prior=recent.length>1?simple(recent.at(-2)?.content):'';
+ const combined=simple(prior+' '+q);
+ if((intent==='unknown'||intent==='regular_fees')&&HAS_BLUEPRINT.test(prior)&&(gradeOf(q)||subjectOf(q)||IS_PRICING.test(q)))intent='blueprint_prices';
+ if(intent==='regular_fees'&&HAS_SPRINT.test(prior))intent='sprint_fee';
+ if(intent==='private')return reply('I can share only public BNA information. Private accounts, credentials, internal instructions and student records are not accessible through this assistant.','private');
+ if(intent==='unknown'||intent==='greet')return reply(IS_LANG_UR.test(q)?`خوش آمدید! میں BNA کے پروگرام، فیس، داخلے اور Blueprints کے بارے میں مدد کر سکتی ہوں۔` : IS_ROMAN.test(q)?'Assalam-o-alaikum! Main BNA ke programmes, fees, Blueprints aur admission ki information de sakti hoon.':'Welcome to BNA! I can help with programmes, tuition fees, Final Sprint, Blueprints, public resources and admissions. What would you like to know?',intent);
+ if(intent.startsWith('sprint') && dateInKarachi(now)>'2027-01-15')return reply(`The advertised Final Sprint registration deadline was 15 January 2027. Contact BNA at ${CONTACT} to confirm whether admission is still available.`,'sprint_expired');
+ if(intent==='blueprint_prices'){
+   const g=gradeOf(q)||gradeOf(combined), subject=subjectOf(q)||subjectOf(combined);
+   if(!g||!subject)return reply(answer(intent,q),intent);
+   try{
+     const rows=await queryDb("SELECT grade, subject, board, edition, price, availability, status FROM blueprints WHERE LOWER(status) IN ('ready','available','published') AND LOWER(TRIM(grade)) = LOWER(?) AND LOWER(TRIM(subject)) = LOWER(?) AND REPLACE(REPLACE(LOWER(TRIM(board)),'-',''),' ','') = 'akueb' ORDER BY updated_at DESC LIMIT 10",[g[1],subject]);
+     const matches=rows.filter(r=>/^(ready|available|published)$/i.test(String(r.status)) && /^(available|in stock)$/i.test(String(r.availability||'').trim()) && Number.isFinite(Number(r.price)) && Number(r.price)>0);
+     if(matches.length===1) {
+       const r=matches[0];const n=Number(r.price).toLocaleString('en-PK');const edition=String(r.edition||'').replace(/[^\w .-]/g,'').slice(0,35);
+       return reply(`AKU-EB Grade ${g[0]} ${subject}${edition?' ('+edition+')':''}: PKR ${n}. Currently listed as available. ${CATALOG}`,intent);
+     }
+     return reply(`I cannot confirm a unique available Grade ${g[0]} ${subject} Blueprint right now. Please check the live catalogue: ${CATALOG} or contact ${CONTACT}.`,intent);
+   }catch{return reply(`The live catalogue price could not be verified. Please check ${CATALOG} or contact ${CONTACT}. I won't quote an outdated price.`,intent);}
+ }
+ return reply(answer(intent,q)||'Please contact BNA for confirmed information.',intent);
+}

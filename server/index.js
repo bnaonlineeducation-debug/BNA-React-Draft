@@ -31,6 +31,7 @@ import {
   saveFileToDbStore,
   verifyMagicBytes,
 } from './fileStore.js';
+import { getPublicBnaReply, mustUsePublicMode } from './bnaPublicFaq.js';
 import {
   CLASS_META,
   buildDynamicLlmsTxt,
@@ -3509,13 +3510,6 @@ app.post('/api/student/quizzes/:quizId/attempt', requireStudent, async (req, res
 
 // Secure Server-Side BNA AI Proxy (Role & ID verified server-side only)
 async function handleBnaAiRequest(req, res) {
-  if (!GROQ_API_KEY) {
-    return res.status(503).json({
-      error: 'GROQ_API_KEY is not set in the server .env file yet.',
-      setupRequired: true,
-    });
-  }
-
   const incomingMessages = Array.isArray(req.body?.messages) ? req.body.messages.slice(-16) : [];
   const cleanMessages = incomingMessages
     .filter((m) => m && typeof m.content === 'string' && m.content.trim())
@@ -3531,6 +3525,15 @@ async function handleBnaAiRequest(req, res) {
   // Strictly verify identity via Bearer token; never trust client-supplied role/ID!
   const verifiedUser = await resolveSessionFromHeader(req);
   const pathname = String(req.body?.pathname || '/').slice(0, 120);
+  if (mustUsePublicMode(verifiedUser, pathname)) {
+    // Public FAQ: no academic corpus, client system prompt, model call or private identity payload.
+    res.set('Cache-Control', 'no-store');
+    const publicReply = await getPublicBnaReply({ messages: cleanMessages, queryDb });
+    return res.json(publicReply);
+  }
+  if (!GROQ_API_KEY) {
+    return res.status(503).json({ error: 'AI provider is not configured.', setupRequired: true });
+  }
   const systemPrompt = buildServerRolePrompt({
     verifiedUser,
     pathname,
