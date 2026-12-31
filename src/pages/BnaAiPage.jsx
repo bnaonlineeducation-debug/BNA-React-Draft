@@ -2,7 +2,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
 import BnaFormattedMessage from '../BNAComponents/BnaFormattedMessage';
 import { NexusAvatar } from '../BNAComponents/BnaNexusMascot';
-import { getActiveSession } from '../utils/authSession';
 import {
   loadChatSessions,
   saveChatSessions,
@@ -40,9 +39,8 @@ export default function BnaAiPage() {
   const endRef = useRef(null);
   const threadRef = useRef(null);
   const heroExcitement = useRef(false);
-  const [authSession] = useState(() => getActiveSession());
-  const identity = formatSessionIdentity(authSession);
-  const starterCards = getRoleStarterCards(authSession);
+  const identity = formatSessionIdentity(null);
+  const starterCards = getRoleStarterCards(null);
 
   const activeSession =
     sessions.find((s) => s.id === activeId) || sessions[0] || createNewSession('BNA AI Studio');
@@ -324,7 +322,7 @@ export default function BnaAiPage() {
               <div className="bna-studio-id-card">
                 <span className="bna-studio-id-badge">{identity.shortBadge}</span>
                 <div>
-                  <strong>{identity.role === 'guest' ? 'Guest Mode' : identity.label}</strong>
+                  <strong>{identity.role === 'guest' ? 'Public Mode' : identity.label}</strong>
                   <small>Brilliance Nexus Studio</small>
                 </div>
               </div>
@@ -359,7 +357,7 @@ export default function BnaAiPage() {
                   {isTyping
                     ? 'Thinking through your question...'
                     : identity.role === 'guest'
-                      ? 'Ask BNA · Guest Mode'
+                      ? 'Ask BNA · Public Mode'
                       : `Ask BNA · ${identity.label}`}
                 </span>
               </div>
@@ -404,8 +402,7 @@ export default function BnaAiPage() {
                 <div className="bna-studio-hero-eyebrow">BNA AI &bull; INTERACTIVE STUDIO</div>
                 <h2>Meet your Nexus.</h2>
                 <p>
-                  Ask step-by-step Physics, Chemistry, or Mathematics questions, draft revision
-                  guides, or say &ldquo;open courses&rdquo; or &ldquo;go to past papers&rdquo;.
+                  Ask about BNA programmes, fees, Blueprints, Final Sprint and enrollment. Academic tutoring is reserved for enrolled students.
                 </p>
                 <div className="bna-studio-starter-grid">
                   {starterCards.map((card) => (

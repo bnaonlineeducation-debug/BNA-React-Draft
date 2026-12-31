@@ -31,6 +31,7 @@ import {
   saveFileToDbStore,
   verifyMagicBytes,
 } from './fileStore.js';
+import { getPublicAiReply, mustUsePublicMode } from './bnaPublicFaq.js';
 import {
   CLASS_META,
   buildDynamicLlmsTxt,
@@ -3507,15 +3508,46 @@ app.post('/api/student/quizzes/:quizId/attempt', requireStudent, async (req, res
   }
 });
 
+// Bounded public LLM usage prevents an anonymous traffic spike from consuming
+// all provider capacity. Verified local responses remain available when capped.
+let publicAiWindow = 0;
+let publicAiCalls = 0;
+let publicAiPreferredModel = GROQ_MODEL;
+async function generatePublicBnaText({system,input}) {
+  const windowId = Math.floor(Date.now()/60000);
+  if(windowId!==publicAiWindow){ publicAiWindow=windowId; publicAiCalls=0; }
+  if(publicAiCalls>=60)throw new Error('Public model capacity reached');
+  publicAiCalls++;
+  let model=publicAiPreferredModel;
+  const request=async (id)=>fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${GROQ_API_KEY}`},
+    signal:AbortSignal.timeout(12000),
+    body:JSON.stringify({ model:id,temperature:0.3,max_completion_tokens:id.startsWith('openai/gpt-oss')?1000:500,
+      ...(id.startsWith('openai/gpt-oss')?{reasoning_effort:'low'}:{}),
+      response_format:{type:'json_object'},messages:[{role:'system',content:system},{role:'user',content:input}] })
+  });
+  let upstream=await request(model);
+  // A retired/unavailable configured model must not silently turn this into a
+  // scripted bot. Use a current economical model on the same provider/key only
+  // on a model-not-found response. Existing signed-in AI model is untouched.
+  if(upstream.status===404&&model!=='openai/gpt-oss-20b'){
+    console.warn('Public AI configured model unavailable: 404');
+    model='openai/gpt-oss-20b';
+    upstream=await request(model);
+  }
+  if(!upstream.ok){
+    let code='';
+    try{const body=await upstream.json(); const candidate=body?.error?.code; if(typeof candidate==='string'&&/^[a-z0-9_-]{1,60}$/i.test(candidate))code=candidate;}catch{}
+    console.warn(`Public AI upstream HTTP ${upstream.status}${code?' ('+code+')':''}`);
+    throw new Error(`Public model status ${upstream.status}`);
+  }
+  const body=await upstream.json();
+  publicAiPreferredModel=model;
+  return {text:body?.choices?.[0]?.message?.content||'',model};
+}
+
 // Secure Server-Side BNA AI Proxy (Role & ID verified server-side only)
 async function handleBnaAiRequest(req, res) {
-  if (!GROQ_API_KEY) {
-    return res.status(503).json({
-      error: 'GROQ_API_KEY is not set in the server .env file yet.',
-      setupRequired: true,
-    });
-  }
-
   const incomingMessages = Array.isArray(req.body?.messages) ? req.body.messages.slice(-16) : [];
   const cleanMessages = incomingMessages
     .filter((m) => m && typeof m.content === 'string' && m.content.trim())
@@ -3531,6 +3563,17 @@ async function handleBnaAiRequest(req, res) {
   // Strictly verify identity via Bearer token; never trust client-supplied role/ID!
   const verifiedUser = await resolveSessionFromHeader(req);
   const pathname = String(req.body?.pathname || '/').slice(0, 120);
+  if (mustUsePublicMode(verifiedUser, pathname)) {
+    // The public model receives only approved facts and a bounded, redacted
+    // visitor conversation; no private system prompt, identity or corpus.
+    res.set('Cache-Control', 'no-store');
+    const publicReply = await getPublicAiReply({ messages: cleanMessages, queryDb,
+      generate: GROQ_API_KEY ? generatePublicBnaText : undefined });
+    return res.json(publicReply);
+  }
+  if (!GROQ_API_KEY) {
+    return res.status(503).json({ error: 'AI provider is not configured.', setupRequired: true });
+  }
   const systemPrompt = buildServerRolePrompt({
     verifiedUser,
     pathname,
