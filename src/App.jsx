@@ -95,7 +95,7 @@ function AppShell() {
         </Routes>
       </Suspense>
       {!isFullAiPage && <Footer />}
-      {!isFullAiPage && <BnaAiWidget pathname={pathname} />}
+      {!isFullAiPage && <BnaAiWidget key={/^\/account\/(student|teacher|editorial|admin)(?:\/|$)/.test(pathname) ? pathname : 'public-ai'} pathname={pathname} />}
     </>
   );
 }
