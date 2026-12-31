@@ -323,7 +323,7 @@ export async function requestBnaAiReply({ pathname = '/', messages = [] }) {
       body: JSON.stringify({
         pathname,
         systemPrompt,
-        messages: messages.map((m) => ({
+        messages: (publicMode ? messages.filter((m) => m.role === 'user').slice(-16) : messages).map((m) => ({
           role: m.role === 'assistant' ? 'assistant' : 'user',
           content: m.text,
         })),
