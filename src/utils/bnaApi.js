@@ -3,7 +3,20 @@ import { INITIAL_PAST_PAPERS } from '../data/pastPapersData';
 import { INITIAL_RESOURCES } from '../data/resourcesData';
 import { INITIAL_BLUEPRINTS } from '../data/blueprintsData';
 import { INITIAL_BLOG_POSTS } from '../data/blogData';
-import { deleteDbFile, notifyCatalogUpdated } from './bnaCatalogStore';
+import { deleteDbFile, notifyCatalogUpdated, saveDbFile } from './bnaCatalogStore';
+
+async function saveLocalAttachmentDataUrl(key, dataUrl, fallbackName = 'attachment') {
+  if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) return '';
+  try {
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    const file = new File([blob], fallbackName, { type: blob.type || 'image/jpeg' });
+    await saveDbFile(key, file);
+    return `idb:${key}`;
+  } catch {
+    return '';
+  }
+}
 
 export const BLOG_EVENT = 'bna:blog-updated';
 export const SETTINGS_EVENT = 'bna:settings-updated';
@@ -1022,19 +1035,41 @@ export async function submitEnrollmentRequest(payload) {
     // Pure offline localhost preview fallback: save into the same local store AdminPortal reads
     const db = readLocalDb();
     const requestRef = `BNA-26-${Date.now().toString().slice(-6)}`;
+    const localPhotoRef = await saveLocalAttachmentDataUrl(
+      `enr-photo-${requestRef.toLowerCase()}`,
+      payload.photoDataUrl || payload.docPhotoDataUrl || '',
+      payload.photoName || payload.docPhotoName || 'student-photo.jpg'
+    );
     const newRow = {
       id: Date.now(),
       request_ref: requestRef,
       full_name: String(payload.fullName || '').trim(),
       father_guardian_name: String(payload.fatherGuardianName || payload.guardianName || '').trim(),
+      date_of_birth: payload.dob || '',
+      gender: payload.gender || '',
       email: String(payload.email || '').trim().toLowerCase(),
       whatsapp: String(payload.studentPhone || payload.whatsapp || '').trim(),
+      guardian_phone: String(payload.parentPhone || '').trim(),
       school_college: String(payload.schoolCollege || '').trim(),
+      board: String(payload.board || '').trim(),
+      ssc_result: String(payload.sscResult || '').trim(),
+      hssc_result: String(payload.hsscResult || '').trim(),
       grade: String(payload.currentClass || payload.grade || '').trim(),
       program: String(payload.program || 'AKU-EB Science Group')
         .replace(/-/g, ' ')
         .trim(),
       subjects_json: Array.isArray(payload.selectedSubjects) ? payload.selectedSubjects : [],
+      residential_address: String(payload.residentialAddress || '').trim(),
+      area_town: String(payload.areaTown || '').trim(),
+      address_city: String(payload.addressCity || '').trim(),
+      guardian_name: String(payload.guardianName || payload.fatherGuardianName || '').trim(),
+      guardian_relationship: String(payload.guardianRelationship || '').trim(),
+      guardian_occupation: String(payload.guardianOccupation || '').trim(),
+      guardian_contact: String(payload.guardianContact || '').trim(),
+      learning_goals: Array.isArray(payload.goals) ? payload.goals.join(', ') : '',
+      declaration_accepted: payload.declared ? 1 : 0,
+      student_photo_url: localPhotoRef,
+      student_photo_name: String(payload.photoName || payload.docPhotoName || '').trim(),
       status: 'pending',
       assigned_bna_id: null,
       assigned_class_code: null,
@@ -1042,7 +1077,14 @@ export async function submitEnrollmentRequest(payload) {
     };
     db.enrollments.unshift(newRow);
     writeLocalDb(db);
-    return { ok: true, id: newRow.id, requestRef, status: 'pending', offline: true };
+    return {
+      ok: true,
+      id: newRow.id,
+      requestRef,
+      status: 'pending',
+      studentPhotoUrl: localPhotoRef,
+      offline: true,
+    };
   }
 }
 
@@ -1919,6 +1961,17 @@ export async function createResourceOrder(receipt) {
     const db = readLocalDb();
     const exists = db.orders.some((o) => o.order_id === receipt.orderId);
     if (exists) return { ok: true };
+    const safeRef = String(receipt.orderId || Date.now()).toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+    const localPhotoRef = await saveLocalAttachmentDataUrl(
+      `ord-photo-${safeRef}`,
+      receipt.studentPhotoDataUrl || '',
+      receipt.studentPhotoName || 'student-photo.jpg'
+    );
+    const localSlipRef = await saveLocalAttachmentDataUrl(
+      `ord-slip-${safeRef}`,
+      receipt.paymentSlipDataUrl || '',
+      receipt.paymentSlipName || 'payment-slip.jpg'
+    );
     const record = {
       id: Date.now(),
       order_id: receipt.orderId,
@@ -1927,6 +1980,10 @@ export async function createResourceOrder(receipt) {
       whatsapp: receipt.student?.whatsapp || '',
       address: receipt.student?.address || '',
       payment_method: receipt.student?.paymentMethod || 'COD',
+      student_photo_url: localPhotoRef,
+      payment_slip_url: localSlipRef,
+      payment_slip_name: receipt.paymentSlipName || '',
+      payment_slip_mime: receipt.paymentSlipMime || '',
       items_json: (receipt.items || []).map((it) => ({
         id: it.id || '',
         title: it.title,

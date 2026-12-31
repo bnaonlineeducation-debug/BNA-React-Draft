@@ -5,6 +5,7 @@ import { useCart } from '../context/useCart';
 import { BNA_WHATSAPP_NUMBER } from '../data/resourcesData';
 import { createResourceOrder } from '../utils/bnaApi';
 import { calculateCodDeliveryFee } from '../utils/cartMath';
+import { preparePaymentSlipDataUrl, prepareStudentPhotoDataUrl } from '../utils/imageUpload';
 import '../styles/ResourcesAndCart.css';
 
 export default function Cart() {
@@ -21,6 +22,8 @@ export default function Cart() {
   });
   const [formError, setFormError] = useState('');
   const [orderReceipt, setOrderReceipt] = useState(null);
+  const [studentPhoto, setStudentPhoto] = useState({ dataUrl: '', name: '' });
+  const [paymentSlip, setPaymentSlip] = useState({ dataUrl: '', name: '', mime: '' });
 
   const activeBookCount = orderReceipt ? orderReceipt.totalBooks : totalBooks;
   const activeSubtotal = orderReceipt ? orderReceipt.subtotal : subtotal;
@@ -39,6 +42,38 @@ export default function Cart() {
     if (cartItems.length === 0) return;
     setStep(2);
     window.scrollTo({ top: 220, behavior: 'smooth' });
+  }
+
+  async function handleStudentPhotoSelect(e) {
+    const file = e.target.files?.[0];
+    if (!file) {
+      setStudentPhoto({ dataUrl: '', name: '' });
+      return;
+    }
+    const res = await prepareStudentPhotoDataUrl(file);
+    if (res.error) {
+      setFormError(res.error);
+      e.target.value = '';
+      return;
+    }
+    setStudentPhoto({ dataUrl: res.dataUrl, name: res.name });
+    if (formError) setFormError('');
+  }
+
+  async function handlePaymentSlipSelect(e) {
+    const file = e.target.files?.[0];
+    if (!file) {
+      setPaymentSlip({ dataUrl: '', name: '', mime: '' });
+      return;
+    }
+    const res = await preparePaymentSlipDataUrl(file);
+    if (res.error) {
+      setFormError(res.error);
+      e.target.value = '';
+      return;
+    }
+    setPaymentSlip({ dataUrl: res.dataUrl, name: res.name, mime: res.mime });
+    if (formError) setFormError('');
   }
 
   function goToStep3(e) {
@@ -66,9 +101,20 @@ export default function Cart() {
       subtotal,
       deliveryFee: receiptCodFee,
       totalAmount: subtotal + receiptCodFee,
+      studentPhotoName: studentPhoto.name || '',
+      paymentSlipName: paymentSlip.name || '',
+      paymentSlipMime: paymentSlip.mime || '',
     };
-    setOrderReceipt(receiptObj);
-    createResourceOrder(receiptObj).catch(() => {});
+    setOrderReceipt({
+      ...receiptObj,
+      studentPhotoPreview: studentPhoto.dataUrl || '',
+      paymentSlipPreview: paymentSlip.mime?.startsWith('image/') ? paymentSlip.dataUrl : '',
+    });
+    createResourceOrder({
+      ...receiptObj,
+      studentPhotoDataUrl: studentPhoto.dataUrl || '',
+      paymentSlipDataUrl: paymentSlip.dataUrl || '',
+    }).catch(() => {});
     setStep(3);
     window.scrollTo({ top: 220, behavior: 'smooth' });
   }
@@ -150,13 +196,32 @@ export default function Cart() {
     doc.setDrawColor(226, 232, 240);
     doc.roundedRect(margin, y, pageW - margin * 2, 92, 8, 8, 'FD');
 
+    const hasPhoto =
+      typeof receipt.studentPhotoPreview === 'string' &&
+      receipt.studentPhotoPreview.startsWith('data:image/');
+    let leftTextX = margin + 16;
+    if (hasPhoto) {
+      const pSize = 58;
+      const px = margin + 14;
+      const py = y + 17;
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(203, 213, 225);
+      doc.roundedRect(px - 2, py - 2, pSize + 4, pSize + 4, 4, 4, 'FD');
+      try {
+        doc.addImage(receipt.studentPhotoPreview, 'JPEG', px, py, pSize, pSize);
+      } catch {
+        // ignore invalid photo
+      }
+      leftTextX = px + pSize + 12;
+    }
+
     doc.setTextColor(15, 23, 42);
-    doc.setFontSize(10);
+    doc.setFontSize(9.5);
     const leftLines = [
       `Student: ${String(receipt.student.fullName || '')}`,
       `Grade: ${String(receipt.student.grade || '')}`,
       `WhatsApp: ${String(receipt.student.whatsapp || '')}`,
-      `Address: ${String(receipt.student.address || '').slice(0, 62)}`,
+      `Address: ${String(receipt.student.address || '').slice(0, hasPhoto ? 34 : 62)}`,
     ];
     const rightLines = [
       `Order ID: ${String(receipt.orderId || '')}`,
@@ -164,7 +229,7 @@ export default function Cart() {
       `Payment: ${String(receipt.student.paymentMethod || '')}`,
       `Total Hardcopies: ${String(receipt.totalBooks || 0)}`,
     ];
-    leftLines.forEach((line, i) => doc.text(line, margin + 16, y + 24 + i * 18));
+    leftLines.forEach((line, i) => doc.text(line, leftTextX, y + 24 + i * 18));
     rightLines.forEach((line, i) => doc.text(line, pageW / 2 + 12, y + 24 + i * 18));
 
     // Items table header
@@ -502,6 +567,76 @@ export default function Cart() {
                           )}
                         </div>
                       </div>
+
+                      <div className="bna-cart-field">
+                        <label>Student Photo (Optional)</label>
+                        {studentPhoto.dataUrl ? (
+                          <div className="bna-cart-upload-preview">
+                            <img src={studentPhoto.dataUrl} alt="Student photo preview" />
+                            <div className="bna-cart-upload-meta">
+                              <strong>{studentPhoto.name || 'Photo attached'}</strong>
+                              <button
+                                type="button"
+                                className="bna-cart-upload-clear"
+                                onClick={() => setStudentPhoto({ dataUrl: '', name: '' })}
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <label className="bna-cart-upload-box">
+                            <i className="fa-solid fa-camera" aria-hidden="true"></i>
+                            <span>Upload JPG / PNG / WebP</span>
+                            <input
+                              type="file"
+                              accept=".jpg,.jpeg,.png,.webp"
+                              hidden
+                              onChange={handleStudentPhotoSelect}
+                            />
+                          </label>
+                        )}
+                      </div>
+
+                      <div className="bna-cart-field">
+                        <label>
+                          {student.paymentMethod === 'Online Payment'
+                            ? 'Payment Slip / Screenshot (Recommended)'
+                            : 'Payment / Reference Slip (Optional)'}
+                        </label>
+                        {paymentSlip.dataUrl ? (
+                          <div className="bna-cart-upload-preview">
+                            {paymentSlip.mime?.startsWith('image/') ? (
+                              <img src={paymentSlip.dataUrl} alt="Payment slip preview" />
+                            ) : (
+                              <div className="bna-cart-upload-pdf-icon" aria-hidden="true">
+                                <i className="fa-solid fa-file-pdf"></i>
+                              </div>
+                            )}
+                            <div className="bna-cart-upload-meta">
+                              <strong>{paymentSlip.name || 'Slip attached'}</strong>
+                              <button
+                                type="button"
+                                className="bna-cart-upload-clear"
+                                onClick={() => setPaymentSlip({ dataUrl: '', name: '', mime: '' })}
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <label className="bna-cart-upload-box">
+                            <i className="fa-solid fa-receipt" aria-hidden="true"></i>
+                            <span>Upload Image or PDF Slip</span>
+                            <input
+                              type="file"
+                              accept=".jpg,.jpeg,.png,.webp,.pdf"
+                              hidden
+                              onChange={handlePaymentSlipSelect}
+                            />
+                          </label>
+                        )}
+                      </div>
                     </div>
 
                     <div className="bna-cart-nav-row">
@@ -544,14 +679,30 @@ export default function Cart() {
                       </div>
 
                       <div className="bna-slip-student-summary">
-                        <p>
-                          <strong>Student:</strong> {orderReceipt.student.fullName} (
-                          {orderReceipt.student.grade}) • <strong>WhatsApp:</strong>{' '}
-                          {orderReceipt.student.whatsapp}
-                        </p>
-                        <p>
-                          <strong>Address:</strong> {orderReceipt.student.address}
-                        </p>
+                        <div className="bna-slip-student-row">
+                          {orderReceipt.studentPhotoPreview && (
+                            <img
+                              src={orderReceipt.studentPhotoPreview}
+                              alt={orderReceipt.student.fullName}
+                              className="bna-slip-student-thumb"
+                            />
+                          )}
+                          <div>
+                            <p>
+                              <strong>Student:</strong> {orderReceipt.student.fullName} (
+                              {orderReceipt.student.grade}) • <strong>WhatsApp:</strong>{' '}
+                              {orderReceipt.student.whatsapp}
+                            </p>
+                            <p>
+                              <strong>Address:</strong> {orderReceipt.student.address}
+                            </p>
+                            {orderReceipt.paymentSlipName && (
+                              <p>
+                                <strong>Payment Slip:</strong> {orderReceipt.paymentSlipName} (attached)
+                              </p>
+                            )}
+                          </div>
+                        </div>
                       </div>
 
                       <ul className="bna-slip-items-mini">

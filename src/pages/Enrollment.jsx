@@ -2,6 +2,7 @@ import { useState } from 'react';
 import '../styles/Enrollment.css';
 import { generateEnrollmentPdf } from '../utils/generateEnrollmentPdf';
 import { submitEnrollmentRequest } from '../utils/bnaApi';
+import { prepareStudentPhotoDataUrl } from '../utils/imageUpload';
 
 const STEPS = [
   { num: '01', title: 'Student Information' },
@@ -208,6 +209,8 @@ export default function Enrollment() {
   const [submittedRecord, setSubmittedRecord] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [mobileStepsOpen, setMobileStepsOpen] = useState(false);
+  const [photoDataUrl, setPhotoDataUrl] = useState('');
+  const [docPhotoDataUrl, setDocPhotoDataUrl] = useState('');
 
   function updateField(name, value) {
     setFormData((prev) => ({ ...prev, [name]: value }));
@@ -259,9 +262,34 @@ export default function Enrollment() {
     if (stepError) setStepError('');
   }
 
-  function handleFileChange(fieldName, event) {
+  async function handleFileChange(fieldName, event) {
     const file = event.target.files?.[0];
-    updateField(fieldName, file ? file.name : '');
+    if (!file) {
+      updateField(fieldName, '');
+      if (fieldName === 'photoName') setPhotoDataUrl('');
+      if (fieldName === 'docPhotoName') setDocPhotoDataUrl('');
+      return;
+    }
+    if (fieldName === 'photoName' || fieldName === 'docPhotoName') {
+      const prepared = await prepareStudentPhotoDataUrl(file);
+      if (prepared.error) {
+        setStepError(prepared.error);
+        event.target.value = '';
+        return;
+      }
+      updateField(fieldName, prepared.name);
+      if (fieldName === 'photoName') setPhotoDataUrl(prepared.dataUrl);
+      if (fieldName === 'docPhotoName') setDocPhotoDataUrl(prepared.dataUrl);
+      if (stepError) setStepError('');
+      return;
+    }
+    updateField(fieldName, file.name);
+  }
+
+  function clearPhotoField(fieldName) {
+    updateField(fieldName, '');
+    if (fieldName === 'photoName') setPhotoDataUrl('');
+    if (fieldName === 'docPhotoName') setDocPhotoDataUrl('');
   }
 
   function validateStep(stepIndex) {
@@ -340,8 +368,13 @@ export default function Enrollment() {
 
     setStepError('');
     setIsSubmitting(true);
+    const activePhotoDataUrl = photoDataUrl || docPhotoDataUrl || '';
     try {
-      const saved = await submitEnrollmentRequest(formData);
+      const saved = await submitEnrollmentRequest({
+        ...formData,
+        photoDataUrl: activePhotoDataUrl,
+        docPhotoDataUrl,
+      });
       const applicationId = saved?.requestRef || `BNA-26-${Date.now().toString().slice(-6)}`;
       const record = {
         applicationId,
@@ -361,7 +394,7 @@ export default function Enrollment() {
       }
 
       setSubmittedRecord(record);
-      generateEnrollmentPdf(record);
+      generateEnrollmentPdf(record, { photoDataUrl: activePhotoDataUrl });
       window.scrollTo({ top: 180, behavior: 'smooth' });
     } catch (submitErr) {
       setStepError(
@@ -377,6 +410,8 @@ export default function Enrollment() {
 
   function handleNewApplication() {
     setFormData(INITIAL_FORM);
+    setPhotoDataUrl('');
+    setDocPhotoDataUrl('');
     setSubmittedRecord(null);
     setCurrentStep(0);
     setStepError('');
@@ -762,19 +797,47 @@ export default function Enrollment() {
                       </div>
 
                       <div className="bna-enr-field">
-                        <label>Upload Photo (Optional)</label>
-                        <label className="bna-enr-upload-box is-compact">
-                          <i className="fa-solid fa-camera" aria-hidden="true"></i>
-                          <span>
-                            {formData.photoName ? formData.photoName : 'Click to upload JPG / PNG'}
-                          </span>
-                          <input
-                            type="file"
-                            accept=".jpg,.jpeg,.png"
-                            hidden
-                            onChange={(e) => handleFileChange('photoName', e)}
-                          />
-                        </label>
+                        <label>Student Photo (Recommended)</label>
+                        {photoDataUrl ? (
+                          <div className="bna-enr-photo-preview-card">
+                            <img src={photoDataUrl} alt="Student portrait preview" />
+                            <div className="bna-enr-photo-preview-meta">
+                              <strong>{formData.photoName || 'Photo attached'}</strong>
+                              <small>Saved securely for Admin review &amp; slip</small>
+                              <div className="bna-enr-photo-preview-actions">
+                                <label className="bna-enr-photo-action-btn">
+                                  Change
+                                  <input
+                                    type="file"
+                                    accept=".jpg,.jpeg,.png,.webp"
+                                    hidden
+                                    onChange={(e) => handleFileChange('photoName', e)}
+                                  />
+                                </label>
+                                <button
+                                  type="button"
+                                  className="bna-enr-photo-action-btn is-danger"
+                                  onClick={() => clearPhotoField('photoName')}
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <label className="bna-enr-upload-box is-compact">
+                            <i className="fa-solid fa-camera" aria-hidden="true"></i>
+                            <span>
+                              {formData.photoName ? formData.photoName : 'Click to upload JPG / PNG / WebP'}
+                            </span>
+                            <input
+                              type="file"
+                              accept=".jpg,.jpeg,.png,.webp"
+                              hidden
+                              onChange={(e) => handleFileChange('photoName', e)}
+                            />
+                          </label>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1185,25 +1248,56 @@ export default function Enrollment() {
                   <div className="bna-enr-panel-body">
                     <div className="bna-enr-grid-3">
                       {[
-                        { label: 'Academic Result', field: 'docResultName', icon: 'fa-file-lines' },
-                        { label: 'Student Photograph', field: 'docPhotoName', icon: 'fa-id-badge' },
-                        { label: 'CNIC / B-Form', field: 'docIdName', icon: 'fa-address-card' },
-                      ].map((doc) => (
-                        <div key={doc.field} className="bna-enr-field">
-                          <label>{doc.label}</label>
-                          <label className="bna-enr-upload-box">
-                            <i className={`fa-regular ${doc.icon}`} aria-hidden="true"></i>
-                            <strong>{formData[doc.field] || 'Upload File'}</strong>
-                            <small>JPG / PNG / PDF</small>
-                            <input
-                              type="file"
-                              accept=".jpg,.jpeg,.png,.pdf"
-                              hidden
-                              onChange={(e) => handleFileChange(doc.field, e)}
-                            />
-                          </label>
-                        </div>
-                      ))}
+                        { label: 'Academic Result', field: 'docResultName', icon: 'fa-file-lines', accept: '.jpg,.jpeg,.png,.pdf' },
+                        { label: 'Student Photograph', field: 'docPhotoName', icon: 'fa-id-badge', accept: '.jpg,.jpeg,.png,.webp' },
+                        { label: 'CNIC / B-Form', field: 'docIdName', icon: 'fa-address-card', accept: '.jpg,.jpeg,.png,.pdf' },
+                      ].map((doc) => {
+                        const isDocPhoto = doc.field === 'docPhotoName';
+                        const activePreview = isDocPhoto ? docPhotoDataUrl || photoDataUrl : '';
+                        return (
+                          <div key={doc.field} className="bna-enr-field">
+                            <label>{doc.label}</label>
+                            {isDocPhoto && activePreview ? (
+                              <div className="bna-enr-photo-preview-card is-stacked">
+                                <img src={activePreview} alt="Student photograph preview" />
+                                <strong>{formData.docPhotoName || formData.photoName || 'Photo attached'}</strong>
+                                <div className="bna-enr-photo-preview-actions">
+                                  <label className="bna-enr-photo-action-btn">
+                                    Replace
+                                    <input
+                                      type="file"
+                                      accept={doc.accept}
+                                      hidden
+                                      onChange={(e) => handleFileChange(doc.field, e)}
+                                    />
+                                  </label>
+                                  {docPhotoDataUrl && (
+                                    <button
+                                      type="button"
+                                      className="bna-enr-photo-action-btn is-danger"
+                                      onClick={() => clearPhotoField(doc.field)}
+                                    >
+                                      Remove
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            ) : (
+                              <label className="bna-enr-upload-box">
+                                <i className={`fa-regular ${doc.icon}`} aria-hidden="true"></i>
+                                <strong>{formData[doc.field] || 'Upload File'}</strong>
+                                <small>{isDocPhoto ? 'JPG / PNG / WebP' : 'JPG / PNG / PDF'}</small>
+                                <input
+                                  type="file"
+                                  accept={doc.accept}
+                                  hidden
+                                  onChange={(e) => handleFileChange(doc.field, e)}
+                                />
+                              </label>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}

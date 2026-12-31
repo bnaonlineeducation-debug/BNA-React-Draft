@@ -24,6 +24,16 @@ import AdminEditorialControl from '../BNAComponents/AdminEditorialControl';
 import AdminSeoSettings from '../BNAComponents/AdminSeoSettings';
 import { formatBytes, getDbFileObjectUrl, listDbFilesMeta } from '../utils/bnaCatalogStore';
 import { buildOrderPdfBlobUrl, downloadOrderPdf } from '../utils/generateOrderPdf';
+import {
+  buildEnrollmentPdfBlobUrl,
+  downloadEnrollmentPdf,
+} from '../utils/generateEnrollmentPdf';
+import AdminProtectedImage from '../BNAComponents/AdminProtectedImage';
+import {
+  clearProtectedAssetCache,
+  fetchProtectedAssetBlobUrl,
+  fetchProtectedImageDataUrl,
+} from '../utils/protectedAssets';
 import executiveConsoleBanner from '../assets/images/executive_console_banner_1798445444934.jpg';
 import '../styles/Portals.css';
 
@@ -161,7 +171,10 @@ export default function AdminPortal() {
     seoRoutes: [],
   });
   const [dbFilesMeta, setDbFilesMeta] = useState([]);
-  const [orderPdfPreview, setOrderPdfPreview] = useState(null); // { order, url, filename, linkedFiles }
+  const [orderPdfPreview, setOrderPdfPreview] = useState(null); // { order, url, filename, linkedFiles, photoDataUrl }
+  const [enrollmentSlipPreview, setEnrollmentSlipPreview] = useState(null); // { enrollment, url, filename, photoDataUrl }
+  const [paymentSlipPreview, setPaymentSlipPreview] = useState(null); // { order, url, mimeType, filename }
+  const [photoLightbox, setPhotoLightbox] = useState(null); // { url, title }
   const [toast, setToast] = useState('');
   const [loadError, setLoadError] = useState('');
   const [dbWarnings, setDbWarnings] = useState([]);
@@ -565,16 +578,20 @@ export default function AdminPortal() {
     return links;
   }
 
-  function openOrderPdfModal(ord) {
+  async function openOrderPdfModal(ord) {
     if (orderPdfPreview?.url) {
       URL.revokeObjectURL(orderPdfPreview.url);
     }
-    const { url, filename } = buildOrderPdfBlobUrl(ord);
+    const photoDataUrl = ord?.student_photo_url
+      ? await fetchProtectedImageDataUrl(ord.student_photo_url)
+      : '';
+    const { url, filename } = buildOrderPdfBlobUrl(ord, { photoDataUrl });
     setOrderPdfPreview({
       order: ord,
       url,
       filename,
       linkedFiles: findLinkedCatalogFiles(ord),
+      photoDataUrl,
     });
   }
 
@@ -583,6 +600,70 @@ export default function AdminPortal() {
       URL.revokeObjectURL(orderPdfPreview.url);
     }
     setOrderPdfPreview(null);
+  }
+
+  async function handleDownloadOrderSlip(ord) {
+    const photoDataUrl = ord?.student_photo_url
+      ? await fetchProtectedImageDataUrl(ord.student_photo_url)
+      : '';
+    downloadOrderPdf(ord, { photoDataUrl });
+  }
+
+  async function openEnrollmentSlipModal(enr) {
+    if (enrollmentSlipPreview?.url) {
+      URL.revokeObjectURL(enrollmentSlipPreview.url);
+    }
+    const photoDataUrl = enr?.student_photo_url
+      ? await fetchProtectedImageDataUrl(enr.student_photo_url)
+      : '';
+    const { url, filename } = buildEnrollmentPdfBlobUrl(enr, { photoDataUrl });
+    setEnrollmentSlipPreview({
+      enrollment: enr,
+      url,
+      filename,
+      photoDataUrl,
+    });
+  }
+
+  function closeEnrollmentSlipModal() {
+    if (enrollmentSlipPreview?.url) {
+      URL.revokeObjectURL(enrollmentSlipPreview.url);
+    }
+    setEnrollmentSlipPreview(null);
+  }
+
+  async function handleDownloadEnrollmentSlip(enr) {
+    const photoDataUrl = enr?.student_photo_url
+      ? await fetchProtectedImageDataUrl(enr.student_photo_url)
+      : '';
+    downloadEnrollmentPdf(enr, { photoDataUrl });
+  }
+
+  async function openPaymentSlipModal(ord) {
+    if (!ord?.payment_slip_url) {
+      showToast('No payment slip attached to this order.');
+      return;
+    }
+    const { blobUrl, mimeType } = await fetchProtectedAssetBlobUrl(ord.payment_slip_url);
+    if (!blobUrl) {
+      showToast('Could not load the attached payment slip.');
+      return;
+    }
+    setPaymentSlipPreview({
+      order: ord,
+      url: blobUrl,
+      mimeType: mimeType || ord.payment_slip_mime || '',
+      filename: ord.payment_slip_name || `Payment-Slip-${ord.order_id}`,
+    });
+  }
+
+  function closePaymentSlipModal() {
+    setPaymentSlipPreview(null);
+  }
+
+  function openPhotoLightbox(url, title) {
+    if (!url) return;
+    setPhotoLightbox({ url, title });
   }
 
   async function openLinkedPdf(link) {
@@ -792,6 +873,7 @@ export default function AdminPortal() {
               type="button"
               className="bna-btn bna-btn-gold"
               onClick={() => {
+                clearProtectedAssetCache();
                 clearActiveSession();
                 navigate('/account');
               }}
@@ -1362,19 +1444,16 @@ export default function AdminPortal() {
                       </thead>
                       <tbody>
                         {db.enrollments.slice(0, 6).map((enr) => {
-                          const initials = String(enr.full_name || 'A')
-                            .trim()
-                            .split(/\s+/)
-                            .slice(0, 2)
-                            .map((w) => w[0]?.toUpperCase() || '')
-                            .join('');
                           return (
                             <tr key={enr.id}>
                               <td>
                                 <div className="bna-applicant-cell">
-                                  <span className="bna-avatar-circle" aria-hidden="true">
-                                    {initials || 'B'}
-                                  </span>
+                                  <AdminProtectedImage
+                                    src={enr.student_photo_url}
+                                    name={enr.full_name}
+                                    size={38}
+                                    onPreview={openPhotoLightbox}
+                                  />
                                   <div>
                                     <span className="bna-table-primary">{enr.full_name}</span>
                                     <span className="bna-table-sub bna-mono">
@@ -1525,12 +1604,20 @@ export default function AdminPortal() {
                   <div className="bna-divider-list">
                     {db.orders.slice(0, 5).map((ord) => (
                       <div key={ord.order_id} className="bna-divider-row">
-                        <div>
-                          <strong>{ord.student_name}</strong>
-                          <div className="bna-meta-line">
-                            <span className="bna-mono">{ord.order_id}</span>
-                            <span className="bna-meta-sep">·</span>
-                            <span className="bna-tabular">PKR {Number(ord.total_amount).toLocaleString()}</span>
+                        <div className="bna-applicant-cell">
+                          <AdminProtectedImage
+                            src={ord.student_photo_url}
+                            name={ord.student_name}
+                            size={36}
+                            onPreview={openPhotoLightbox}
+                          />
+                          <div>
+                            <strong>{ord.student_name}</strong>
+                            <div className="bna-meta-line">
+                              <span className="bna-mono">{ord.order_id}</span>
+                              <span className="bna-meta-sep">·</span>
+                              <span className="bna-tabular">PKR {Number(ord.total_amount).toLocaleString()}</span>
+                            </div>
                           </div>
                         </div>
                         <span
@@ -1611,10 +1698,11 @@ export default function AdminPortal() {
                       <thead>
                         <tr>
                           <th>Reference</th>
-                          <th>Applicant</th>
+                          <th>Student</th>
                           <th>Grade</th>
                           <th>Program</th>
                           <th>WhatsApp</th>
+                          <th>Enrollment Slip</th>
                           <th>Status</th>
                           <th className="is-num">Action</th>
                         </tr>
@@ -1624,12 +1712,55 @@ export default function AdminPortal() {
                           <tr key={enr.id}>
                             <td className="bna-mono">{enr.request_ref}</td>
                             <td>
-                              <span className="bna-table-primary">{enr.full_name}</span>
-                              <span className="bna-table-sub">{enr.email}</span>
+                              <div className="bna-applicant-cell">
+                                <AdminProtectedImage
+                                  src={enr.student_photo_url}
+                                  name={enr.full_name}
+                                  size={44}
+                                  onPreview={openPhotoLightbox}
+                                />
+                                <div>
+                                  <span className="bna-table-primary">{enr.full_name}</span>
+                                  <span className="bna-table-sub">{enr.email}</span>
+                                  <span className="bna-table-sub bna-photo-status-note">
+                                    {enr.student_photo_url ? 'Photo attached' : 'No photo uploaded'}
+                                  </span>
+                                </div>
+                              </div>
                             </td>
                             <td className="bna-table-primary">{enr.grade || enr.current_class || '—'}</td>
                             <td>{enr.program || '—'}</td>
                             <td className="bna-mono">{enr.whatsapp}</td>
+                            <td>
+                              <div className="bna-order-pdf-cell">
+                                <button
+                                  type="button"
+                                  className="bna-pdf-file-btn"
+                                  onClick={() => openEnrollmentSlipModal(enr)}
+                                  title={`Preview ${enr.request_ref}-enrollment-slip.pdf`}
+                                >
+                                  <i className="fa-solid fa-file-pdf" aria-hidden="true"></i>
+                                  <span className="bna-mono">{enr.request_ref}-slip.pdf</span>
+                                </button>
+                                <div className="bna-order-pdf-actions">
+                                  <button
+                                    type="button"
+                                    className="bna-btn bna-btn-secondary bna-btn-sm"
+                                    onClick={() => openEnrollmentSlipModal(enr)}
+                                  >
+                                    View
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="bna-btn bna-btn-primary bna-btn-sm"
+                                    onClick={() => handleDownloadEnrollmentSlip(enr)}
+                                    aria-label={`Download enrollment slip for ${enr.request_ref}`}
+                                  >
+                                    <i className="fa-solid fa-download" aria-hidden="true"></i>
+                                  </button>
+                                </div>
+                              </div>
+                            </td>
                             <td>
                               {enr.status === 'approved' ? (
                                 <span className="bna-status-text is-green">
@@ -1653,7 +1784,7 @@ export default function AdminPortal() {
                         ))}
                         {filteredEnrollments.length === 0 && (
                           <tr>
-                            <td colSpan={7} className="bna-empty-state">
+                            <td colSpan={8} className="bna-empty-state">
                               No enrollment records match the active filter.
                             </td>
                           </tr>
@@ -1753,10 +1884,23 @@ export default function AdminPortal() {
                                 <span className="bna-table-sub">{ord.payment_method}</span>
                               </td>
                               <td>
-                                <span className="bna-table-primary">{ord.student_name}</span>
-                                <span className="bna-table-sub">
-                                  {ord.whatsapp} · {ord.address}
-                                </span>
+                                <div className="bna-applicant-cell">
+                                  <AdminProtectedImage
+                                    src={ord.student_photo_url}
+                                    name={ord.student_name}
+                                    size={44}
+                                    onPreview={openPhotoLightbox}
+                                  />
+                                  <div>
+                                    <span className="bna-table-primary">{ord.student_name}</span>
+                                    <span className="bna-table-sub">
+                                      {ord.whatsapp} · {ord.address}
+                                    </span>
+                                    <span className="bna-table-sub bna-photo-status-note">
+                                      {ord.student_photo_url ? 'Student photo linked' : 'No student photo'}
+                                    </span>
+                                  </div>
+                                </div>
                               </td>
                               <td className="bna-table-primary">{grades.join(', ') || '—'}</td>
                               <td>{subjects.join(', ') || 'General'}</td>
@@ -1777,7 +1921,7 @@ export default function AdminPortal() {
                                     title={`Preview BNA-Order-${ord.order_id}.pdf`}
                                   >
                                     <i className="fa-solid fa-file-pdf" aria-hidden="true"></i>
-                                    <span className="bna-mono">{ord.order_id}.pdf</span>
+                                    <span className="bna-mono">{ord.order_id}-slip.pdf</span>
                                   </button>
                                   <div className="bna-order-pdf-actions">
                                     <button
@@ -1790,12 +1934,22 @@ export default function AdminPortal() {
                                     <button
                                       type="button"
                                       className="bna-btn bna-btn-primary bna-btn-sm"
-                                      onClick={() => downloadOrderPdf(ord)}
+                                      onClick={() => handleDownloadOrderSlip(ord)}
                                       aria-label={`Download PDF for ${ord.order_id}`}
                                     >
                                       <i className="fa-solid fa-download" aria-hidden="true"></i>
                                     </button>
                                   </div>
+                                  {ord.payment_slip_url && (
+                                    <button
+                                      type="button"
+                                      className="bna-slip-attachment-btn"
+                                      onClick={() => openPaymentSlipModal(ord)}
+                                    >
+                                      <i className="fa-solid fa-receipt" aria-hidden="true"></i>
+                                      <span>Payment Slip</span>
+                                    </button>
+                                  )}
                                   {linkedCount > 0 && (
                                     <span className="bna-table-sub">
                                       +{linkedCount} catalog PDF{linkedCount > 1 ? 's' : ''}
@@ -2356,10 +2510,30 @@ export default function AdminPortal() {
         <div className="bna-modal-backdrop" onClick={() => setSelectedEnr(null)}>
           <form className="bna-modal" onClick={(e) => e.stopPropagation()} onSubmit={handleApproveStudent}>
             <h3>Issue BNA ID &amp; Credentials</h3>
-            <div className="bna-meta-line">
-              <strong>{selectedEnr.full_name}</strong>
-              <span className="bna-meta-sep">·</span>
-              <span>{selectedEnr.email}</span>
+            <div className="bna-modal-student-header">
+              <AdminProtectedImage
+                src={selectedEnr.student_photo_url}
+                name={selectedEnr.full_name}
+                size={52}
+                onPreview={openPhotoLightbox}
+              />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="bna-meta-line">
+                  <strong>{selectedEnr.full_name}</strong>
+                  <span className="bna-meta-sep">·</span>
+                  <span>{selectedEnr.email}</span>
+                </div>
+                <div className="bna-meta-line" style={{ marginTop: 4 }}>
+                  <span className="bna-mono">{selectedEnr.request_ref}</span>
+                  <button
+                    type="button"
+                    className="bna-slip-inline-link"
+                    onClick={() => openEnrollmentSlipModal(selectedEnr)}
+                  >
+                    <i className="fa-solid fa-file-pdf" aria-hidden="true"></i> View Enrollment Slip
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div className="bna-field">
@@ -2442,6 +2616,15 @@ export default function AdminPortal() {
                 </div>
               </div>
               <div className="bna-toolbar-group">
+                {orderPdfPreview.order.payment_slip_url && (
+                  <button
+                    type="button"
+                    className="bna-btn bna-btn-secondary bna-btn-sm"
+                    onClick={() => openPaymentSlipModal(orderPdfPreview.order)}
+                  >
+                    <i className="fa-solid fa-receipt" aria-hidden="true"></i> Payment Slip
+                  </button>
+                )}
                 <a
                   href={orderPdfPreview.url}
                   target="_blank"
@@ -2454,7 +2637,11 @@ export default function AdminPortal() {
                 <button
                   type="button"
                   className="bna-btn bna-btn-primary bna-btn-sm"
-                  onClick={() => downloadOrderPdf(orderPdfPreview.order)}
+                  onClick={() =>
+                    downloadOrderPdf(orderPdfPreview.order, {
+                      photoDataUrl: orderPdfPreview.photoDataUrl || '',
+                    })
+                  }
                 >
                   <i className="fa-solid fa-download" aria-hidden="true"></i> Download PDF
                 </button>
@@ -2497,6 +2684,155 @@ export default function AdminPortal() {
                 background: '#f8fafc',
               }}
             />
+          </div>
+        </div>
+      )}
+
+      {/* Enrollment Slip PDF Preview Modal */}
+      {enrollmentSlipPreview && (
+        <div className="bna-modal-backdrop" onClick={closeEnrollmentSlipModal}>
+          <div className="bna-modal is-wide" onClick={(e) => e.stopPropagation()}>
+            <div className="bna-toolbar">
+              <div className="bna-applicant-cell">
+                <AdminProtectedImage
+                  src={enrollmentSlipPreview.enrollment.student_photo_url}
+                  name={enrollmentSlipPreview.enrollment.full_name}
+                  size={44}
+                  onPreview={openPhotoLightbox}
+                />
+                <div>
+                  <h3 style={{ fontSize: '1.15rem' }}>{enrollmentSlipPreview.filename}</h3>
+                  <div className="bna-meta-line">
+                    <span>{enrollmentSlipPreview.enrollment.full_name}</span>
+                    <span className="bna-meta-sep">·</span>
+                    <span className="bna-mono">{enrollmentSlipPreview.enrollment.request_ref}</span>
+                    <span className="bna-meta-sep">·</span>
+                    <span style={{ textTransform: 'capitalize' }}>
+                      {enrollmentSlipPreview.enrollment.status}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div className="bna-toolbar-group">
+                <a
+                  href={enrollmentSlipPreview.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bna-btn bna-btn-secondary bna-btn-sm"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <i className="fa-solid fa-up-right-from-square" aria-hidden="true"></i> Open in New Tab
+                </a>
+                <button
+                  type="button"
+                  className="bna-btn bna-btn-primary bna-btn-sm"
+                  onClick={() =>
+                    downloadEnrollmentPdf(enrollmentSlipPreview.enrollment, {
+                      photoDataUrl: enrollmentSlipPreview.photoDataUrl || '',
+                    })
+                  }
+                >
+                  <i className="fa-solid fa-download" aria-hidden="true"></i> Download Slip
+                </button>
+                <button
+                  type="button"
+                  className="bna-btn bna-btn-secondary bna-btn-sm"
+                  onClick={closeEnrollmentSlipModal}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+            <iframe
+              src={enrollmentSlipPreview.url}
+              title={`Enrollment Slip ${enrollmentSlipPreview.enrollment.request_ref}`}
+              style={{
+                width: '100%',
+                height: '68vh',
+                border: '1px solid var(--p-border)',
+                borderRadius: 8,
+                background: '#f8fafc',
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Uploaded Order Payment Slip Preview Modal */}
+      {paymentSlipPreview && (
+        <div className="bna-modal-backdrop" onClick={closePaymentSlipModal}>
+          <div className="bna-modal is-wide" onClick={(e) => e.stopPropagation()}>
+            <div className="bna-toolbar">
+              <div>
+                <h3 style={{ fontSize: '1.15rem' }}>
+                  Payment Slip — {paymentSlipPreview.order.order_id}
+                </h3>
+                <div className="bna-meta-line">
+                  <span>{paymentSlipPreview.order.student_name}</span>
+                  <span className="bna-meta-sep">·</span>
+                  <span>{paymentSlipPreview.filename}</span>
+                </div>
+              </div>
+              <div className="bna-toolbar-group">
+                <a
+                  href={paymentSlipPreview.url}
+                  download={paymentSlipPreview.filename}
+                  className="bna-btn bna-btn-primary bna-btn-sm"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <i className="fa-solid fa-download" aria-hidden="true"></i> Download
+                </a>
+                <button
+                  type="button"
+                  className="bna-btn bna-btn-secondary bna-btn-sm"
+                  onClick={closePaymentSlipModal}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+            {paymentSlipPreview.mimeType.includes('pdf') ? (
+              <iframe
+                src={paymentSlipPreview.url}
+                title={`Payment Slip ${paymentSlipPreview.order.order_id}`}
+                style={{
+                  width: '100%',
+                  height: '68vh',
+                  border: '1px solid var(--p-border)',
+                  borderRadius: 8,
+                  background: '#f8fafc',
+                }}
+              />
+            ) : (
+              <div className="bna-lightbox-body">
+                <img
+                  src={paymentSlipPreview.url}
+                  alt={`Payment slip for ${paymentSlipPreview.order.order_id}`}
+                  className="bna-lightbox-img"
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Student Photo Lightbox Modal */}
+      {photoLightbox && (
+        <div className="bna-modal-backdrop" onClick={() => setPhotoLightbox(null)}>
+          <div className="bna-modal bna-photo-lightbox-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="bna-toolbar">
+              <h3 style={{ fontSize: '1.05rem' }}>{photoLightbox.title}</h3>
+              <button
+                type="button"
+                className="bna-btn bna-btn-secondary bna-btn-sm"
+                onClick={() => setPhotoLightbox(null)}
+              >
+                Close
+              </button>
+            </div>
+            <div className="bna-lightbox-body">
+              <img src={photoLightbox.url} alt={photoLightbox.title} className="bna-lightbox-img" />
+            </div>
           </div>
         </div>
       )}

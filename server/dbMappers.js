@@ -165,6 +165,10 @@ export function mapOrderRow(row, items = []) {
     total_amount: Number(row.total_amount) || 0,
     order_status: row.status || 'pending',
     status: row.status || 'pending',
+    student_photo_url: row.student_photo_url || '',
+    payment_slip_url: row.payment_slip_url || '',
+    payment_slip_name: row.payment_slip_name || '',
+    payment_slip_mime: row.payment_slip_mime || '',
     items_json: items.map((it) => ({
       id: it.product_ref || '',
       title: it.title || '',
@@ -188,6 +192,10 @@ export function normalizeEnrollmentRow(row) {
       : typeof rawSubjects === 'string' && rawSubjects.trim()
         ? rawSubjects.split(',').map((s) => s.trim()).filter(Boolean)
         : [];
+  const rawPhotoPath = String(row.student_photo_path || '').trim();
+  const protectedPhotoUrl = /^\/api\/admin\/files\/[a-z0-9][a-z0-9-]{0,145}\.(webp|png|jpg)$/i.test(rawPhotoPath)
+    ? rawPhotoPath
+    : '';
   return {
     ...row,
     id: Number(row.id),
@@ -200,6 +208,9 @@ export function normalizeEnrollmentRow(row) {
     grade: row.grade || row.current_class || '',
     program: row.program || '',
     subjects_json: subjects,
+    student_photo_path: rawPhotoPath,
+    student_photo_url: row.student_photo_url || protectedPhotoUrl,
+    student_photo_name: row.student_photo_name || (protectedPhotoUrl ? '' : rawPhotoPath),
     status: row.status || 'pending',
     assigned_bna_id: row.assigned_bna_id || row.bna_id || null,
     assigned_class_code: row.assigned_class_code || null,

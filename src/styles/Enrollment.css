@@ -448,6 +448,109 @@
   font-size: 1.1rem;
 }
 
+.bna-enr-photo-preview-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 14px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+}
+
+.bna-enr-photo-preview-card.is-stacked {
+  flex-direction: column;
+  text-align: center;
+  padding: 0.9rem;
+}
+
+.bna-enr-photo-preview-card img {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid #cbd5e1;
+  flex-shrink: 0;
+}
+
+.bna-enr-photo-preview-card.is-stacked img {
+  width: 72px;
+  height: 72px;
+}
+
+.bna-enr-photo-preview-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.bna-enr-photo-preview-meta strong,
+.bna-enr-photo-preview-card.is-stacked strong {
+  font-size: 0.78rem;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.bna-enr-photo-preview-meta small {
+  font-size: 0.7rem;
+  color: #475569;
+}
+
+.bna-enr-photo-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.2rem;
+}
+
+.bna-enr-photo-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.25rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f5fd7;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bna-enr-photo-action-btn.is-danger {
+  color: #b91c1c;
+  border-color: rgba(185, 28, 28, 0.25);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-photo-preview-card {
+  border-color: rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.65);
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-photo-preview-card strong {
+  color: #f8fafc;
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-photo-preview-meta small {
+  color: #cbd5e1;
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-photo-action-btn {
+  background: rgba(30, 41, 59, 0.9);
+  border-color: rgba(148, 163, 184, 0.35);
+  color: #93c5fd;
+}
+
+:is(.dark-theme, [data-theme="dark"]) .bna-enr-photo-action-btn.is-danger {
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
 /* Academic Results Table */
 .bna-enr-results-table-wrap {
   margin-top: 1.2rem;

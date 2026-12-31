@@ -658,6 +658,98 @@ function checkEnrollmentRateLimit(req, res, next) {
   return next();
 }
 
+function parseValidatedDataUrl(dataUrl, { allowPdf = false, maxBytes = 3 * 1024 * 1024 } = {}) {
+  const raw = String(dataUrl || '').trim();
+  if (!raw) return null;
+  const match = raw.match(/^data:([a-z0-9/+.-]+);base64,([a-z0-9+/=\s]+)$/i);
+  if (!match) return { error: 'Invalid uploaded file format.' };
+  const rawMime = match[1].toLowerCase();
+  const base64Body = match[2].replace(/\s+/g, '');
+  const allowedMimes = {
+    'image/jpeg': { ext: 'jpg', mime: 'image/jpeg' },
+    'image/jpg': { ext: 'jpg', mime: 'image/jpeg' },
+    'image/png': { ext: 'png', mime: 'image/png' },
+    'image/webp': { ext: 'webp', mime: 'image/webp' },
+    ...(allowPdf ? { 'application/pdf': { ext: 'pdf', mime: 'application/pdf' } } : {}),
+  };
+  const typeInfo = allowedMimes[rawMime];
+  if (!typeInfo) {
+    return {
+      error: allowPdf
+        ? 'Only JPG, PNG, WebP images or PDF files are allowed.'
+        : 'Only JPG, PNG, or WebP images are allowed.',
+    };
+  }
+  const approxBytes = Math.floor((base64Body.length * 3) / 4);
+  if (approxBytes > maxBytes + 1024) {
+    return { error: `File is too large. Maximum allowed size is ${Math.round(maxBytes / (1024 * 1024))} MB.` };
+  }
+  const buffer = Buffer.from(base64Body, 'base64');
+  if (!buffer.length || buffer.length > maxBytes) {
+    return { error: `File is too large. Maximum allowed size is ${Math.round(maxBytes / (1024 * 1024))} MB.` };
+  }
+  if (!verifyMagicBytes(buffer, typeInfo.ext)) {
+    return { error: 'Uploaded file content does not match its declared format.' };
+  }
+  return { buffer, ext: typeInfo.ext, mime: typeInfo.mime };
+}
+
+function normalizePhoneMatchKey(raw) {
+  const digits = String(raw || '').replace(/\D+/g, '');
+  return digits.length >= 7 ? digits.slice(-10) : '';
+}
+
+function makeAttachmentStorageSlug(prefix, refValue, ext) {
+  const refSlug = String(refValue || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+  const base = `${prefix}-${refSlug || 'item'}`.slice(0, 120);
+  return `${base}.${ext}`;
+}
+
+async function saveProtectedAttachmentFromDataUrl({
+  prefix,
+  refValue,
+  category,
+  dataUrl,
+  originalName,
+  allowPdf = false,
+  maxBytes = 3 * 1024 * 1024,
+  uploadedByCode = 'public-form',
+}) {
+  const parsed = parseValidatedDataUrl(dataUrl, { allowPdf, maxBytes });
+  if (!parsed) return { saved: false, url: '', key: '', error: '' };
+  if (parsed.error) return { saved: false, url: '', key: '', error: parsed.error };
+  const storageKey = makeAttachmentStorageSlug(prefix, refValue, parsed.ext);
+  if (!SAFE_FILE_SLUG_RE.test(storageKey)) {
+    return { saved: false, url: '', key: '', error: 'Could not generate safe file key.' };
+  }
+  const safeOriginalName = String(originalName || storageKey)
+    .replace(/[^\w.\-\s()]/g, '')
+    .trim()
+    .slice(0, 200) || storageKey;
+  await saveFileToDbStore(queryDb, {
+    storageKey,
+    scope: 'protected',
+    category,
+    originalName: safeOriginalName,
+    mimeType: parsed.mime,
+    buffer: parsed.buffer,
+    uploadedByCode,
+  });
+  return {
+    saved: true,
+    key: storageKey,
+    url: `/api/admin/files/${storageKey}`,
+    mimeType: parsed.mime,
+    originalName: safeOriginalName,
+    error: '',
+  };
+}
+
 app.post('/api/enrollments', checkEnrollmentRateLimit, async (req, res) => {
   if (!dbPool) {
     return res.status(503).json({
@@ -697,6 +789,29 @@ app.post('/api/enrollments', checkEnrollmentRateLimit, async (req, res) => {
       return res.status(503).json({
         error: 'The enrollments table has not been imported into the database yet.',
       });
+    }
+
+    const rawPhotoDataUrl = String(body.photoDataUrl || body.docPhotoDataUrl || '').trim();
+    let storedPhotoPath = String(body.photoName || body.docPhotoName || '').slice(0, 500);
+    let storedPhotoUrl = '';
+    if (rawPhotoDataUrl) {
+      const savedPhoto = await saveProtectedAttachmentFromDataUrl({
+        prefix: 'enr-photo',
+        refValue: requestRef,
+        category: 'enrollment-photo',
+        dataUrl: rawPhotoDataUrl,
+        originalName: body.photoName || body.docPhotoName || `${requestRef}-photo`,
+        allowPdf: false,
+        maxBytes: 3 * 1024 * 1024,
+        uploadedByCode: 'enrollment-form',
+      });
+      if (savedPhoto.error) {
+        return res.status(400).json({ error: savedPhoto.error });
+      }
+      if (savedPhoto.saved) {
+        storedPhotoPath = savedPhoto.url;
+        storedPhotoUrl = savedPhoto.url;
+      }
     }
     if (schema === 'legacy') {
       const genderRaw = String(body.gender || '').trim().toLowerCase();
@@ -755,7 +870,7 @@ app.post('/api/enrollments', checkEnrollmentRateLimit, async (req, res) => {
           String(body.guardianContact || '').slice(0, 30),
           goals,
           body.declared ? 1 : 0,
-          String(body.photoName || '').slice(0, 500),
+          storedPhotoPath.slice(0, 500),
         ]
       );
     } else {
@@ -791,6 +906,7 @@ app.post('/api/enrollments', checkEnrollmentRateLimit, async (req, res) => {
       id: Number(result?.insertId || 0),
       requestRef,
       status: 'pending',
+      studentPhotoUrl: storedPhotoUrl || '',
       emailed: Boolean(mailRes.sent),
       emailReason: mailRes.sent ? null : mailRes.reason || null,
     });
@@ -947,6 +1063,7 @@ app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
       blogPostRows,
       settingsRows,
       seoRoutes,
+      protectedAttachments,
     ] = await Promise.all([
       safeAdminQuery('SELECT * FROM enrollments ORDER BY created_at DESC LIMIT 300', [], warnings, 'enrollments'),
       safeAdminQuery(
@@ -1002,6 +1119,12 @@ app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
       ),
       safeAdminQuery('SELECT setting_key, setting_value FROM site_settings', [], warnings, 'site_settings'),
       safeAdminQuery('SELECT * FROM site_seo_routes ORDER BY route_path ASC', [], warnings, 'site_seo_routes'),
+      safeAdminQuery(
+        "SELECT storage_key, category, original_name, mime_type FROM bna_file_store WHERE scope = 'protected' AND category IN ('enrollment-photo', 'order-photo', 'order-slip') ORDER BY id DESC LIMIT 1000",
+        [],
+        warnings,
+        'protected_attachments'
+      ),
     ]);
 
     const siteSettings = {};
@@ -1009,12 +1132,88 @@ app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
       siteSettings[r.setting_key] = r.setting_value;
     }
 
+    // Build lookup maps for protected student photos & order payment slips (zero ALTER TABLE needed)
+    const enrollmentPhotoByRefSlug = new Map();
+    const orderPhotoByRefSlug = new Map();
+    const orderSlipByRefSlug = new Map();
+    for (const fileRow of protectedAttachments || []) {
+      const key = String(fileRow.storage_key || '').trim().toLowerCase();
+      if (!SAFE_FILE_SLUG_RE.test(key)) continue;
+      const url = `/api/admin/files/${key}`;
+      const match = key.match(/^(enr-photo|ord-photo|ord-slip)-(.+)\.(jpg|png|webp|pdf)$/);
+      if (!match) continue;
+      const [, prefix, slug] = match;
+      const info = {
+        url,
+        originalName: fileRow.original_name || key,
+        mimeType: fileRow.mime_type || '',
+      };
+      if (prefix === 'enr-photo' && !enrollmentPhotoByRefSlug.has(slug)) {
+        enrollmentPhotoByRefSlug.set(slug, info);
+      } else if (prefix === 'ord-photo' && !orderPhotoByRefSlug.has(slug)) {
+        orderPhotoByRefSlug.set(slug, info);
+      } else if (prefix === 'ord-slip' && !orderSlipByRefSlug.has(slug)) {
+        orderSlipByRefSlug.set(slug, info);
+      }
+    }
+
+    const toRefSlug = (val) =>
+      String(val || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/-{2,}/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 80);
+
+    const normalizedEnrollments = enrollments.map(normalizeEnrollmentRow).filter(Boolean).map((enr) => {
+      if (enr.student_photo_url) return enr;
+      const slug = toRefSlug(enr.request_ref);
+      const found = enrollmentPhotoByRefSlug.get(slug);
+      if (found) {
+        return {
+          ...enr,
+          student_photo_url: found.url,
+          student_photo_name: found.originalName || enr.student_photo_name,
+        };
+      }
+      return enr;
+    });
+
+    // Cross-index enrollment photos so orders placed by existing students automatically show their photo
+    const photoByPhone = new Map();
+    const photoByName = new Map();
+    for (const enr of normalizedEnrollments) {
+      if (!enr.student_photo_url) continue;
+      const pKey = normalizePhoneMatchKey(enr.whatsapp);
+      if (pKey && !photoByPhone.has(pKey)) photoByPhone.set(pKey, enr.student_photo_url);
+      const nKey = String(enr.full_name || '').trim().toLowerCase();
+      if (nKey && !photoByName.has(nKey)) photoByName.set(nKey, enr.student_photo_url);
+    }
+
+    const enrichedOrders = orders.map((ord) => {
+      const slug = toRefSlug(ord.order_id || ord.order_no);
+      const directPhoto = orderPhotoByRefSlug.get(slug);
+      const slipInfo = orderSlipByRefSlug.get(slug);
+      const matchedPhotoUrl =
+        directPhoto?.url ||
+        photoByPhone.get(normalizePhoneMatchKey(ord.whatsapp)) ||
+        photoByName.get(String(ord.student_name || '').trim().toLowerCase()) ||
+        '';
+      return {
+        ...ord,
+        student_photo_url: matchedPhotoUrl,
+        payment_slip_url: slipInfo?.url || '',
+        payment_slip_name: slipInfo?.originalName || '',
+        payment_slip_mime: slipInfo?.mimeType || '',
+      };
+    });
+
     return res.json({
       live: true,
       emailConfigured: isEmailConfigured(),
       warnings,
-      enrollments: enrollments.map(normalizeEnrollmentRow).filter(Boolean),
-      orders,
+      enrollments: normalizedEnrollments,
+      orders: enrichedOrders,
       users,
       classes,
       classStudents,
@@ -1801,6 +2000,41 @@ app.post('/api/orders', checkEnrollmentRateLimit, async (req, res) => {
   if (!fullName) return res.status(400).json({ error: 'Customer name is required.' });
   const items = Array.isArray(receipt.items) ? receipt.items.slice(0, 50) : [];
   try {
+    let savedPhotoUrl = '';
+    let savedSlipUrl = '';
+    if (receipt.studentPhotoDataUrl) {
+      const savedPhoto = await saveProtectedAttachmentFromDataUrl({
+        prefix: 'ord-photo',
+        refValue: orderNo,
+        category: 'order-photo',
+        dataUrl: receipt.studentPhotoDataUrl,
+        originalName: receipt.studentPhotoName || `${orderNo}-student-photo`,
+        allowPdf: false,
+        maxBytes: 3 * 1024 * 1024,
+        uploadedByCode: 'order-form',
+      });
+      if (savedPhoto.error) {
+        return res.status(400).json({ error: savedPhoto.error });
+      }
+      if (savedPhoto.saved) savedPhotoUrl = savedPhoto.url;
+    }
+    if (receipt.paymentSlipDataUrl) {
+      const savedSlip = await saveProtectedAttachmentFromDataUrl({
+        prefix: 'ord-slip',
+        refValue: orderNo,
+        category: 'order-slip',
+        dataUrl: receipt.paymentSlipDataUrl,
+        originalName: receipt.paymentSlipName || `${orderNo}-payment-slip`,
+        allowPdf: true,
+        maxBytes: 4 * 1024 * 1024,
+        uploadedByCode: 'order-form',
+      });
+      if (savedSlip.error) {
+        return res.status(400).json({ error: savedSlip.error });
+      }
+      if (savedSlip.saved) savedSlipUrl = savedSlip.url;
+    }
+
     const result = await queryDb(
       `INSERT INTO orders
          (order_no, full_name, student_class, whatsapp, school_name, delivery_address,
@@ -1846,7 +2080,13 @@ app.post('/api/orders', checkEnrollmentRateLimit, async (req, res) => {
         );
       }
     }
-    return res.status(201).json({ ok: true, orderNo, id: orderId });
+    return res.status(201).json({
+      ok: true,
+      orderNo,
+      id: orderId,
+      studentPhotoUrl: savedPhotoUrl,
+      paymentSlipUrl: savedSlipUrl,
+    });
   } catch (err) {
     if (err?.code === 'ER_DUP_ENTRY') {
       return res.json({ ok: true, orderNo, duplicate: true });

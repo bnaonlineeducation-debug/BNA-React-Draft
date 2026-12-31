@@ -31,7 +31,14 @@ function getOrderStatusLabel(status) {
   return 'PENDING';
 }
 
-export function createOrderPdfDoc(ord) {
+function detectImageFormat(dataUrl) {
+  const s = String(dataUrl || '');
+  if (s.startsWith('data:image/png')) return 'PNG';
+  if (s.startsWith('data:image/webp')) return 'WEBP';
+  return 'JPEG';
+}
+
+export function createOrderPdfDoc(ord, { photoDataUrl = '' } = {}) {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -85,39 +92,58 @@ export function createOrderPdfDoc(ord) {
 
   let y = 118;
 
+  const hasPhoto = typeof photoDataUrl === 'string' && photoDataUrl.startsWith('data:image/');
+
   // Two-Column Recipient & Order Info Card
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(226, 232, 240);
-  doc.roundedRect(margin, y, contentWidth, 92, 6, 6, 'FD');
+  doc.roundedRect(margin, y, contentWidth, 96, 6, 6, 'FD');
 
   const colMid = margin + contentWidth / 2;
   doc.setDrawColor(226, 232, 240);
-  doc.line(colMid, y + 12, colMid, y + 80);
+  doc.line(colMid, y + 12, colMid, y + 84);
 
-  // Left: Recipient
+  // Left: Recipient (+ optional student photo)
+  let recipientTextX = margin + 14;
+  if (hasPhoto) {
+    const pSize = 58;
+    const px = margin + 12;
+    const py = y + 24;
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(px - 2, py - 2, pSize + 4, pSize + 4, 4, 4, 'FD');
+    try {
+      doc.addImage(photoDataUrl, detectImageFormat(photoDataUrl), px, py, pSize, pSize);
+    } catch {
+      // ignore invalid image
+    }
+    recipientTextX = px + pSize + 12;
+  }
+
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   doc.setTextColor(100, 116, 139);
-  doc.text('RECIPIENT DETAILS', margin + 14, y + 20);
+  doc.text('RECIPIENT DETAILS', margin + 14, y + 18);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
   doc.setTextColor(15, 23, 42);
-  doc.text(customerName, margin + 14, y + 36);
+  doc.text(customerName, recipientTextX, y + 36);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.8);
+  doc.setFontSize(8.6);
   doc.setTextColor(51, 65, 85);
-  doc.text(`Grade: ${grade}`, margin + 14, y + 51);
-  doc.text(`WhatsApp: ${whatsapp}`, margin + 14, y + 64);
-  const addrWrapped = doc.splitTextToSize(`Address: ${address}`, contentWidth / 2 - 28);
-  doc.text(addrWrapped.slice(0, 2), margin + 14, y + 77);
+  doc.text(`Grade: ${grade}`, recipientTextX, y + 51);
+  doc.text(`WhatsApp: ${whatsapp}`, recipientTextX, y + 64);
+  const maxAddrWidth = colMid - recipientTextX - 10;
+  const addrWrapped = doc.splitTextToSize(`Address: ${address}`, Math.max(90, maxAddrWidth));
+  doc.text(addrWrapped.slice(0, 2), recipientTextX, y + 77);
 
   // Right: Payment & Fulfillment
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   doc.setTextColor(100, 116, 139);
-  doc.text('PAYMENT & FULFILLMENT', colMid + 14, y + 20);
+  doc.text('PAYMENT & FULFILLMENT', colMid + 14, y + 18);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.8);
@@ -126,8 +152,13 @@ export function createOrderPdfDoc(ord) {
   doc.text(`Fulfillment Status: ${statusLabel}`, colMid + 14, y + 53);
   doc.text(`Delivery Window: ${ord.delivery_window || '4 to 5 business days'}`, colMid + 14, y + 68);
   doc.text(`Invoice Ref: ${orderId}-PDF`, colMid + 14, y + 81);
+  if (ord.payment_slip_url) {
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(21, 128, 61);
+    doc.text('Payment Slip: Attached', pageWidth - margin - 14, y + 18, { align: 'right' });
+  }
 
-  y += 116;
+  y += 120;
 
   // Section Label
   doc.setFont('helvetica', 'bold');
@@ -265,13 +296,13 @@ export function createOrderPdfDoc(ord) {
   return { doc, filename: `BNA-Order-${orderId}.pdf` };
 }
 
-export function buildOrderPdfBlobUrl(ord) {
-  const { doc, filename } = createOrderPdfDoc(ord);
+export function buildOrderPdfBlobUrl(ord, opts = {}) {
+  const { doc, filename } = createOrderPdfDoc(ord, opts);
   const blob = doc.output('blob');
   return { url: URL.createObjectURL(blob), filename };
 }
 
-export function downloadOrderPdf(ord) {
-  const { doc, filename } = createOrderPdfDoc(ord);
+export function downloadOrderPdf(ord, opts = {}) {
+  const { doc, filename } = createOrderPdfDoc(ord, opts);
   doc.save(filename);
 }
