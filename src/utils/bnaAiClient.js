@@ -3,6 +3,11 @@ import { getActiveSession } from './authSession';
 import { getSiteSettingsSync } from './bnaApi';
 
 const STORAGE_KEY = 'bna_ai_chat_sessions_v1';
+const PUBLIC_STORAGE_KEY = 'bna_ai_public_chat_sessions_v2';
+export function isPublicAiPage(pathname = '/') {
+  const path = String(pathname).split('?')[0];
+  return !/^\/account\/(student|teacher|editorial|admin)(?:\/|$)/.test(path);
+}
 
 const SUPERSCRIPTS = {
   '0': '⁰',
@@ -82,7 +87,7 @@ export function cleanMathText(rawText) {
 export function formatSessionIdentity(session) {
   const role = getNormalizedRole(session);
   if (role === 'guest') {
-    return { role: 'guest', label: 'Guest', shortBadge: 'Guest', accountId: '' };
+    return { role: 'guest', label: 'Public information', shortBadge: 'Public', accountId: '' };
   }
   const roleLabel =
     role === 'admin'
@@ -132,9 +137,9 @@ export function getRoleQuickPrompts(session) {
     ];
   }
   return [
-    'Summarize this page',
-    'How do I find AKUEB SSC I past papers?',
-    'Explain the BNA Learning System',
+    'What does BNA offer?',
+    'What is the Final Sprint fee?',
+    'How do I enroll at BNA?',
   ];
 }
 
@@ -201,22 +206,10 @@ export function getRoleStarterCards(session) {
     ];
   }
   return [
-    {
-      title: 'Concept Breakdown',
-      prompt: 'Explain Newton’s Second Law and conservation of momentum with clear equations.',
-    },
-    {
-      title: 'AKUEB Study Plan',
-      prompt: 'Create a focused weekly study schedule for AKUEB Physics and Mathematics.',
-    },
-    {
-      title: 'Past Paper Practice',
-      prompt: 'How should I practice Paper I MCQs and Paper II CRQs/ERQs for SSC I (Grade 9)?',
-    },
-    {
-      title: 'BNA Learning System',
-      prompt: 'How does BNA’s 4-step learning system help improve exam accuracy?',
-    },
+    { title: 'BNA Programmes', prompt: 'What programmes does BNA offer?' },
+    { title: 'Final Sprint 2027', prompt: 'What is Final Sprint and what is its fee?' },
+    { title: 'Blueprints', prompt: 'How do I buy a Blueprint?' },
+    { title: 'Admissions', prompt: 'How do I enroll at BNA?' },
   ];
 }
 
@@ -224,15 +217,14 @@ export function createMessageId(prefix = 'm') {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
-export function createNewSession(pageName = 'Home') {
+export function createNewSession(pageName = 'Home', publicMode = true) {
   const { siteSettings } = getSiteSettingsSync();
-  const active = getActiveSession();
+  const active = publicMode ? null : getActiveSession();
   const identity = formatSessionIdentity(active);
   const welcomeText =
     identity.role !== 'guest'
       ? `Hi${active?.name ? ` **${active.name}**` : ''}, I am **BNA AI** (signed in as **${identity.label}**). How can I assist with your AKUEB work today?`
-      : siteSettings?.ai_welcome_message ||
-        'Hi, I am **BNA AI**. Ask me anything about AKUEB concepts, formulas, past papers, or Brilliance Nexus Academy.';
+      : publicMode ? 'Hi, I am **BNA AI**. Ask about programmes, fees, Blueprints, resources or admissions. Academic tutoring is reserved for enrolled students.' : siteSettings?.ai_welcome_message || 'Please sign in to your BNA portal for account-specific support.';
 
   return {
     id: `chat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -249,9 +241,9 @@ export function createNewSession(pageName = 'Home') {
   };
 }
 
-export function loadChatSessions(pageName = 'Home') {
+export function loadChatSessions(pageName = 'Home', publicMode = true) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(publicMode ? PUBLIC_STORAGE_KEY : STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
@@ -261,14 +253,14 @@ export function loadChatSessions(pageName = 'Home') {
   } catch {
     // Ignore storage read errors
   }
-  const initial = [createNewSession(pageName)];
-  saveChatSessions(initial);
+  const initial = [createNewSession(pageName, publicMode)];
+  saveChatSessions(initial, publicMode);
   return initial;
 }
 
-export function saveChatSessions(sessions) {
+export function saveChatSessions(sessions, publicMode = true) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+    localStorage.setItem(publicMode ? PUBLIC_STORAGE_KEY : STORAGE_KEY, JSON.stringify(sessions));
   } catch {
     // Ignore storage quota errors
   }
@@ -307,11 +299,12 @@ function buildOfflineGuidance(session) {
 }
 
 export async function requestBnaAiReply({ pathname = '/', messages = [] }) {
-  const session = getActiveSession();
+  const publicMode = isPublicAiPage(pathname);
+  const session = publicMode ? null : getActiveSession();
   const { siteSettings } = getSiteSettingsSync();
   const livePageText =
     document.querySelector('main')?.innerText?.replace(/\s+/g, ' ').trim().slice(0, 1400) || '';
-  const systemPrompt = buildSystemPrompt({
+  const systemPrompt = publicMode ? undefined : buildSystemPrompt({
     pathname,
     livePageText,
     session,
@@ -342,10 +335,10 @@ export async function requestBnaAiReply({ pathname = '/', messages = [] }) {
       return data.reply;
     }
     if (res.status === 503 || data.setupRequired) {
-      return buildOfflineGuidance(session);
+      return publicMode ? 'Please contact BNA at 0316 2527814 for current information.' : buildOfflineGuidance(session);
     }
     return `Unable to get an AI reply right now (${res.status}): ${data.error || 'Please try again shortly.'}`;
   } catch {
-    return buildOfflineGuidance(session);
+    return publicMode ? 'Please contact BNA at 0316 2527814 for current information.' : buildOfflineGuidance(session);
   }
 }
