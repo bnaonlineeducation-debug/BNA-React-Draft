@@ -120,3 +120,22 @@ test('Roman Urdu and English retain exact Latin brand names',async()=>{
  const r=await ai(['BNA kia hai'],async()=>({scope:'public',sources:['about'],reply:'BNA AKU-EB ke students ke liye online education platform hai.'}));
  assert.equal(r.provider,'groq');assert.match(r.reply,/BNA AKU-EB/);
 });
+test('one salaam acknowledgement per conversation and no duplicate greeting',async()=>{
+ const r=await ai(['السلام علیکم'],()=>{throw Error('no model needed')});
+ assert.match(r.reply,/^وعلیکم السلام/);
+ const f=await ai(['السلام علیکم','بی این اے کیا ہے؟'],async()=>({scope:'public',sources:['about'],reply:'السلام علیکم! بی این اے ایک آن لائن تعلیمی ادارہ ہے۔'}));
+ assert.match(f.reply,/^بی این اے/);assert.doesNotMatch(f.reply,/السلام علیکم|وعلیکم السلام/);
+ const again=await ai(['السلام علیکم','السلام علیکم'],undefined);
+ assert.doesNotMatch(again.reply,/السلام علیکم|وعلیکم السلام/);
+});
+test('unsolicited English and Roman Urdu greetings are stripped',async()=>{
+ for(const [q,message] of [['What is BNA?','Hello! BNA is an online education platform.'],['BNA kia hai','Assalam-o-alaikum! BNA ek online educational platform hai.']]){
+  const r=await ai([q],async()=>({scope:'public',sources:['about'],reply:message}));
+  assert.match(r.reply,/^BNA /);
+ }
+});
+test('unknown fallback never repeats welcome on follow-up',async()=>{
+ for(const [turns,regex] of [[['What is BNA?','can you tell me something more'],/^Welcome|^Hello/i],[['بی این اے کیا ہے؟','کچھ مزید بتائیں'],/السلام علیکم|خوش آمدید/]]){
+  const r=await ai(turns,undefined);assert.doesNotMatch(r.reply,regex);
+ }
+});
