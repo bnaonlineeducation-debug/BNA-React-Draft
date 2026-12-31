@@ -6,6 +6,7 @@ import { getActiveSession } from '../utils/authSession';
 import { getSiteSettingsSync, SETTINGS_EVENT } from '../utils/bnaApi';
 import {
   getPageMeta,
+  isPublicAiPage,
   loadChatSessions,
   saveChatSessions,
   createNewSession,
@@ -18,14 +19,15 @@ import {
 
 export default function BnaAiWidget({ pathname = '/' }) {
   const currentPage = getPageMeta(pathname);
+  const publicMode = isPublicAiPage(pathname);
   const [aiEnabled, setAiEnabled] = useState(
     () => getSiteSettingsSync().siteSettings?.ai_assistant_enabled !== false
   );
   const [authSession, setAuthSession] = useState(() => getActiveSession());
 
   const [isOpen, setIsOpen] = useState(false);
-  const [sessions, setSessions] = useState(() => loadChatSessions(currentPage.name));
-  const [activeId, setActiveId] = useState(() => loadChatSessions(currentPage.name)[0].id);
+  const [sessions, setSessions] = useState(() => loadChatSessions(currentPage.name, publicMode));
+  const [activeId, setActiveId] = useState(() => loadChatSessions(currentPage.name, publicMode)[0].id);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
 
@@ -33,9 +35,9 @@ export default function BnaAiWidget({ pathname = '/' }) {
   const panelId = 'bna-ai-quick-panel';
 
   const activeSession =
-    sessions.find((s) => s.id === activeId) || sessions[0] || createNewSession(currentPage.name);
-  const identity = formatSessionIdentity(authSession);
-  const quickPrompts = getRoleQuickPrompts(authSession);
+    sessions.find((s) => s.id === activeId) || sessions[0] || createNewSession(currentPage.name, publicMode);
+  const identity = formatSessionIdentity(publicMode ? null : authSession);
+  const quickPrompts = getRoleQuickPrompts(publicMode ? null : authSession);
 
   useEffect(() => {
     const syncSettings = () => {
@@ -51,8 +53,8 @@ export default function BnaAiWidget({ pathname = '/' }) {
   }, []);
 
   useEffect(() => {
-    saveChatSessions(sessions);
-  }, [sessions]);
+    saveChatSessions(sessions, publicMode);
+  }, [sessions, publicMode]);
 
   useEffect(() => {
     listEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -61,7 +63,7 @@ export default function BnaAiWidget({ pathname = '/' }) {
   if (!aiEnabled) return null;
 
   function handleDeleteChat() {
-    const fresh = createNewSession(currentPage.name);
+    const fresh = createNewSession(currentPage.name, publicMode);
     const remaining = sessions.filter((s) => s.id !== activeSession.id);
     const nextSessions = remaining.length > 0 ? remaining : [fresh];
     setSessions(nextSessions);
@@ -183,7 +185,7 @@ export default function BnaAiWidget({ pathname = '/' }) {
           <div className="bna-ai-cta-strip">
             <span>
               {identity.role === 'guest'
-                ? 'Sign in for ID & role-aware help'
+                ? 'Public information · Enroll for academic tutoring'
                 : `Active: ${identity.label}`}
             </span>
             <Link to="/bna-ai" className="bna-ai-cta-link" onClick={() => setIsOpen(false)}>
