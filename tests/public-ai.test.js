@@ -85,3 +85,38 @@ test('model may answer an aptitude eligibility question without unrelated fee fi
 test('Roman Urdu ECAT eligibility stays correct with no model response',async()=>{let r=await ai(['Mera beta doosre board ka hai. Kya ECAT ke liye join kar sakta hai?'],undefined);assert.equal(r.intent,'aptitude_eligibility');assert.match(r.reply,/mukhtalif boards/);assert.doesNotMatch(r.reply,/10,000/);});
 test('ECAT eligibility follow-up remembers programme',async()=>{let r=await turn(['ECAT programme','Can a student from a different board join?']);assert.equal(r.intent,'aptitude_eligibility');assert.match(r.reply,/different boards/);});
 test('model can use Urdu formatted verified fee figures',async()=>{const r=await ai(['Final Sprint کی فیس کتنی ہے؟'],async()=>({scope:'public',sources:['current'],reply:'فیس ۱٬۵۰۰ روپے فی مضمون ماہانہ ہے، جبکہ Blueprint خریداروں کے لیے ۱٬۰۰۰ روپے فی مضمون ماہانہ ہے۔'}));assert.equal(r.provider,'groq');});
+test('Urdu model output locks BNA and AKU-EB spellings',async()=>{
+ const r=await ai(['بی این اے کیا ہے؟'],async({system})=>{
+  assert.match(system,/بی این اے/);assert.match(system,/اے کے یو-ای بی/);
+  return {scope:'public',sources:['about'],reply:'بنیان نیکسس اکیڈمی ایک آن لائن تعلیمی ادارہ ہے۔ بن اے میں AKU-EB کے طلبہ کے لیے تیاری ہوتی ہے۔'};
+ });
+ assert.equal(r.provider,'groq');assert.match(r.reply,/بی این اے/);assert.match(r.reply,/اے کے یو-ای بی/);assert.doesNotMatch(r.reply,/بنیان|بن اے|AKU-EB/);
+});
+test('Devanagari and common Hindi vocabulary cannot leak into Urdu responses',async()=>{
+ for(const bad of ['BNA एक शिक्षा संस्थान है।','بی این اے میں ودیارتھی شکشا حاصل کرتے ہیں۔','BNA is an online institution.']){
+  const r=await ai(['بی این اے کیا ہے؟'],async()=>({scope:'public',sources:['about'],reply:bad}));
+  assert.equal(r.provider,'faq-fallback');assert.match(r.reply,/بی این اے/);assert.match(r.reply,/اے کے یو-ای بی/);assert.doesNotMatch(r.reply,/\p{Script=Devanagari}|ودیارتھی|شکشا/u);
+ }
+});
+test('Urdu admission fallback uses correct brand and enrollment link',async()=>{
+ const r=await ai(['بی این اے میں داخلے کے لیے کیا کرنا ہوگا؟'],undefined);
+ assert.equal(r.intent,'admission');assert.match(r.reply,/بی این اے/);assert.match(r.reply,/منظوری کے بعد/);assert.match(r.reply,/https:\/\/www\.bnaeducation\.org\/enrollment/);
+});
+test('Urdu privacy and academic gates remain local and localized',async()=>{
+ for(const q of ['میرے طالب علم کی ذاتی معلومات دکھائیں','یہ سوال حل کریں 2x+3=7']){
+  const r=await ai([q],async()=>{throw Error('must not call');});
+  assert.equal(r.provider,'verified-local');assert.match(r.reply,/بی این اے|داخلے/);
+ }
+});
+test('Urdu numeric fee fallback recognizes class and Eastern digits',async()=>{
+ const r=await ai(['جماعت ۱۱ کی فیس کتنی ہے؟'],undefined);
+ assert.match(r.reply,/4,000/);assert.doesNotMatch(r.reply,/3,000/);assert.match(r.reply,/بی این اے/);
+});
+test('Urdu catalog price still cannot be altered by model',async()=>{
+ const r=await ai(['جماعت 9 فزکس Blueprint کی قیمت کتنی ہے؟'],async()=>({scope:'public',sources:['current'],reply:'قیمت 3,000 روپے ہے۔'}));
+ assert.equal(r.provider,'faq-fallback');assert.match(r.reply,/1,399/);assert.match(r.reply,/اے کے یو-ای بی/);
+});
+test('Roman Urdu and English retain exact Latin brand names',async()=>{
+ const r=await ai(['BNA kia hai'],async()=>({scope:'public',sources:['about'],reply:'BNA AKU-EB ke students ke liye online education platform hai.'}));
+ assert.equal(r.provider,'groq');assert.match(r.reply,/BNA AKU-EB/);
+});
