@@ -31,7 +31,7 @@ import {
   saveFileToDbStore,
   verifyMagicBytes,
 } from './fileStore.js';
-import { getPublicBnaReply, mustUsePublicMode } from './bnaPublicFaq.js';
+import { getPublicAiReply, mustUsePublicMode } from './bnaPublicFaq.js';
 import {
   CLASS_META,
   buildDynamicLlmsTxt,
@@ -3508,6 +3508,26 @@ app.post('/api/student/quizzes/:quizId/attempt', requireStudent, async (req, res
   }
 });
 
+// Bounded public LLM usage prevents an anonymous traffic spike from consuming
+// all provider capacity. Verified local responses remain available when capped.
+let publicAiWindow = 0;
+let publicAiCalls = 0;
+async function generatePublicBnaText({system,input}) {
+  const windowId = Math.floor(Date.now()/60000);
+  if(windowId!==publicAiWindow){ publicAiWindow=windowId; publicAiCalls=0; }
+  if(publicAiCalls>=60)throw new Error('Public model capacity reached');
+  publicAiCalls++;
+  const upstream = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${GROQ_API_KEY}`},
+    signal:AbortSignal.timeout(12000),
+    body:JSON.stringify({ model:GROQ_MODEL,temperature:0.3,max_completion_tokens:500,
+      response_format:{type:'json_object'},messages:[{role:'system',content:system},{role:'user',content:input}] })
+  });
+  if(!upstream.ok)throw new Error(`Public model status ${upstream.status}`);
+  const body=await upstream.json();
+  return body?.choices?.[0]?.message?.content||'';
+}
+
 // Secure Server-Side BNA AI Proxy (Role & ID verified server-side only)
 async function handleBnaAiRequest(req, res) {
   const incomingMessages = Array.isArray(req.body?.messages) ? req.body.messages.slice(-16) : [];
@@ -3526,9 +3546,11 @@ async function handleBnaAiRequest(req, res) {
   const verifiedUser = await resolveSessionFromHeader(req);
   const pathname = String(req.body?.pathname || '/').slice(0, 120);
   if (mustUsePublicMode(verifiedUser, pathname)) {
-    // Public FAQ: no academic corpus, client system prompt, model call or private identity payload.
+    // The public model receives only approved facts and a bounded, redacted
+    // visitor conversation; no private system prompt, identity or corpus.
     res.set('Cache-Control', 'no-store');
-    const publicReply = await getPublicBnaReply({ messages: cleanMessages, queryDb });
+    const publicReply = await getPublicAiReply({ messages: cleanMessages, queryDb,
+      generate: GROQ_API_KEY ? generatePublicBnaText : undefined });
     return res.json(publicReply);
   }
   if (!GROQ_API_KEY) {
