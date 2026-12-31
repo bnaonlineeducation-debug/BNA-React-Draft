@@ -291,10 +291,10 @@ export async function getPublicAiReply({messages,queryDb,now=new Date(),generate
  const visitorTurns=messages.filter(m=>m.role==='user').slice(-12).map(m=>redactPublicTurn(m.content));
  try {
    const model=await generate({system:PUBLIC_MODEL_PROMPT,input:JSON.stringify({verified_facts:facts,current_intent:canonical.intent,current_answer:canonical.reply,visitor_conversation:visitorTurns})});
-   const parsed=typeof model==='string'?JSON.parse(model):model;
+   const parsed=typeof model==='string'?JSON.parse(model):(typeof model?.text==='string'?JSON.parse(model.text):model);
    if(!validPublicModelReply(parsed,facts,canonical,q))return {...canonical,provider:'faq-fallback'};
    if(parsed.scope==='out_of_scope')return {...canonical,reply:canonical.intent==='unknown'?FAQ.academic_request:canonical.reply,provider:'verified-local'};
-   if(['public','social','clarify'].includes(parsed.scope))return {...canonical,reply:parsed.reply.trim(),provider:'groq'};
+   if(['public','social','clarify'].includes(parsed.scope))return {...canonical,reply:parsed.reply.trim(),provider:'groq', ...(typeof model?.model==='string'?{model:model.model}:{})};
  }catch{/* An unavailable provider never fabricates information or rejects public support. */}
  return {...canonical,provider:'faq-fallback'};
 }
