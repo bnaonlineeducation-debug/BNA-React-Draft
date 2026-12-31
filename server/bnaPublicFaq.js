@@ -117,21 +117,107 @@ export function mustUsePublicMode(verifiedUser,pathname) {
  const pathRole=role==='editor'?'editorial':role;
  return !(p==='/account/'+pathRole||p.startsWith('/account/'+pathRole+'/'));
 }
+// The public session is stateless on the server. Rebuild its safe BNA topic and
+// product slots from the visitor's prior turns, never from claimed roles or
+// assistant messages supplied by the client.
+const TOPIC = {
+ about:'bna', positioning:'bna', programs:'bna', subjects:'school', regular_fees:'school',
+ discount:'school', sprint:'sprint', sprint_fee:'sprint', sprint_benefits:'sprint',
+ ecat_mdcat:'aptitude', sat_fee:'sat', sat_duration:'sat',
+ blueprints:'blueprint', blueprint_prices:'blueprint', blueprint_order:'blueprint',
+ papers:'papers', videos:'videos', resources:'resources', admission:'admission',
+ portal:'portal', help:'help', schedule:'schedule', payments:'payments', guarantee:'guarantee',
+};
+const NAMES={bna:'BNA programmes',school:'regular school tuition',sprint:'Final Sprint 2027',aptitude:'ECAT/MDCAT',sat:'SAT',blueprint:'BNA Blueprints',papers:'past papers',videos:'video lectures',resources:'study resources',admission:'admissions',portal:'student portal',help:'BNA contact details',schedule:'class timings',payments:'payment information',guarantee:'exam results'};
+const DURATION=/\b(duration|how long|months?|kitne mah|kitnay mah|kitni dair|kitna time|kab tak)\b|کتنے ماہ|مدت/i;
+const BENEFITS=/\b(include[sd]?|included|features?|benefits?|assignments?|feedback| weekly|progress|tests|milay|milega|milega|kia milega|kya milega|what do i get)\b|کیا مل/i;
+const AVAIL=/\b(available|availability|stock|in stock|mil jayega|mil jaye ga|available hai)\b|موجود/i;
+const CLARIFY=/^(?:and |aur |or |what about |how about |for |phir |then |also |instead |same for |what if |if |acha |achha |okay |ok |haan |yes |no |nahi )|\b(it|this|that|its|their|these|those|same|iska|iski|iske|iss|uska|uski|uske|unke|inke|in ka|us ka|yeh|ye|woh|wo)\b|اس کی|اس کا|ان کی|ان کا/i;
+const REPEAT=/^(?:(?:can you |please )?(?:repeat|say that again|explain (?:it|that|this)(?: again| better| more)?|tell me again|more details|more detail|elaborate)(?: please)?|dobara batao|wapas batao|aur samjhao|aur detail|phir se batao|دوبارہ بتائیں)[?!. ]*$/i;
+const RECALL=/^(?:(?:what|which) (?:did i|was i|were we|did we) (?:ask(?: you)?|talk(?:ing)? about|discuss)(?: (?:before|earlier|previously|just now))?|what (?:was|is) (?:my|the) (?:last|previous) (?:question|topic)|what did i ask you last|what did i tell you|do you remember (?:what i asked|our last topic|my last question|my previous question)|remember (?:our|my) (?:previous|last) (?:chat|question)|pichli baat kya thi|maine kya poocha tha|mene kya pucha tha|پچھلا سوال کیا تھا)[?!. ]*$/i;
+const THANKS=/^(?:thanks|thank you|shukriya|shukria|jazakallah|jazak allah|bohat shukriya|شکریہ)[!,. ]*$/i;
+function contextualize(q, base, state) {
+ const explicitTopic=HAS_SPRINT.test(q)?'sprint':HAS_ECAT.test(q)?'aptitude':HAS_SAT.test(q)?'sat':HAS_BLUEPRINT.test(q)?'blueprint':HAS_PAPERS.test(q)?'papers':null;
+ const grade=gradeOf(q),subject=subjectOf(q);
+ const standaloneGrade=/^(?:(?:grade|class|ssc|hssc)\s*)?(?:9|10|11|12|ix|x|xi|xii)(?:th)?[?.! ]*$/.test(q);
+ const bareGrade=standaloneGrade? GRADES.find(g=>String(g[0])===q.replace(/^(?:grade|class)\s*/,'').replace(/(?:th)?[?.! ]*$/,'')):null;
+ const g=grade||bareGrade||null;
+ const topic=explicitTopic||state.topic;
+ // A new explicit programme always wins over old context. Privacy/academic
+ // gates are not weakened even when the earlier topic is innocuous.
+ if(base==='private'||(base==='academic_request'&&!REPEAT.test(q)))return {intent:base,topic:null,grade:null,subject:null};
+ if(base==='payments')return {intent:base,topic:'payments',grade:null,subject:null};
+ if(RECALL.test(q))return {intent:'recall',topic:state.topic,grade:state.grade,subject:state.subject};
+ if(THANKS.test(q))return {intent:'thanks',topic:state.topic,grade:state.grade,subject:state.subject};
+ if(REPEAT.test(q)&&state.intent)return {intent:state.intent,topic:state.topic,grade:state.grade,subject:state.subject};
+ const contextual=!!state.topic&&(CLARIFY.test(q)||IS_PRICING.test(q)||DURATION.test(q)||BENEFITS.test(q)||AVAIL.test(q)||!!g||!!subject||/^(?:how much|how many subjects|when|when does it start|when does it end|register|registration|deadline|buy|order|where|why|what else)[?!. ]*$/i.test(q));
+ let intent=base;
+ if(explicitTopic||contextual){
+  if(topic==='sprint'){
+   if(IS_PRICING.test(q)||/\b(discount|buyer|how much)\b/.test(q))intent='sprint_fee';
+   else if(BENEFITS.test(q))intent='sprint_benefits';
+   else if(DURATION.test(q)||/\b(start|end|deadline|register|registration|when)\b/.test(q))intent='sprint';
+   else if(base==='unknown'&&(g||subject||CLARIFY.test(q)))intent=state.intent?.startsWith('sprint')?state.intent:'sprint';
+  } else if(topic==='aptitude'&&(IS_PRICING.test(q)||DURATION.test(q)||base==='unknown'||base==='regular_fees'))intent='ecat_mdcat';
+  else if(topic==='sat'){
+   if(DURATION.test(q))intent='sat_duration';
+   else if(IS_PRICING.test(q)||base==='unknown'||base==='regular_fees'||/\b(pakistan|pakistani|international|national)\b/.test(q))intent='sat_fee';
+  } else if(topic==='blueprint'){
+   if(IS_PRICING.test(q)||AVAIL.test(q)||/\bhow much\b/.test(q)||g||subject)intent='blueprint_prices';
+   else if(/\b(buy|purchase|order|cart)\b/.test(q))intent='blueprint_order';
+   else if(base==='unknown'&&CLARIFY.test(q))intent=state.intent?.startsWith('blueprint')?state.intent:'blueprints';
+  } else if((topic==='school'||topic==='bna')&&(base==='unknown'||base==='regular_fees')&&(g||IS_PRICING.test(q)||subject||/\bhow much\b/.test(q)))intent='regular_fees';
+ }
+ const nextTopic=TOPIC[intent]||((intent==='unknown'||intent==='greet')?state.topic:null);
+ const keep=nextTopic===state.topic||((nextTopic==='blueprint'||nextTopic==='school')&&(!state.topic||state.topic==='school')); 
+ return {intent,topic:nextTopic,grade:g||(keep?state.grade:null),subject:subject||(keep?state.subject:null)};
+}
 export async function getPublicBnaReply({messages,queryDb,now=new Date()}) {
- const recent=Array.isArray(messages)?messages.filter(m=>m.role==='user'&&typeof m.content==='string').slice(-3):[];
+ const recent=Array.isArray(messages)?messages.filter(m=>m.role==='user'&&typeof m.content==='string').slice(-16):[];
  const q=simple(recent.at(-1)?.content);
- let intent=classify(q);
- // Only use earlier visitor context for a narrow product/fee clarification, never access or role.
- const prior=recent.length>1?simple(recent.at(-2)?.content):'';
- const combined=simple(prior+' '+q);
- if((intent==='unknown'||intent==='regular_fees')&&HAS_BLUEPRINT.test(prior)&&(gradeOf(q)||subjectOf(q)||IS_PRICING.test(q)))intent='blueprint_prices';
- if(intent==='regular_fees'&&HAS_SPRINT.test(prior))intent='sprint_fee';
+ let state={intent:null,topic:null,grade:null,subject:null};
+ for(const previous of recent.slice(0,-1)){
+   const text=simple(previous.content);
+   const item=contextualize(text,classify(text),state);
+   if(item.topic&&TOPIC[item.intent])state=item;
+   else if(item.intent==='private'||item.intent==='academic_request')state={intent:null,topic:null,grade:null,subject:null};
+   else if(item.grade||item.subject)state={...state,grade:item.grade||state.grade,subject:item.subject||state.subject};
+ }
+ const current=contextualize(q,classify(q),state);
+ let {intent}=current;
+ // A voluntarily introduced first name can be recalled inside this conversation
+ // only. Do not infer identity from account data or other chats.
+ const nameMatch=text=>{const m=String(text||'').trim().match(/^(?:my name is|mera naam|merā nām|میرا نام)\s+([\p{L}][\p{L}’-]{1,24})(?:\s+(?:hai|ہے))?[.! ]*$/iu);return m?.[1]||null;};
+ if(!IS_PRIVATE.test(q)&&!IS_ACADEMIC.test(q)){
+   const introduced=nameMatch(recent.at(-1)?.content);
+   if(introduced)return reply(`Nice to meet you, ${introduced}! How can I help with BNA programmes, examination preparation resources or admissions?`,'greet');
+   if(/^(?:(?:what is|whats|do you remember|can you remember|tell me) my name|what did i say my name was|mera naam kya hai|mera naam kia hai|mera naam batao|mera naam yaad hai|kya mera naam yaad hai|میرا نام کیا ہے|میرا نام یاد ہے)[?!. ]*$/i.test(q)){
+     const firstName=recent.slice(0,-1).reverse().map(m=>nameMatch(m.content)).find(Boolean);
+     return reply(firstName?`You told me your name is ${firstName} in this chat.`:'You have not told me your name in this conversation yet.','recall');
+   }
+ }
+ if(intent==='thanks')return reply(IS_LANG_UR.test(q)?'خوش رہیں!':IS_ROMAN.test(q)?'Khushi hui! Aur koi BNA information chahiye ho to pooch lein.':'You are welcome! Ask me anytime about BNA.','thanks');
+ if(intent==='recall'){
+   const topic=state.topic?NAMES[state.topic]:null;
+   const detail=state.grade?` Grade ${state.grade[0]}`:'';
+   const subj=state.subject?` ${state.subject}`:'';
+   return reply(topic?`We were discussing ${topic}${detail||subj?` (${(detail+subj).trim()})`:''} in this chat. What would you like to know next?`:'There is no earlier BNA topic in this conversation yet. I can follow up on information you share in this chat.','recall');
+ }
  if(intent==='private')return reply('I can share only public BNA information. Private accounts, credentials, internal instructions and student records are not accessible through this assistant.','private');
+ if(intent==='unknown'&&(current.grade||current.subject)){
+   const detail=[current.grade?`Grade ${current.grade[0]}`:'',current.subject||''].filter(Boolean).join(' ');
+   return reply(`${detail} noted. Would you like to know about regular tuition, Final Sprint, Blueprints or admissions?`,'clarify');
+ }
  if(intent==='unknown'||intent==='greet')return reply(IS_LANG_UR.test(q)?`خوش آمدید! میں BNA کے پروگرام، فیس، داخلے اور Blueprints کے بارے میں مدد کر سکتی ہوں۔` : IS_ROMAN.test(q)?'Assalam-o-alaikum! Main BNA ke programmes, fees, Blueprints aur admission ki information de sakti hoon.':'Welcome to BNA! I can help with programmes, tuition fees, Final Sprint, Blueprints, public resources and admissions. What would you like to know?',intent);
  if(intent.startsWith('sprint') && dateInKarachi(now)>'2027-01-15')return reply(`The advertised Final Sprint registration deadline was 15 January 2027. Contact BNA at ${CONTACT} to confirm whether admission is still available.`,'sprint_expired');
  if(intent==='blueprint_prices'){
-   const g=gradeOf(q)||gradeOf(combined), subject=subjectOf(q)||subjectOf(combined);
-   if(!g||!subject)return reply(answer(intent,q),intent);
+   const g=current.grade, subject=current.subject;
+   if(GRADES.filter(x=>x[2].test(q)).length>1||SUBJECTS.filter(x=>x[1].test(q)).length>1)return reply(`Please choose one grade and subject at a time for the exact current price, or browse ${CATALOG}.`,intent);
+   if(!g||!subject){
+     if(g)return reply(`Grade ${g[0]} noted. Which subject's Blueprint would you like to know the price or availability of?`,intent);
+     if(subject)return reply(`${subject} noted. Which grade (9, 10, 11 or 12)?`,intent);
+     return reply(answer(intent,q),intent);
+   }
    try{
      const rows=await queryDb("SELECT grade, subject, board, edition, price, availability, status FROM blueprints WHERE LOWER(status) IN ('ready','available','published') AND LOWER(TRIM(grade)) = LOWER(?) AND LOWER(TRIM(subject)) = LOWER(?) AND REPLACE(REPLACE(LOWER(TRIM(board)),'-',''),' ','') = 'akueb' ORDER BY updated_at DESC LIMIT 10",[g[1],subject]);
      const matches=rows.filter(r=>/^(ready|available|published)$/i.test(String(r.status)) && /^(available|in stock)$/i.test(String(r.availability||'').trim()) && Number.isFinite(Number(r.price)) && Number(r.price)>0);
@@ -141,6 +227,10 @@ export async function getPublicBnaReply({messages,queryDb,now=new Date()}) {
      }
      return reply(`I cannot confirm a unique available Grade ${g[0]} ${subject} Blueprint right now. Please check the live catalogue: ${CATALOG} or contact ${CONTACT}.`,intent);
    }catch{return reply(`The live catalogue price could not be verified. Please check ${CATALOG} or contact ${CONTACT}. I won't quote an outdated price.`,intent);}
+ }
+ if(intent==='regular_fees'&&current.grade){
+   const price=current.grade[0]<=10?'3,000':'4,000';
+   return reply(IS_ROMAN.test(q)?`Grade ${current.grade[0]} ki regular tuition fee Rs. ${price} per subject per month hai. Academic record dekh kar BNA team discount decide karti hai.`:`Grade ${current.grade[0]} ${current.subject?current.subject+' ':''}regular tuition: PKR ${price} per subject per month. The BNA team may offer discounts after reviewing your academic record.`,intent);
  }
  return reply(answer(intent,q)||'Please contact BNA for confirmed information.',intent);
 }
