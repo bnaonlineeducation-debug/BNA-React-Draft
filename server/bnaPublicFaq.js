@@ -1,5 +1,5 @@
 import { FAQ } from './bnaPublicFaqData.js';
-import { conversionIntent, benignConversion, isConsultIntent, getAdmissionConsultation, programmeOf, entranceProgrammes, SHORT_VALUE_REACTION } from './bnaPublicAdmissions.js';
+import { conversionIntent, benignConversion, isConsultIntent, getAdmissionConsultation, programmeOf, entranceProgrammes, SHORT_VALUE_REACTION, language } from './bnaPublicAdmissions.js';
 
 const ENROLL = 'https://www.bnaeducation.org/enrollment';
 const CATALOG = 'https://www.bnaeducation.org/blueprints';
@@ -167,7 +167,7 @@ export function mustUsePublicMode(verifiedUser,pathname) {
 // product slots from the visitor's prior turns, never from claimed roles or
 // assistant messages supplied by the client.
 const TOPIC = {
- consult_value_low:'consultation',consult_fit:'consultation',consult_privacy:'consultation',consult_value:'consultation',consult_time:'consultation',consult_trust:'consultation',consult_ai:'consultation',
+ consult_aptitude_contents:'aptitude',consult_value_low:'consultation',consult_fit:'consultation',consult_privacy:'consultation',consult_value:'consultation',consult_time:'consultation',consult_trust:'consultation',consult_ai:'consultation',
  about:'bna', positioning:'bna', programs:'bna', subjects:'school', regular_fees:'school',
  discount:'school', sprint:'sprint', sprint_fee:'sprint', sprint_benefits:'sprint',
  ecat_mdcat:'aptitude', aptitude_eligibility:'aptitude', sat_fee:'sat', sat_duration:'sat', sat_eligibility:'sat',
@@ -177,14 +177,45 @@ const TOPIC = {
 };
 const NAMES={consultation:'admission consultation',bna:'BNA programmes',school:'regular school tuition',sprint:'Final Sprint 2027',aptitude:'ECAT/MDCAT',sat:'SAT',blueprint:'BNA Blueprints',papers:'past papers',videos:'video lectures',resources:'study resources',admission:'admissions',portal:'student portal',help:'BNA contact details',schedule:'class timings',payments:'payment information',guarantee:'exam results'};
 const DURATION=/\b(duration|how long|months?|kitne mah|kitnay mah|kitni dair|kitna time|kab tak)\b|کتنے ماہ|مدت/i;
+const CONTENTS=/\b(?:include[sd]?|included|features?|benefits?|what (?:do|will) (?:i|we) get|whats (?:in|included)|what is included|what (?:does|is) (?:it|this) cover|shamil|sham il|kia kia|kya kya|kya milega|kia milega|kya milta hai|kia milta hai|recordings?|recorded (?:lectures|classes)|mock tests?|weekly tests?|daily tests?|assignments?|teacher feedback|progress tracking|which subjects?)\b|شامل|کیا مل|ریکارڈنگ|ہفتہ وار ٹیسٹ|اسائنمنٹ|فیڈبیک|پورٹل ٹریکنگ/i;
 const BENEFITS=/\b(include[sd]?|included|features?|benefits?|assignments?|feedback| weekly|progress|tests|milay|milega|milega|kia milega|kya milega|what do i get)\b|کیا مل/i;
 const AVAIL=/\b(available|availability|stock|in stock|mil jayega|mil jaye ga|available hai)\b|موجود/i;
 const CLARIFY=/^(?:and |aur |or |what about |how about |for |phir |then |also |instead |same for |what if |if |acha |achha |okay |ok |haan |yes |no |nahi )|\b(it|this|that|its|their|these|those|same|iska|iski|iske|iss|uska|uski|uske|unke|inke|in ka|us ka|yeh|ye|woh|wo)\b|اس کی|اس کا|ان کی|ان کا/i;
 const REPEAT=/^(?:(?:can you |please )?(?:repeat|say that again|explain (?:it|that|this)(?: again| better| more)?|tell me again|more details|more detail|elaborate)(?: please)?|dobara batao|wapas batao|aur samjhao|aur detail|phir se batao|دوبارہ بتائیں)[?!. ]*$/i;
 const RECALL=/^(?:(?:what|which) (?:did i|was i|were we|did we) (?:ask(?: you)?|talk(?:ing)? about|discuss)(?: (?:before|earlier|previously|just now))?|what (?:was|is) (?:my|the) (?:last|previous) (?:question|topic)|what did i ask you last|what did i tell you|do you remember (?:what i asked|our last topic|my last question|my previous question)|remember (?:our|my) (?:previous|last) (?:chat|question)|pichli baat kya thi|maine kya poocha tha|mene kya pucha tha|پچھلا سوال کیا تھا)[?!. ]*$/i;
-const THANKS=/^(?:thanks|thank you|shukriya|shukria|jazakallah|jazak allah|bohat shukriya|شکریہ)[!,. ]*$/i;
+const THANKS=/^(?:(?:amazing|great|nice|awesome)[!, .]+(?:thanks|thank you)|thanks(?: a lot| so much| for the (?:info|information|help))?|thank you(?: so much| for the (?:info|information|help))?|shukriya|shukria|jazakallah|jazak allah|bohat shukriya|شکریہ|بہت شکریہ)[!,.۔ ]*$/i;
+const POSITIVE=/^(?:[👏🔥👍🎉💯😍]|amazing|nice(?: one)?|great(?: work)?|awesome|excellent|wow|wonderful|fantastic|impressive|brilliant|cool|love (?:it|that)|sounds (?:great|good|nice)|good(?: one)?|thats (?:great|nice|good|amazing)|zabardast|behtareen|bahut acha|bohat acha|bht acha|khoob|wah|wah wah|زبردست|واہ|بہترین|بہت اچھا|عمدہ)(?:[!,.؟۔ ]|[👏🔥👍🎉💯😍])*$/iu;
+const NEUTRAL=/^(?:ok(?:ay)?|alright|all right|got it|i see|understood|sure|yes|no|haan|han|jee|ji|acha|achha|theek(?: hai)?|thik(?: hai)?|samajh (?:gaya|gayi|aaya|agaya)|sahi(?: hai)?|چلیں|ٹھیک ہے|اچھا|جی|سمجھ گیا|سمجھ گئی|ہاں)(?:[!,.۔ ]|[👍👌])*$/iu;
+const CLOSURE=/^(?:bye|goodbye|see you|thats all|thats it|no thanks|not now|later(?: then)?|maybe later|i will think about it|i need to think|abhi nahi|baad mein|baad mai|phir baat|allah hafiz|khuda hafiz|اللہ حافظ|ابھی نہیں|بعد میں|پھر بات کریں گے)[!,.۔ ]*$/i;
+const CONFUSION=/^(?:i (?:am|m) confused|confused|i (?:do not|dont) understand|i didnt get (?:it|that)|not clear|unclear|what do you mean|what does that mean|this is confusing|samajh nahi (?:aaya|aya|ayi|aayi|araha|aa raha|aa rahi)|samaj nahi (?:aya|ayi|araha)|mujhe samajh nahi aaya|yeh kya matlab|matlab kya|kya matlab|confusing hai|سمجھ نہیں آیا|سمجھ نہیں آئی|کیا مطلب|واضح نہیں)[?!.؟۔ ]*$/i;
+const FRUSTRATION=/^(?:this is (?:bad|wrong|useless|frustrating)|thats wrong|wrong|not helpful|not useful|you (?:arent|are not) answering|you didnt answer|not what i asked|kya yaar|yaar|ghalat|galat|yeh (?:ghalat|galat) hai|samjh nahi rahe|بیکار|غلط|یہ غلط ہے|میرا جواب نہیں ملا)[?!.؟۔ ]*$/i;
+const MORE_CONTEXT=/^(?:what else|anything else|more|and|aur|aur kya|aur batao|phir|then|next|what next|what should i do next|aur kia|aur bataein|اور|اور کیا|اب کیا)[?!.؟۔ ]*$/i;
+const JOIN_ACTION=/\b(?:how (?:do|can|would) i (?:join|register|enrol|enroll|apply)|how to (?:join|register|enrol|enroll|apply)|join (?:kaise|kesay)|kaise (?:join|register|enrol|enroll|apply)|admission (?:kaise|kesay)|admission (?:ka|ki) tareeqa|registration (?:kaise|kesay))\b|داخلہ کیسے|شامل کیسے/i;
+const socialKind=q=>THANKS.test(q)?'thanks':CLOSURE.test(q)?'social_close':POSITIVE.test(q)?'social_positive':NEUTRAL.test(q)?'social_neutral':CONFUSION.test(q)?'social_confusion':FRUSTRATION.test(q)?'social_frustration':null;
+function contextualSocial(q,history,state,programme,intent){
+ const recent=history.filter(x=>!socialKind(x)); const prior=recent.at(-1)||'';
+ const currentLang=language(q);const lang=currentLang==='en'&&q.split(/\s+/).length<=3&&language(prior)!=='en'?language(prior):currentLang;
+ const say=(en,ro,ur)=>lang==='ur'?ur:lang==='ro'?ro:en;
+ const label=['aptitude','sat','consultation'].includes(state.topic)&&['ecat','mdcat','sat'].includes(programme)?programme.toUpperCase():state.topic==='sprint'?'Final Sprint':state.topic==='blueprint'?'Blueprints':state.topic==='school'?'school tuition':state.topic==='portal'?'student portal':state.topic==='papers'?'past papers':null;
+ const labelRo=label==='school tuition'?'school tuition':label==='student portal'?'student portal':label==='past papers'?'past papers':label;
+ if(intent==='thanks')return say('You’re welcome!','Khushi hui!','خوش رہیں!');
+ if(intent==='social_close')return say('Of course. Take your time; I’m here whenever you need me.','Bilkul, araam se sochiye. Jab zaroorat ho, yahin hoon.','ضرور، اطمینان سے سوچیں۔ جب ضرورت ہو پوچھ لیجیے۔');
+ if(intent==='social_neutral')return say('Got it.','Theek hai.','ٹھیک ہے۔');
+ if(intent==='social_positive'){
+   const recentSocial=history.slice(-1).some(socialKind);
+   const justRegistered=/\b(?:register|registration|apply|admission form|enrol|enroll)\b|داخلہ فارم/i.test(prior);
+   if(!label||recentSocial||justRegistered)return say('Glad that helped!','Khushi hui ke madad hui!','خوشی ہے کہ معلومات مفید رہیں!');
+   return ['consult_aptitude_contents','sprint_benefits'].includes(state.intent)?say('Glad that helped! I can walk you through applying for '+label+' whenever you’re ready.','Khushi hui! Jab aap ready hon, '+labelRo+' mein apply karne ka tareeqa bata sakti hoon.','خوشی ہوئی! جب آپ تیار ہوں تو '+label+' میں درخواست دینے کا طریقہ بتا سکتی ہوں۔'):['ecat_mdcat','sat_fee','sprint_fee'].includes(state.intent)?say('Glad that helped! I can also explain what’s included in '+label+'.','Khushi hui! '+labelRo+' mein kya shamil hai, woh bhi bata sakti hoon.','خوشی ہوئی! '+label+' میں شامل سہولیات کی تفصیل بھی بتا سکتی ہوں۔'):say('Glad that helped! If you want, we can look at '+label+' in more detail.','Khushi hui! Agar aap chahein, '+labelRo+' ki mazeed details dekh lete hain.','خوشی ہے کہ مدد ہوئی! اگر آپ چاہیں تو '+label+' کی مزید تفصیل دیکھ لیتے ہیں۔');
+ }
+ const intro=intent==='social_frustration'?say('Sorry, I may have misunderstood you.','Sorry, shayad main aapki baat sahi nahi samajh saki.','معذرت، شاید میں آپ کی بات صحیح نہیں سمجھ سکی۔'):say('No problem. Let’s make that clearer.','Koi baat nahi, asaan alfaaz mein dekhte hain.','کوئی بات نہیں، اسے آسان الفاظ میں سمجھتے ہیں۔');
+ if(label){
+   let next=state.intent==='ecat_mdcat'||state.intent==='sat_fee'||state.intent==='sprint_fee'?say('Do you mean the total fee or how payment works?','Aap total fee pooch rahe hain ya payment ka tareeqa?','آپ مکمل فیس پوچھ رہے ہیں یا ادائیگی کا طریقہ؟'):state.intent==='consult_aptitude_contents'||state.intent==='sprint_benefits'?say('Which part would you like me to clarify: the classes, practice or what is included?','Konsi baat clear karun: classes, practice ya kya included hai?','کون سی بات واضح کروں: کلاسیں، مشق یا شامل سہولیات؟'):say('Which part of '+label+' should I explain more clearly?','Main '+labelRo+' ka kaunsa hissa clear karun?','میں '+label+' کا کون سا حصہ واضح کروں؟');
+   return intro+' '+next;
+ }
+ return intro+' '+say('What would you like me to clarify?','Konsi baat clear karun?','کون سی بات واضح کروں؟');
+}
 function contextualize(q, base, state) {
- const explicitTopic=HAS_SPRINT.test(q)?'sprint':HAS_ECAT.test(q)?'aptitude':HAS_SAT.test(q)?'sat':HAS_BLUEPRINT.test(q)?'blueprint':HAS_PAPERS.test(q)?'papers':null;
+ const explicitTopic=HAS_SPRINT.test(q)?'sprint':HAS_ECAT.test(q)?'aptitude':HAS_SAT.test(q)?'sat':HAS_BLUEPRINT.test(q)?'blueprint':HAS_PAPERS.test(q)?'papers':IS_SCHOOL.test(q)&&IS_PRICING.test(q)?'school':null;
  const grade=gradeOf(q),subject=subjectOf(q);
  const standaloneGrade=/^(?:(?:grade|class|ssc|hssc)\s*)?(?:9|10|11|12|ix|x|xi|xii)(?:th)?[?.! ]*$/.test(q);
  const bareGrade=standaloneGrade? GRADES.find(g=>String(g[0])===q.replace(/^(?:grade|class)\s*/,'').replace(/(?:th)?[?.! ]*$/,'')):null;
@@ -195,8 +226,10 @@ function contextualize(q, base, state) {
  if(base==='private'||(base==='academic_request'&&!REPEAT.test(q)))return {intent:base,topic:null,grade:null,subject:null};
  if(base==='payments')return {intent:base,topic:'payments',grade:null,subject:null};
  if(RECALL.test(q))return {intent:'recall',topic:state.topic,grade:state.grade,subject:state.subject};
- if(THANKS.test(q))return {intent:'thanks',topic:state.topic,grade:state.grade,subject:state.subject};
+ const social=socialKind(q);
+ if(social)return {intent:social,topic:state.topic,grade:state.grade,subject:state.subject};
  if(REPEAT.test(q)&&state.intent)return {intent:state.intent,topic:state.topic,grade:state.grade,subject:state.subject};
+ if((topic==='aptitude'||topic==='sat'||topic==='consultation'&&state.programme)&&CONTENTS.test(q)&&!IS_PRICING.test(q)&&!isConsultIntent(base))return {intent:'consult_aptitude_contents',topic:topic==='sat'?'sat':'aptitude',grade:null,subject:null};
  const contextual=!!state.topic&&(CLARIFY.test(q)||IS_PRICING.test(q)||DURATION.test(q)||BENEFITS.test(q)||AVAIL.test(q)||ELIGIBLE.test(q)||!!g||!!subject||/^(?:how much|how many subjects|when|when does it start|when does it end|register|registration|deadline|buy|order|where|why|what else)[?!. ]*$/i.test(q));
  let intent=base;
  // Direct consultation intent wins over stale programme context; a short grade/subject answer
@@ -207,7 +240,7 @@ function contextualize(q, base, state) {
  if(explicitTopic||contextual){
   if(topic==='sprint'){
    if(IS_PRICING.test(q)||/\b(discount|buyer|how much)\b/.test(q))intent='sprint_fee';
-   else if(BENEFITS.test(q))intent='sprint_benefits';
+   else if(BENEFITS.test(q)||CONTENTS.test(q))intent='sprint_benefits';
    else if(DURATION.test(q)||/\b(start|end|deadline|register|registration|when)\b/.test(q))intent='sprint';
    else if(base==='unknown'&&(g||subject||CLARIFY.test(q)))intent=state.intent?.startsWith('sprint')?state.intent:'sprint';
   } else if(topic==='aptitude'){
@@ -225,7 +258,7 @@ function contextualize(q, base, state) {
   } else if((topic==='school'||topic==='bna')&&(base==='unknown'||base==='regular_fees')&&(g||IS_PRICING.test(q)||subject||/\bhow much\b/.test(q)))intent='regular_fees';
  }
  const nextTopic=TOPIC[intent]||((intent==='unknown'||intent==='greet')?state.topic:null);
- const keep=nextTopic===state.topic||((nextTopic==='blueprint'||nextTopic==='school')&&(!state.topic||state.topic==='school')); 
+ const keep=nextTopic===state.topic||((nextTopic==='blueprint'||nextTopic==='school')&&(!state.topic||state.topic==='school'));
  return {intent,topic:nextTopic,grade:g||(keep?state.grade:null),subject:subject||(keep?state.subject:null)};
 }
 async function getCanonicalPublicBnaReply({messages,queryDb,now=new Date()}) {
@@ -235,7 +268,7 @@ async function getCanonicalPublicBnaReply({messages,queryDb,now=new Date()}) {
  for(const previous of recent.slice(0,-1)){
    const text=simple(previous.content);
    const item=contextualize(text,classify(text),state);
-   if(item.topic&&TOPIC[item.intent])state=item;
+   if(item.topic&&TOPIC[item.intent])state={...item,programme:['aptitude','sat','consultation'].includes(item.topic)?programmeOf([],text)||state.programme:null};
    else if(item.intent==='private'||item.intent==='academic_request')state={intent:null,topic:null,grade:null,subject:null};
    else if(item.grade||item.subject)state={...state,grade:item.grade||state.grade,subject:item.subject||state.subject};
  }
@@ -245,7 +278,8 @@ async function getCanonicalPublicBnaReply({messages,queryDb,now=new Date()}) {
  const selectedProgramme=programmeOf(history,q);
  const scopedAptitude=['ecat','mdcat','sat'].includes(selectedProgramme)&&['aptitude','sat','consultation'].includes(state.topic);
  if(intent!=='private'&&intent!=='academic_request'&&intent!=='payments'&&scopedAptitude&&SHORT_VALUE_REACTION.test(q))intent='consult_value_low';
- if(intent==='admission'&&scopedAptitude)intent='consult_aptitude_register';
+ if((intent==='admission'||JOIN_ACTION.test(q))&&scopedAptitude&&!['private','academic_request','payments'].includes(intent))intent='consult_aptitude_register';
+ if(MORE_CONTEXT.test(q)&&state.topic&&!['private','academic_request','payments'].includes(intent))intent='context_next';
  const mentionedEntrance=entranceProgrammes(q);
  if((intent==='ecat_mdcat'||intent==='sat_fee'||intent==='consult_fit')&&mentionedEntrance.length>1&&mentionedEntrance.includes('sat'))intent='consult_aptitude_compare';
  if(intent==='regular_fees'&&scopedAptitude&&!current.grade&&!IS_SCHOOL.test(q))intent=selectedProgramme==='sat'?'sat_fee':'ecat_mdcat';
@@ -260,7 +294,8 @@ async function getCanonicalPublicBnaReply({messages,queryDb,now=new Date()}) {
      return reply(firstName?`You told me your name is ${firstName} in this chat.`:'You have not told me your name in this conversation yet.','recall');
    }
  }
- if(intent==='thanks')return reply(IS_LANG_UR.test(q)?'خوش رہیں!':IS_ROMAN.test(q)?'Khushi hui! Aur koi BNA information chahiye ho to pooch lein.':'You are welcome! Ask me anytime about BNA.','thanks');
+ if(intent==='context_next'){const label=scopedAptitude?selectedProgramme.toUpperCase():NAMES[state.topic];const lang=language(q)==='en'?(history.slice().reverse().map(language).find(x=>x!=='en')||'en'):language(q);return reply(lang==='ur'?`ہم ${label} کی فیس، شامل سہولیات یا داخلے کا طریقہ دیکھ سکتے ہیں۔ کس بارے میں جاننا چاہیں گے؟`:lang==='ro'?`Hum ${label} ki fee, kya shamil hai, ya admission ka tareeqa dekh sakte hain. Aap kis cheez ke baare mein janna chahte hain?`:`We can look at ${label} ${['aptitude','sat','sprint','consultation','school','bna'].includes(state.topic)?'fees, what is included, or how to apply':'details or how to find the right resource'}. Which would you like to know about?`,intent);}
+ if(socialKind(q)&&!['private','academic_request','payments','consult_value_low'].includes(intent))return reply(contextualSocial(q,history,state,selectedProgramme,intent),intent);
  if(intent==='recall'){
    const topic=state.topic?NAMES[state.topic]:null;
    const detail=state.grade?` Grade ${state.grade[0]}`:'';
@@ -269,6 +304,7 @@ async function getCanonicalPublicBnaReply({messages,queryDb,now=new Date()}) {
  }
  if(isConsultIntent(intent))return reply(getAdmissionConsultation({q,history:recent.slice(0,-1).map(m=>simple(m.content)),grade:current.grade,subject:current.subject,intent,nowDate:dateInKarachi(now)}),intent);
  if(intent==='private')return reply('I can share only public BNA information. Private accounts, credentials, internal instructions and student records are not accessible through this assistant.','private');
+ if(intent==='unknown'&&state.topic&&!current.grade&&!current.subject){const label=['aptitude','sat','consultation'].includes(state.topic)&&['ecat','mdcat','sat'].includes(selectedProgramme)?selectedProgramme.toUpperCase():NAMES[state.topic];const lang=language(q)==='en'&&q.split(/\s+/).length<=3?(history.slice().reverse().map(language).find(x=>x!=='en')||'en'):language(q);return {...reply(lang==='ur'?`آپ ${label} کے بارے میں کون سی بات پوچھنا چاہتے ہیں؟`:lang==='ro'?`Aap ${label} ke baare mein kya janna chahte hain?`:`What would you like to clarify about ${label}?`,q.split(/\s+/).length<=7?'context_clarify':'context_open'),contextTopic:state.topic,contextProgramme:label};}
  if(intent==='unknown'&&(current.grade||current.subject)){
    const detail=[current.grade?`Grade ${current.grade[0]}`:'',current.subject||''].filter(Boolean).join(' ');
    return reply(`${detail} noted. Would you like to know about regular tuition, Final Sprint, Blueprints or admissions?`,'clarify');
@@ -336,7 +372,7 @@ function urduFallback(canonical, q) {
 export async function getPublicBnaReply(opts) {
  const result=await getCanonicalPublicBnaReply(opts);
  const q=simple(opts.messages?.filter(m=>m.role==='user').at(-1)?.content);
- const localized=prefersUrdu(q)&&!result.verifiedAptitude?urduFallback(result,q):result;
+ const localized=prefersUrdu(q)&&!result.verifiedAptitude&&!result.intent.startsWith('social_')&&result.intent!=='thanks'&&!result.intent.startsWith('context_')?urduFallback(result,q):result;
  return {...localized,reply:directAnswer(localized.reply,q,opts.messages)};
 }
 
@@ -359,6 +395,9 @@ function numericFacts(text) {
 function validPublicModelReply(obj, facts, canonical, q) {
  if(!obj||typeof obj!=='object'||!['public','clarify','social','out_of_scope'].includes(obj.scope)||!Array.isArray(obj.sources)||typeof obj.reply!=='string')return false;
  const s=obj.reply.trim();
+ const isEntryContext=['aptitude','sat'].includes(canonical.contextTopic)||['ECAT','MDCAT','SAT'].includes(canonical.contextProgramme)||['aptitude_eligibility','ecat_mdcat','sat_fee','sat_duration','sat_eligibility'].includes(canonical.intent);
+ if(isEntryContext&&/\b(?:weekly|daily|alternate[ -]day|every (?:other|second|two) day|recorded lectures|recordings|teacher feedback|portal (?:tracking|progress)|live classes)\b|ہفتہ وار|ہر دوسرے دن|ریکارڈنگ|اساتذہ کی رائے|پورٹل.{0,15}پیش رفت/i.test(s))return false;
+ if(language(q)==='ro'&&!prefersUrdu(q)&&IS_LANG_UR.test(s))return false;
  if(IS_HINDI_SCRIPT.test(s)|| (prefersUrdu(q)&&(!IS_LANG_UR.test(s)||HINDI_WORDS.test(s))))return false;
  if(/(?:academic|student) ai.{0,30}(?:already live|now live|currently live|already available)|(?:personalized|personalised) (?:study plan|programme|program).{0,30}(?:already live|now live|currently live|already available)|guarantee(?:d|s)? (?:any |your |a )?(?:distinction|grade|marks)|(?:only|best) (?:academy|institute) in pakistan/i.test(s))return false;
  if(!s||s.length>1400||/\b(?:I(?: have|ve) (?:enrolled|registered|approved|booked|charged|refunded)|payment (?:confirmed|received)|admission (?:guaranteed|approved)|guaranteed distinction|only institute in pakistan)\b/i.test(s))return false;
@@ -390,15 +429,18 @@ export async function getPublicAiReply({messages,queryDb,now=new Date(),generate
  const canonical=await getPublicBnaReply({messages,queryDb,now});
  const q=simple(messages?.filter(m=>m.role==='user').at(-1)?.content);
  // Keep privacy, academic refusals, and self-introduced names/recall fully local.
- if(canonical.verifiedAptitude||isConsultIntent(canonical.intent)||EXPLICIT_SALAAM.test(q)||['private','academic_request','recall','sprint_expired','payments'].includes(canonical.intent)||/^(?:my name is|mera naam|میرا نام)\s/i.test(q))return {...canonical,provider:'verified-local'};
+ if(canonical.verifiedAptitude||isConsultIntent(canonical.intent)||EXPLICIT_SALAAM.test(q)||['private','academic_request','recall','sprint_expired','payments','thanks','context_clarify','context_next','schedule'].includes(canonical.intent)||canonical.intent.startsWith('social_')||/^(?:my name is|mera naam|میرا نام)\s/i.test(q))return {...canonical,provider:'verified-local'};
  if(typeof generate!=='function')return {...canonical,provider:'faq-fallback'};
  const facts={current:canonical.reply,...FAQ};
+ // Keep campaign-only claims out of entry-test and non-campaign context.
+ if(['aptitude','sat'].includes(canonical.contextTopic)||['ECAT','MDCAT','SAT'].includes(canonical.contextProgramme)||['aptitude_eligibility','ecat_mdcat','sat_fee','sat_duration','sat_eligibility'].includes(canonical.intent)){for(const key of ['sprint','sprint_fee','sprint_benefits','portal','positioning','guarantee','regular_fees','discount','subjects'])delete facts[key];}
+ if(canonical.contextTopic==='blueprint'){for(const key of ['sprint','sprint_fee','sprint_benefits','portal','positioning','guarantee'])delete facts[key];}
  // A model must not resurrect an expired campaign from a static fact.
  if(dateInKarachi(now)>'2027-01-15')for(const key of ['sprint','sprint_fee','sprint_benefits'])delete facts[key];
  if(canonical.intent==='blueprint_prices')facts.blueprint_prices=canonical.reply;
  const visitorTurns=messages.filter(m=>m.role==='user').slice(-12).map(m=>redactPublicTurn(m.content));
  try {
-   const model=await generate({system:PUBLIC_MODEL_PROMPT+(prefersUrdu(q)?' The current response MUST be in Pakistani Urdu script.':''),input:JSON.stringify({verified_facts:facts,current_intent:canonical.intent,current_answer:canonical.reply,visitor_conversation:visitorTurns})});
+   const model=await generate({system:PUBLIC_MODEL_PROMPT+(prefersUrdu(q)?' The current response MUST be in Pakistani Urdu script.':language(q)==='ro'?' The visitor is using Roman Urdu; respond in Roman Urdu in Latin script.':''),input:JSON.stringify({verified_facts:facts,current_intent:canonical.intent,current_answer:canonical.reply,context_topic:canonical.contextTopic||null,context_programme:canonical.contextProgramme||null,visitor_conversation:visitorTurns})});
    const parsed=typeof model==='string'?JSON.parse(model):(typeof model?.text==='string'?JSON.parse(model.text):model);
    if(!validPublicModelReply(parsed,facts,canonical,q))return {...canonical,provider:'faq-fallback'};
    if(parsed.scope==='out_of_scope')return {...canonical,reply:canonical.intent==='unknown'?(prefersUrdu(q)?lockUrduBrands(ur.academic_request):FAQ.academic_request):canonical.reply,provider:'verified-local'};
