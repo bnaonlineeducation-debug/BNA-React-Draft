@@ -93,6 +93,8 @@ export function createLearningPlanRepository({queryDb,withTransaction}){
  }
  async function readAcademicEvidence(s,actor){
   const fresh=await assertCurrent(queryDb,s,actor),gaps=[];
+  const nowRows=await queryDb("SELECT DATE_FORMAT(CURDATE(),'%Y-%m-%d') AS as_of_date");
+  const asOfDate=nowRows[0]?.as_of_date;if(typeof asOfDate!=='string')throw Error('Assessment reference date unavailable');
   // Existing real portal source tables; fetch only required status/score/metadata,
   // never recordings, notes bodies, answers, submissions, names or feedback text.
   const attendance=await queryDb(`SELECT s.id,r.status FROM portal_attendance_records r
@@ -111,11 +113,11 @@ export function createLearningPlanRepository({queryDb,withTransaction}){
   const catalogue=await queryDb('SELECT slo_code FROM academic_learning_slo_catalog WHERE grade=? AND subject=? AND revoked_at IS NULL',[s.grade,s.subject]);
   // No source field currently maps portal assessment totals to a specific SLO.
   // Only explicit, teacher-reviewed mapping with fingerprint and canonical test ID qualifies.
-  const mapped=await queryDb(`SELECT m.slo_code,m.canonical_test_id,m.material_origin,sc.obtained_marks,a.total_marks
+  const mapped=await queryDb(`SELECT m.slo_code,m.canonical_test_id,m.material_origin,sc.obtained_marks,a.total_marks,CAST(a.id AS CHAR) AS source_assessment_id,DATE_FORMAT(a.assessment_date,'%Y-%m-%d') AS completion_date
    FROM academic_learning_assessed_test_map m
    JOIN academic_learning_slo_catalog cat ON cat.grade=m.grade AND cat.subject=m.subject AND cat.slo_code=m.slo_code AND cat.revoked_at IS NULL
    JOIN portal_assessments a ON a.id=m.assessment_id AND a.class_code=m.class_code AND a.source_type='test'
-     AND SHA2(a.title,256)=m.expected_title_sha256 AND a.total_marks=m.expected_total_marks AND a.assessment_date=m.expected_assessment_date
+     AND SHA2(a.title,256)=m.expected_title_sha256 AND a.total_marks=m.expected_total_marks AND a.assessment_date=m.expected_assessment_date AND a.assessment_date<=CURDATE()
    JOIN portal_assessment_scores sc ON sc.assessment_id=a.id
    WHERE m.class_code=? AND m.grade=? AND m.subject=? AND m.revoked_at IS NULL AND UPPER(sc.student_account_id)=UPPER(?)`,[s.classCode,s.grade,s.subject,fresh.studentAccountId]);
   const own={studentRef:s.studentRef,classCode:s.classCode,grade:s.grade,subject:s.subject};
@@ -126,10 +128,11 @@ export function createLearningPlanRepository({queryDb,withTransaction}){
   const scored=results.filter(r=>r.obtained_marks!=null&&r.total_marks!=null&&Number.isFinite(Number(r.obtained_marks))&&Number.isFinite(Number(r.total_marks))&&Number(r.total_marks)>0&&Number(r.obtained_marks)>=0&&Number(r.obtained_marks)<=Number(r.total_marks));
   const total=scored.reduce((n,r)=>n+Number(r.total_marks),0),earned=scored.reduce((n,r)=>n+Number(r.obtained_marks),0);
   return {
+   asOfDate,
    activity:{windowDays:14,attendanceRecords:attendance.length,...counts,teacherRecordedTests:scored.length,aggregateTestPercent:total?Math.round(earned/total*10000)/100:null},
    resources:{notes:[...available].some(x=>['notes','pdf notes','formula sheet','pdf','document','study material','lecture guide'].includes(x)),lectures:[...available].some(x=>['video','lecture','recording'].includes(x)),reviewedPractice:practice.length>0,feedback:feedback.length>0},
    verifiedSloCodes:catalogue.map(r=>r.slo_code),
-   evidence:mapped.map(r=>({...own,distinctTestId:r.canonical_test_id,sloCode:r.slo_code,assessed:true,teacherReviewed:true,graded:true,authoritative:true,sloAttributionVerified:true,earnedPoints:r.obtained_marks,possiblePoints:r.total_marks,generated:r.material_origin==='teacher_reviewed_generated',generatedMaterialApproved:r.material_origin==='teacher_reviewed_generated'})),
+   evidence:mapped.map(r=>({...own,distinctTestId:r.canonical_test_id,completionDate:r.completion_date,completionDateVerified:true,sourceAssessmentId:String(r.source_assessment_id),sloCode:r.slo_code,assessed:true,teacherReviewed:true,graded:true,authoritative:true,sloAttributionVerified:true,earnedPoints:r.obtained_marks,possiblePoints:r.total_marks,generated:r.material_origin==='teacher_reviewed_generated',generatedMaterialApproved:r.material_origin==='teacher_reviewed_generated'})),
    attendance:attendance.map(r=>({...own,eventId:'attendance-'+r.id,status:String(r.status).toLowerCase(),verified:true})),
    results:results.map(r=>({...own,eventId:'assessment-'+r.id,earnedPoints:r.obtained_marks,possiblePoints:r.total_marks,verified:true,teacherReviewed:true})),gaps
   };

@@ -88,13 +88,29 @@ function points(v){
 }
 function masteryConfig(c=DEFAULT_MASTERY){
  if(!integer(c.minimumDistinctTests,10,100)||!integer(c.thresholdBasisPoints,1,9999)||c.comparison!=='strictly-greater')bad('Invalid mastery policy');
- return {...c};
+ return {...c,windowTests:c.minimumDistinctTests};
 }
 const sloKey=(s)=>typeof s==='string'&&/^\d{1,2}\.\d{1,2}\.\d{1,2}(?:\([a-z]\))?$/.test(s);
-export function summarizeMastery({scope,evidence=[],verifiedSloCodes=[],config=DEFAULT_MASTERY}){
+function validCompletionDate(s){
+ if(typeof s!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(s))return null;
+ const d=new Date(s+'T00:00:00Z');
+ if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==s)return null;
+ return s;
+}
+function evidenceDate(e){
+ // Teacher-recorded assessment date is a day, never fabricated completion time.
+ // Exact source row ID is only a stable tie-break, not proof of within-day order.
+ return e.completionDateVerified===true&&id(e.sourceAssessmentId)?validCompletionDate(e.completionDate):null;
+}
+const weightedPercent=(list)=>{
+ const total=list.reduce((a,e)=>a+e.possible,0n),earned=list.reduce((a,e)=>a+e.earned,0n);
+ return {total,earned,percent:total?Number((earned*10000n+total/2n)/total)/100:null};
+};
+export function summarizeMastery({scope,evidence=[],verifiedSloCodes=[],config=DEFAULT_MASTERY,asOfDate=new Date().toISOString().slice(0,10)}){
+ if(!validCompletionDate(asOfDate))bad('Invalid evidence as-of date');
  const s=normalizeScope(scope),policy=masteryConfig(config);
  if(!Array.isArray(verifiedSloCodes)||verifiedSloCodes.some(x=>!sloKey(x))||!Array.isArray(evidence))bad('Invalid evidence');
- const known=new Set(verifiedSloCodes),byTest=new Map(),quarantinedTests=new Set(),gaps=new Set();
+ const known=new Set(verifiedSloCodes),byTest=new Map(),quarantinedTests=new Set(),quarantinedSlo=new Set(),gaps=new Set();
  if(!known.size)gaps.add('No verified assessed SLO mapping available');
  for(const e of evidence){
   // Trust flags only after the server adapter establishes source/teacher provenance.
@@ -103,17 +119,35 @@ export function summarizeMastery({scope,evidence=[],verifiedSloCodes=[],config=D
   const earned=points(e.earnedPoints),possible=points(e.possiblePoints);
   if(!id(e.distinctTestId)||!known.has(e.sloCode)||e.assessed!==true||e.teacherReviewed!==true||e.graded!==true||e.authoritative!==true||e.sloAttributionVerified!==true||e.generated===true&&e.generatedMaterialApproved!==true||earned===null||possible===null||possible<=0n||earned>possible){gaps.add('Incomplete, unmapped or unreviewed assessment excluded');continue;}
   const k=e.sloCode+':'+e.distinctTestId;
+  const claimedDate=evidenceDate(e),completedDate=claimedDate&&claimedDate<=asOfDate?claimedDate:null;
+  const sourceId=completedDate?e.sourceAssessmentId:null;
   const old=byTest.get(k);
-  if(old&&(old.earned!==earned||old.possible!==possible)){quarantinedTests.add(k);gaps.add('Conflicting result for same distinct test excluded');continue;}
-  byTest.set(k,{sloCode:e.sloCode,earned,possible});
+  // Reposted canonical tests count once. Conflicting dates or marks are not
+  // resolved by selecting a convenient/latest attempt; teacher must reconcile.
+  if(old&&(old.earned!==earned||old.possible!==possible||old.completedDate!==completedDate)){
+   quarantinedTests.add(k);quarantinedSlo.add(e.sloCode);gaps.add('Conflicting result or date for same distinct test excluded');continue;
+  }
+  // Identical alias across source rows does not increase test count.
+  const stableId=old?.sourceId&&sourceId?[old.sourceId,sourceId].sort()[0]:sourceId;
+  byTest.set(k,{sloCode:e.sloCode,distinctTestId:e.distinctTestId,earned,possible,completedDate,sourceId:stableId});
  }
  const slo=[...known].sort().map(sloCode=>{
   const valid=[...byTest].filter(([k,e])=>!quarantinedTests.has(k)&&e.sloCode===sloCode).map(([,e])=>e);
-  const total=valid.reduce((a,e)=>a+e.possible,0n),earned=valid.reduce((a,e)=>a+e.earned,0n);
-  const enough=valid.length>=policy.minimumDistinctTests;
-  const mastered=enough&&total>0n&&earned*10000n>BigInt(policy.thresholdBasisPoints)*total;
-  const percent=total?Number((earned*10000n+total/2n)/total)/100:null;
-  return {sloCode,distinctTests:valid.length,aggregatePercent:percent,status:!enough?'insufficient_evidence':mastered?'mastered':'continue_practice'};
+  const historical=weightedPercent(valid);
+  // Missing/unverified time means a record could be in the latest ten; keep
+  // historical score but do not certify any selected rolling window.
+  const dated=valid.every(e=>Boolean(e.completedDate));
+  const ordered=dated?[...valid].sort((a,b)=>b.completedDate.localeCompare(a.completedDate)||b.sourceId.localeCompare(a.sourceId,'en',{numeric:true})||a.distinctTestId.localeCompare(b.distinctTestId)):[];
+  const n=policy.windowTests;
+  const boundaryAmbiguous=ordered.length>n&&ordered[n-1].completedDate===ordered[n].completedDate;
+  const windowStatus=quarantinedSlo.has(sloCode)?'conflicting_evidence':!dated?'missing_date':boundaryAmbiguous?'ambiguous_order':ordered.length<n?'insufficient_tests':'complete';
+  if(windowStatus==='conflicting_evidence')gaps.add('Conflicting canonical test results require teacher reconciliation before rolling mastery.');
+  if(windowStatus==='missing_date')gaps.add('Verified completion chronology is missing; rolling mastery is not calculated.');
+  if(windowStatus==='ambiguous_order')gaps.add('Same-day test dates straddle the rolling window; teacher must resolve the completion order.');
+  const window=['complete','insufficient_tests'].includes(windowStatus)?ordered.slice(0,n):null;
+  const recent=window?weightedPercent(window):null;
+  const mastered=windowStatus==='complete'&&recent.total>0n&&recent.earned*10000n>BigInt(policy.thresholdBasisPoints)*recent.total;
+  return {sloCode,distinctTests:valid.length,historicalAggregatePercent:historical.percent,windowDistinctTests:window?.length??null,aggregatePercent:recent?.percent??null,windowStatus,status:windowStatus!=='complete'?'insufficient_evidence':mastered?'mastered':'continue_practice'};
  });
  if(!slo.some(x=>x.distinctTests))gaps.add('No authoritative graded SLO results available');
  return {status:slo.some(x=>x.distinctTests)?'available':'insufficient_evidence',policy,slo,gaps:[...gaps]};

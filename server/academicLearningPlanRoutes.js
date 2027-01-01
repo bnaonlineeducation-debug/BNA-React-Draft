@@ -45,7 +45,7 @@ export function registerAcademicLearningPlan(app,{repository,enabled=()=>false})
  async function readView(s,actor,teacher=false){
   const state=await repository.readState(s,actor);
   const data=await repository.readAcademicEvidence(s,actor);
-  const progress=summarizeMastery({scope:s,verifiedSloCodes:data.verifiedSloCodes||[],evidence:data.evidence||[]});
+  const progress=summarizeMastery({scope:s,verifiedSloCodes:data.verifiedSloCodes||[],evidence:data.evidence||[],...(data.asOfDate?{asOfDate:data.asOfDate}:{})});
   if(data.activity)progress.activity=data.activity;
   progress.gaps=[...new Set([...progress.gaps,...(Array.isArray(data.gaps)?data.gaps:[])])];
   const prompt=state.optedOut?null:makeCheckIn({scope:s,attendance:data.attendance||[],results:data.results||[]});
@@ -68,7 +68,7 @@ export function registerAcademicLearningPlan(app,{repository,enabled=()=>false})
   const s=await getScope(actor,b.classCode);
   if(!s)return error(res,404,'Study plan unavailable for this class.');
   const current=await repository.readState(s,actor),data=await repository.readAcademicEvidence(s,actor);
-  const progress=summarizeMastery({scope:s,verifiedSloCodes:data.verifiedSloCodes||[],evidence:data.evidence||[]});
+  const progress=summarizeMastery({scope:s,verifiedSloCodes:data.verifiedSloCodes||[],evidence:data.evidence||[],...(data.asOfDate?{asOfDate:data.asOfDate}:{})});
   const focusSloCodes=progress.slo.filter(x=>x.status==='continue_practice').slice(0,3).map(x=>x.sloCode);
   const proposal=createProposal({scope:s,intake:b.intake,resources:data.resources||{},proposalNonce:randomUUID(),priorActiveVersion:current.active?.version||null,focusSloCodes});
   // Transaction verifies active session + membership/pilot, locks unique head,

@@ -15,6 +15,7 @@ function harness(){
   if(sql.startsWith('INSERT INTO academic_learning_plan_versions')){plans.set(p[0],JSON.parse(p[3]));return{affectedRows:1};}
   if(sql.startsWith('INSERT INTO academic_learning_plan_events')){if(failEvent)throw Error('Synthetic event failure');events.push(p);return{affectedRows:1};}
   if(sql.startsWith('UPDATE academic_learning_plan_heads SET pending_version=?,opted_out=0')){head.pending_version=p[0];head.opted_out=0;return{affectedRows:1};}
+  if(sql.startsWith('SELECT DATE_FORMAT(CURDATE()'))return [{as_of_date:'2026-12-31'}];
   if(sql.startsWith('SELECT s.id,r.status'))return [{id:120,status:'absent'},{id:121,status:'present'},{id:122,status:'excused'}];
   if(sql.startsWith('SELECT a.id,sc.obtained_marks'))return [{id:42,obtained_marks:'7',total_marks:'10'}];
   if(sql.startsWith('SELECT DISTINCT material_type'))return [{material_type:'PDF Notes'}];
