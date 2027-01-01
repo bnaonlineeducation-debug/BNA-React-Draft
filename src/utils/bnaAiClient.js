@@ -1,9 +1,9 @@
 import { BNA_KNOWLEDGE_MAP, buildSystemPrompt, getNormalizedRole } from '../data/bnaKnowledgeMap';
 import { getActiveSession } from './authSession';
 import { getSiteSettingsSync } from './bnaApi';
+import { formatSessionIdentity, getAiChatStorageKey } from './bnaAiIdentity';
+export { formatSessionIdentity } from './bnaAiIdentity';
 
-const STORAGE_KEY = 'bna_ai_chat_sessions_v1';
-const PUBLIC_STORAGE_KEY = 'bna_ai_public_chat_sessions_v2';
 export function isPublicAiPage(pathname = '/') {
   const path = String(pathname).split('?')[0];
   return !/^\/account\/(student|teacher|editorial|admin)(?:\/|$)/.test(path);
@@ -82,28 +82,6 @@ export function cleanMathText(rawText) {
   s = s.replace(/_/g, '');
 
   return s;
-}
-
-export function formatSessionIdentity(session) {
-  const role = getNormalizedRole(session);
-  if (role === 'guest') {
-    return { role: 'guest', label: 'Public information', shortBadge: 'Public', accountId: '' };
-  }
-  const roleLabel =
-    role === 'admin'
-      ? 'Admin'
-      : role === 'teacher'
-        ? 'Teacher'
-        : role === 'editor'
-          ? 'Editor'
-          : 'Student';
-  const accountId = session?.accountId || '';
-  return {
-    role,
-    label: accountId ? `${roleLabel} · ${accountId}` : roleLabel,
-    shortBadge: accountId ? `${roleLabel} (${accountId})` : roleLabel,
-    accountId,
-  };
 }
 
 export function getRoleQuickPrompts(session) {
@@ -217,13 +195,13 @@ export function createMessageId(prefix = 'm') {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
-export function createNewSession(pageName = 'Home', publicMode = true) {
+export function createNewSession(pageName = 'Home', publicMode = true, authSession = publicMode ? null : getActiveSession()) {
   const { siteSettings } = getSiteSettingsSync();
-  const active = publicMode ? null : getActiveSession();
+  const active = publicMode ? null : authSession;
   const identity = formatSessionIdentity(active);
   const welcomeText =
     identity.role !== 'guest'
-      ? `Hi${active?.name ? ` **${active.name}**` : ''}, I am **BNA AI** (signed in as **${identity.label}**). How can I assist with your AKUEB work today?`
+      ? `Hi${identity.displayName ? ` **${identity.displayName}**` : ''}, I am **BNA AI** (signed in as **${identity.shortBadge}**). How can I assist with your AKUEB work today?`
       : publicMode ? 'Assalamu alaikum! Welcome to **BNA AI**. How can I help?\n\nAsk me which programme suits you, fees, or how to apply. You can chat in English, Urdu or Roman Urdu.' : siteSettings?.ai_welcome_message || 'Please sign in to your BNA portal for account-specific support.';
 
   return {
@@ -241,9 +219,10 @@ export function createNewSession(pageName = 'Home', publicMode = true) {
   };
 }
 
-export function loadChatSessions(pageName = 'Home', publicMode = true) {
+export function loadChatSessions(pageName = 'Home', publicMode = true, authSession = publicMode ? null : getActiveSession()) {
+  const key = getAiChatStorageKey(publicMode, authSession);
   try {
-    const raw = localStorage.getItem(publicMode ? PUBLIC_STORAGE_KEY : STORAGE_KEY);
+    const raw = key && localStorage.getItem(key);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
@@ -253,14 +232,15 @@ export function loadChatSessions(pageName = 'Home', publicMode = true) {
   } catch {
     // Ignore storage read errors
   }
-  const initial = [createNewSession(pageName, publicMode)];
-  saveChatSessions(initial, publicMode);
+  const initial = [createNewSession(pageName, publicMode, authSession)];
+  saveChatSessions(initial, publicMode, authSession);
   return initial;
 }
 
-export function saveChatSessions(sessions, publicMode = true) {
+export function saveChatSessions(sessions, publicMode = true, authSession = publicMode ? null : getActiveSession()) {
+  const key = getAiChatStorageKey(publicMode, authSession);
   try {
-    localStorage.setItem(publicMode ? PUBLIC_STORAGE_KEY : STORAGE_KEY, JSON.stringify(sessions));
+    if (key) localStorage.setItem(key, JSON.stringify(sessions));
   } catch {
     // Ignore storage quota errors
   }
