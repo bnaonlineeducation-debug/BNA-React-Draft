@@ -39,3 +39,9 @@
  .bna-math-variable{font-style:italic}.bna-math-op{padding:0 .07em}
 }
 @media(max-width:560px){.bna-math-steps{gap:.45rem}.bna-math-step-note{font-size:.94rem}.bna-math-equation--block{padding:.45rem .1rem .6rem}}
+
+.bna-academic-chat-compact{padding:.35rem;max-width:100%;gap:.65rem;font-size:.9rem}
+.bna-academic-chat-compact .bna-academic-card{padding:.65rem;gap:.55rem}
+.bna-academic-chat-compact textarea{min-height:64px}
+.bna-academic-chat-compact .bna-academic-card h3{font-size:1rem}
+.bna-academic-chat-compact .bna-academic-option{padding:.5rem}
