@@ -18,6 +18,7 @@ import {
 import QuizCameraRecorder from '../BNAComponents/QuizCameraRecorder';
 import AcademicPractice, { Blocks } from '../BNAComponents/AcademicPractice';
 import StudentMentor from '../BNAComponents/StudentMentor';
+import AptitudeDailyMentor,{aptitudeRequest} from '../BNAComponents/AptitudeDailyMentor';
 import StudentPlanPanel from '../BNAComponents/StudentPlanPanel';
 import { MathText, WorkedAnswer } from '../BNAComponents/AcademicMath';
 import BnaFormattedMessage from '../BNAComponents/BnaFormattedMessage';
@@ -84,6 +85,8 @@ export default function StudentPortal() {
   const location=useLocation();
   const [session] = useState(() => getActiveSession());
   const [academicEnabled, setAcademicEnabled] = useState(false);
+  const [aptitudeScope,setAptitudeScope]=useState(null);
+  useEffect(()=>{let alive=true;const abort=new AbortController();if(session?.token&&session.role==='student')aptitudeRequest(session.token,'scope',undefined,abort.signal).then(d=>{if(alive)setAptitudeScope(d)}).catch(()=>{if(alive)setAptitudeScope({enabled:false,programs:[]})});return()=>{alive=false;abort.abort()}},[session?.token,session?.role]);
   useEffect(() => {
     let alive = true;
     if (session?.token) fetch('/api/student-practice/scope', {
@@ -103,9 +106,14 @@ export default function StudentPortal() {
     quizzes: [],
     quizAttempts: [],
   });
+  const [dashboardReady,setDashboardReady]=useState(false);
   const [selectedClassCode, setSelectedClassCode] = useState('all');
-  const [activeTab, setActiveTab] = useState(()=>new URLSearchParams(location.search).get('tab')==='mentor'?'mentor':'overview');
-  useEffect(()=>{if(new URLSearchParams(location.search).get('tab')==='mentor')setActiveTab('mentor')},[location.search]); // 'overview' | 'reports' | 'assignments' | 'quizzes' | 'attendance' | 'materials'
+  const [activeTab, setActiveTab] = useState(()=>{const tab=new URLSearchParams(location.search).get('tab');return ['mentor','aptitude'].includes(tab)?tab:'overview'});
+  const aptitudeEnabled=aptitudeScope?.enabled===true&&Array.isArray(aptitudeScope.programs)&&aptitudeScope.programs.some(p=>['ECAT','MDCAT'].includes(p.program)&&p.classes?.length);
+  const aptitudeClassCodes=new Set(aptitudeScope?.programs?.flatMap(p=>p.classes?.map(c=>c.classCode)||[])||[]);
+  const aptitudeOnly=aptitudeEnabled&&dashboardReady&&!dashboard.classes.some(c=>!aptitudeClassCodes.has(c.class_code)&&/^(?:grade\s*)?(?:9|10|11|12)$|^(?:h?ssc)[ -]?(?:i{1,2}|[12])$/i.test(String(c.grade||'').trim()));
+  useEffect(()=>{if(aptitudeOnly&&activeTab==='mentor')setActiveTab('aptitude')},[aptitudeOnly,activeTab]);
+  useEffect(()=>{const tab=new URLSearchParams(location.search).get('tab');if(['mentor','aptitude'].includes(tab))setActiveTab(tab)},[location.search]); // 'overview' | 'reports' | 'assignments' | 'quizzes' | 'attendance' | 'materials'
   const [reportFilter, setReportFilter] = useState('all'); // 'all' | 'test' | 'quiz' | 'assignment' | 'below80'
   const [toast, setToast] = useState('');
 
@@ -192,6 +200,7 @@ export default function StudentPortal() {
     let cancelled = false;
     fetchStudentDashboard(session.accountId).then((res) => {
       if (cancelled) return;
+      setDashboardReady(true);
       setDashboard({
         classes: res.classes || [],
         materials: res.materials || [],
@@ -687,6 +696,13 @@ export default function StudentPortal() {
     }
   }
 
+  function openAptitudeTask(task){
+    if(!task?.canOpen||!['quiz','assignment'].includes(task.type))return;
+    const source=(task.type==='quiz'?dashboard.quizzes:dashboard.assignments).find(x=>String(x.id)===String(task.sourceId)&&x.class_code===task.classCode);
+    if(!source){setToast('This task is not currently available in your portal. Refresh the plan and try again.');setTimeout(()=>setToast(''),3000);return;}
+    setSelectedClassCode(task.classCode);navigate('/account/student',{replace:true});
+    if(task.type==='quiz'){setActiveTab('quizzes');openQuizBriefing(source)}else{setActiveTab('assignments');setExpandedAsnId(source.id)}
+  }
   function closeQuizBriefing() {
     stopPreApprovedStream();
     setCameraPermStatus('idle');
@@ -837,7 +853,8 @@ export default function StudentPortal() {
       items: [
         { id: 'quizzes', label: 'Quizzes & Results', icon: 'fa-stopwatch', count: scopedQuizzes.length },
         { id: 'attendance', label: 'Attendance', icon: 'fa-calendar-check', count: `${stats.attPct}%` },
-        {id:'mentor',label:'BNA AI Mentor',icon:'fa-graduation-cap'},
+        ...(!aptitudeOnly?[{id:'mentor',label:'BNA AI Mentor',icon:'fa-graduation-cap'}]:[]),
+        ...(aptitudeEnabled?[{id:'aptitude',label:'Today’s Sprint',icon:'fa-calendar-day'}]:[]),
         ...(academicEnabled ? [{ id: 'academic', label: 'BNA AI Practice', icon: 'fa-brain' }] : []),
         { id: 'materials', label: 'Study Materials', icon: 'fa-book-open', count: scopedMaterials.length },
       ],
@@ -1098,7 +1115,8 @@ export default function StudentPortal() {
             { id: 'assignments', label: 'Assignments', count: scopedAssignments.length },
             { id: 'quizzes', label: 'Quizzes & Results', count: scopedQuizzes.length },
             { id: 'attendance', label: 'Attendance', count: `${stats.attPct}%` },
-            {id:'mentor',label:'BNA AI Mentor'},
+            ...(!aptitudeOnly?[{id:'mentor',label:'BNA AI Mentor'}]:[]),
+            ...(aptitudeEnabled?[{id:'aptitude',label:'Today’s Sprint'}]:[]),
             ...(academicEnabled ? [{ id: 'academic', label: 'BNA AI Practice' }] : []),
             { id: 'materials', label: 'Study Materials', count: scopedMaterials.length },
           ].map((tab) => (
@@ -1114,7 +1132,8 @@ export default function StudentPortal() {
           ))}
         </nav>
 
-        {activeTab === 'mentor' && <StudentMentor key={session?.token} session={session} MathText={MathText} Blocks={Blocks} WorkedAnswer={WorkedAnswer} FormattedReply={BnaFormattedMessage} planPanel={props=><StudentPlanPanel {...props}/>} onExit={()=>{setActiveTab('overview');navigate('/account/student',{replace:true})}} shortcuts={[...(scopedMaterials.length?[{label:'Study materials',onClick:()=>{setActiveTab('materials');navigate('/account/student',{replace:true})}}]:[]),...(scopedQuizzes.length?[{label:'Quizzes & results',onClick:()=>{setActiveTab('quizzes');navigate('/account/student',{replace:true})}}]:[]),...(scopedAssignments.length?[{label:'Assignments',onClick:()=>{setActiveTab('assignments');navigate('/account/student',{replace:true})}}]:[])]}/>}
+        {activeTab === 'aptitude' && <AptitudeDailyMentor key={session?.token} session={session} scope={aptitudeScope||{enabled:false,programs:[]}} openTask={openAptitudeTask} onExit={()=>{setActiveTab('overview');navigate('/account/student',{replace:true})}}/>}
+        {activeTab === 'mentor' && !aptitudeOnly && <StudentMentor key={session?.token} session={session} MathText={MathText} Blocks={Blocks} WorkedAnswer={WorkedAnswer} FormattedReply={BnaFormattedMessage} planPanel={props=><StudentPlanPanel {...props}/>} onExit={()=>{setActiveTab('overview');navigate('/account/student',{replace:true})}} shortcuts={[...(scopedMaterials.length?[{label:'Study materials',onClick:()=>{setActiveTab('materials');navigate('/account/student',{replace:true})}}]:[]),...(scopedQuizzes.length?[{label:'Quizzes & results',onClick:()=>{setActiveTab('quizzes');navigate('/account/student',{replace:true})}}]:[]),...(scopedAssignments.length?[{label:'Assignments',onClick:()=>{setActiveTab('assignments');navigate('/account/student',{replace:true})}}]:[])]}/>}
         {activeTab === 'academic' && academicEnabled && <AcademicPractice key={session?.token} session={session} />}
 
         {/* 1. OVERVIEW */}

@@ -29,6 +29,7 @@ import AcademicReview from '../BNAComponents/AcademicReview';
 import TeacherLearningPlanReview from '../BNAComponents/TeacherLearningPlanReview';
 import TeacherTutorConsent from '../BNAComponents/TeacherTutorConsent';
 import TeacherGeneratedPractice from '../BNAComponents/TeacherGeneratedPractice';
+import TeacherAptitudePlanner,{teacherAptitudeRequest} from '../BNAComponents/TeacherAptitudePlanner';
 
 function formatDayName(dateStr) {
   const d = new Date(`${String(dateStr).slice(0, 10)}T00:00:00`);
@@ -70,6 +71,9 @@ export default function TeacherPortal() {
   const navigate = useNavigate();
   const [session] = useState(() => getActiveSession());
   const [academicReviewEnabled, setAcademicReviewEnabled] = useState(false);
+  const [aptitudeTeacherScope,setAptitudeTeacherScope]=useState(null);
+  useEffect(()=>{let alive=true;const abort=new AbortController();if(session?.token&&session.role==='teacher')teacherAptitudeRequest(session.token,'scope',undefined,abort.signal).then(d=>{if(alive)setAptitudeTeacherScope(d)}).catch(()=>{if(alive)setAptitudeTeacherScope({enabled:false,classes:[]})});return()=>{alive=false;abort.abort()}},[session?.token,session?.role]);
+  const aptitudePlannerEnabled=aptitudeTeacherScope?.enabled===true&&aptitudeTeacherScope.classes?.some(c=>['ECAT','MDCAT'].includes(c.program));
   useEffect(() => {
     let alive = true;
     if (session?.token) fetch('/api/teacher-academic/scope', {
@@ -810,6 +814,7 @@ export default function TeacherPortal() {
         {id:'learning-plan-review',label:'Learning Plan Review',icon:'fa-clipboard-check'},
         {id:'tutor-consent-review',label:'AI Consent Review',icon:'fa-shield-halved'},
         {id:'generated-practice',label:'Fresh Practice Lab',icon:'fa-flask'},
+        ...(aptitudePlannerEnabled?[{id:'aptitude-planner',label:'Vanguard Day Planner',icon:'fa-calendar-day'}]:[]),
         { id: 'quizzes', label: 'Quizzes & Results', icon: 'fa-stopwatch', count: classQuizzes.length },
         { id: 'attendance', label: 'Attendance', icon: 'fa-calendar-check', count: classRoster.length },
         { id: 'history', label: 'History & Marks', icon: 'fa-chart-line', count: classMarks.length },
@@ -1094,6 +1099,7 @@ export default function TeacherPortal() {
                 {id:'learning-plan-review',label:'Learning Plan Review',count:''},
                 {id:'tutor-consent-review',label:'AI Consent Review',count:''},
                 {id:'generated-practice',label:'Fresh Practice Lab',count:''},
+                ...(aptitudePlannerEnabled?[{id:'aptitude-planner',label:'Vanguard Day Planner',count:''}]:[]),
                 { id: 'quizzes', label: 'Quizzes & Results', count: classQuizzes.length },
                 { id: 'attendance', label: 'Attendance', count: classRoster.length },
                 { id: 'history', label: 'History & Marks', count: classMarks.length },
@@ -1113,6 +1119,7 @@ export default function TeacherPortal() {
             </nav>
 
             {activeTab === 'academic-review' && academicReviewEnabled && <AcademicReview session={session} />}
+            {activeTab === 'aptitude-planner' && <TeacherAptitudePlanner key={session?.token+':'+(activeClass?.class_code||'')} session={session} scope={aptitudeTeacherScope} classCode={activeClass?.class_code} classTitle={activeClass?.title||activeClass?.subject}/>}
             {activeTab === 'generated-practice' && <TeacherGeneratedPractice key={session?.token+':'+(activeClass?.class_code||'')} session={session} classCode={activeClass?.class_code} classTitle={activeClass?.title||activeClass?.subject}/>}
             {activeTab === 'tutor-consent-review' && <TeacherTutorConsent key={session?.token+':'+(activeClass?.class_code||'')} session={session} classCode={activeClass?.class_code} classTitle={activeClass?.title||activeClass?.subject} roster={classRoster}/>}
             {activeTab === 'learning-plan-review' && <TeacherLearningPlanReview key={session?.token+':'+(activeClass?.class_code||'')} session={session} classCode={activeClass?.class_code} classTitle={activeClass?.title||activeClass?.subject} roster={classRoster}/>}
