@@ -1,5 +1,5 @@
 import { FAQ } from './bnaPublicFaqData.js';
-import { conversionIntent, benignConversion, isConsultIntent, getAdmissionConsultation } from './bnaPublicAdmissions.js';
+import { conversionIntent, benignConversion, isConsultIntent, getAdmissionConsultation, programmeOf, entranceProgrammes, SHORT_VALUE_REACTION } from './bnaPublicAdmissions.js';
 
 const ENROLL = 'https://www.bnaeducation.org/enrollment';
 const CATALOG = 'https://www.bnaeducation.org/blueprints';
@@ -167,7 +167,7 @@ export function mustUsePublicMode(verifiedUser,pathname) {
 // product slots from the visitor's prior turns, never from claimed roles or
 // assistant messages supplied by the client.
 const TOPIC = {
- consult_fit:'consultation',consult_privacy:'consultation',consult_value:'consultation',consult_time:'consultation',consult_trust:'consultation',consult_ai:'consultation',
+ consult_value_low:'consultation',consult_fit:'consultation',consult_privacy:'consultation',consult_value:'consultation',consult_time:'consultation',consult_trust:'consultation',consult_ai:'consultation',
  about:'bna', positioning:'bna', programs:'bna', subjects:'school', regular_fees:'school',
  discount:'school', sprint:'sprint', sprint_fee:'sprint', sprint_benefits:'sprint',
  ecat_mdcat:'aptitude', aptitude_eligibility:'aptitude', sat_fee:'sat', sat_duration:'sat', sat_eligibility:'sat',
@@ -241,6 +241,14 @@ async function getCanonicalPublicBnaReply({messages,queryDb,now=new Date()}) {
  }
  const current=contextualize(q,classify(q),state);
  let {intent}=current;
+ const history=recent.slice(0,-1).map(m=>simple(m.content));
+ const selectedProgramme=programmeOf(history,q);
+ const scopedAptitude=['ecat','mdcat','sat'].includes(selectedProgramme)&&['aptitude','sat','consultation'].includes(state.topic);
+ if(intent!=='private'&&intent!=='academic_request'&&intent!=='payments'&&scopedAptitude&&SHORT_VALUE_REACTION.test(q))intent='consult_value_low';
+ if(intent==='admission'&&scopedAptitude)intent='consult_aptitude_register';
+ const mentionedEntrance=entranceProgrammes(q);
+ if((intent==='ecat_mdcat'||intent==='sat_fee'||intent==='consult_fit')&&mentionedEntrance.length>1&&mentionedEntrance.includes('sat'))intent='consult_aptitude_compare';
+ if(intent==='regular_fees'&&scopedAptitude&&!current.grade&&!IS_SCHOOL.test(q))intent=selectedProgramme==='sat'?'sat_fee':'ecat_mdcat';
  // A voluntarily introduced first name can be recalled inside this conversation
  // only. Do not infer identity from account data or other chats.
  const nameMatch=text=>{const m=String(text||'').trim().match(/^(?:my name is|mera naam|merā nām|میرا نام)\s+([\p{L}][\p{L}’-]{1,24})(?:\s+(?:hai|ہے))?[.! ]*$/iu);return m?.[1]||null;};
@@ -285,6 +293,11 @@ async function getCanonicalPublicBnaReply({messages,queryDb,now=new Date()}) {
      return reply(`I cannot confirm a unique available Grade ${g[0]} ${subject} Blueprint right now. Please check the live catalogue: ${CATALOG} or contact ${CONTACT}.`,intent);
    }catch{return reply(`The live catalogue price could not be verified. Please check ${CATALOG} or contact ${CONTACT}. I won't quote an outdated price.`,intent);}
  }
+ if(intent==='ecat_mdcat'||intent==='sat_fee'){
+   const programme=selectedProgramme;
+   if(programme==='ecat'||programme==='mdcat'||programme==='sat')return {...reply(getAdmissionConsultation({q,history,grade:current.grade,subject:current.subject,intent:'consult_aptitude_info',nowDate:dateInKarachi(now)}),intent),verifiedAptitude:true};
+   if(intent==='ecat_mdcat')return {...reply(answer(intent,q),intent),verifiedAptitude:true};
+ }
  if(intent==='regular_fees'&&current.grade){
    const price=current.grade[0]<=10?'3,000':'4,000';
    return reply(IS_ROMAN.test(q)?`Grade ${current.grade[0]} ki regular tuition fee Rs. ${price} per subject per month hai. Academic record dekh kar BNA team discount decide karti hai.`:`Grade ${current.grade[0]} ${current.subject?current.subject+' ':''}regular tuition: PKR ${price} per subject per month. The BNA team may offer discounts after reviewing your academic record.`,intent);
@@ -323,7 +336,7 @@ function urduFallback(canonical, q) {
 export async function getPublicBnaReply(opts) {
  const result=await getCanonicalPublicBnaReply(opts);
  const q=simple(opts.messages?.filter(m=>m.role==='user').at(-1)?.content);
- const localized=prefersUrdu(q)?urduFallback(result,q):result;
+ const localized=prefersUrdu(q)&&!result.verifiedAptitude?urduFallback(result,q):result;
  return {...localized,reply:directAnswer(localized.reply,q,opts.messages)};
 }
 
@@ -377,7 +390,7 @@ export async function getPublicAiReply({messages,queryDb,now=new Date(),generate
  const canonical=await getPublicBnaReply({messages,queryDb,now});
  const q=simple(messages?.filter(m=>m.role==='user').at(-1)?.content);
  // Keep privacy, academic refusals, and self-introduced names/recall fully local.
- if(isConsultIntent(canonical.intent)||EXPLICIT_SALAAM.test(q)||['private','academic_request','recall','sprint_expired','payments'].includes(canonical.intent)||/^(?:my name is|mera naam|میرا نام)\s/i.test(q))return {...canonical,provider:'verified-local'};
+ if(canonical.verifiedAptitude||isConsultIntent(canonical.intent)||EXPLICIT_SALAAM.test(q)||['private','academic_request','recall','sprint_expired','payments'].includes(canonical.intent)||/^(?:my name is|mera naam|میرا نام)\s/i.test(q))return {...canonical,provider:'verified-local'};
  if(typeof generate!=='function')return {...canonical,provider:'faq-fallback'};
  const facts={current:canonical.reply,...FAQ};
  // A model must not resurrect an expired campaign from a static fact.
