@@ -227,12 +227,14 @@ const RECALL=/^(?:(?:what|which) (?:did i|was i|were we|did we) (?:ask(?: you)?|
 const THANKS=/^(?:(?:amazing|great|nice|awesome)[!, .]+(?:thanks|thank you)|thanks(?: a lot| so much| for the (?:info|information|help))?|thank you(?: so much| for the (?:info|information|help))?|shukriya|shukria|jazakallah|jazak allah|bohat shukriya|شکریہ|بہت شکریہ)[!,.۔ ]*$/i;
 const POSITIVE=/^(?:[👏🔥👍🎉💯😍]|amazing|nice(?: one)?|great(?: work)?|awesome|excellent|wow|wonderful|fantastic|impressive|brilliant|cool|love (?:it|that)|sounds (?:great|good|nice)|good(?: one)?|thats (?:great|nice|good|amazing)|zabardast|behtareen|bahut acha|bohat acha|bht acha|khoob|wah|wah wah|زبردست|واہ|بہترین|بہت اچھا|عمدہ)(?:[!,.؟۔ ]|[👏🔥👍🎉💯😍])*$/iu;
 const NEUTRAL=/^(?:ok(?:ay)?|alright|all right|got it|i see|understood|sure|yes|no|haan|han|jee|ji|acha|achha|theek(?: hai)?|thik(?: hai)?|samajh (?:gaya|gayi|aaya|agaya)|sahi(?: hai)?|چلیں|ٹھیک ہے|اچھا|جی|سمجھ گیا|سمجھ گئی|ہاں)(?:[!,.۔ ]|[👍👌])*$/iu;
-const CLOSURE=/^(?:bye|goodbye|see you|thats all|thats it|no thanks|not now|later(?: then)?|maybe later|i will think about it|i need to think|abhi nahi|baad mein|baad mai|phir baat|allah hafiz|khuda hafiz|اللہ حافظ|ابھی نہیں|بعد میں|پھر بات کریں گے)[!,.۔ ]*$/i;
-const CONFUSION=/^(?:i (?:am|m) confused|confused|i (?:do not|dont) understand|i didnt get (?:it|that)|not clear|unclear|what do you mean|what does that mean|this is confusing|samajh nahi (?:aaya|aya|ayi|aayi|araha|aa raha|aa rahi)|samaj nahi (?:aya|ayi|araha)|mujhe samajh nahi aaya|yeh kya matlab|matlab kya|kya matlab|confusing hai|سمجھ نہیں آیا|سمجھ نہیں آئی|کیا مطلب|واضح نہیں)[?!.؟۔ ]*$/i;
+// Whole-turn closure only: a negation inside a new question is not closure.
+const CLOSURE=/^(?:(?:okay|ok|alright|theek hai|thik hai|achha|acha)[!, .]+)?(?:bye|goodbye|see you|thats all|thats it|no thanks|no thank you|no more(?: questions)?|nothing(?: else| more)?|nothing for now|not now|not right now|not interested|later(?: then)?|maybe later|i will think about it|i need to think|im done|i am done|never mind|nevermind|leave it|forget it|stop(?: replying| asking| now)?|enough|no need|abhi nahi|abhi nahin|baad mein|baad mai|phir baat|kuch (?:nahi+n?|naheen|ni|nai|na|nahy)|kch (?:nahi|ni|nai)|koi baat nahi|aur kuch nahi|bas(?: karo| krdo| itna hi)?|bus(?: karo)?|chhor(?:o| do)|chor(?:o| do)|choro|chhoro|rehne do|rehne dein|rehnay do|rehne den|rehnai do|zaroorat nahi|shukriya nahi|allah hafiz|khuda hafiz|اللہ حافظ|ابھی نہیں|بعد میں|پھر بات کریں گے|کچھ نہیں|کچھ اور نہیں|نہیں شکریہ|نہیں، شکریہ|بس|رہنے دیں|چھوڑ دیں|ضرورت نہیں)(?:[!,.؟۔ ]|[👍👌])*$/iu;
+const EXASPERATION=/^(?:aray|arey|arrey|arre|are|uff|ugh|oh (?:come on|man)|come on|ارے|اوہ|اف)[!,.؟۔ ]*$/iu;
+const CONFUSION=/^(?:i (?:am|m) confused|confused|i (?:do not|dont) understand|i didnt get (?:it|that)|i understand nothing|nothing makes sense|kuch (?:bhi )?nah(?:i|in|een) samajh (?:aa raha|araha|aa rahi|aa raha hai|aaya|aya|ayi|aayi|aata)|kuch samajh nahi (?:aa raha|araha|aaya|aya|ayi|aayi)|کچھ سمجھ نہیں آ رہا|کچھ نہیں سمجھ آ رہا|not clear|unclear|what do you mean|what does that mean|this is confusing|samajh nahi (?:aaya|aya|ayi|aayi|araha|aa raha|aa rahi)|samaj nahi (?:aya|ayi|araha)|mujhe samajh nahi aaya|yeh kya matlab|matlab kya|kya matlab|confusing hai|سمجھ نہیں آیا|سمجھ نہیں آئی|کیا مطلب|واضح نہیں)[?!.؟۔ ]*$/i;
 const FRUSTRATION=/^(?:this is (?:bad|wrong|useless|frustrating)|thats wrong|wrong|not helpful|not useful|you (?:arent|are not) answering|you didnt answer|not what i asked|kya yaar|yaar|ghalat|galat|yeh (?:ghalat|galat) hai|samjh nahi rahe|بیکار|غلط|یہ غلط ہے|میرا جواب نہیں ملا)[?!.؟۔ ]*$/i;
 const MORE_CONTEXT=/^(?:what else|anything else|more|and|aur|aur kya|aur batao|phir|then|next|what next|what should i do next|aur kia|aur bataein|اور|اور کیا|اب کیا)[?!.؟۔ ]*$/i;
 const JOIN_ACTION=/\b(?:how (?:do|can|would) i (?:join|register|enrol|enroll|apply)|how to (?:join|register|enrol|enroll|apply)|join (?:kaise|kesay)|kaise (?:join|register|enrol|enroll|apply)|admission (?:kaise|kesay)|admission (?:ka|ki) tareeqa|registration (?:kaise|kesay))\b|داخلہ کیسے|شامل کیسے/i;
-const socialKind=q=>THANKS.test(q)?'thanks':CLOSURE.test(q)?'social_close':POSITIVE.test(q)?'social_positive':NEUTRAL.test(q)?'social_neutral':CONFUSION.test(q)?'social_confusion':FRUSTRATION.test(q)?'social_frustration':null;
+const socialKind=q=>THANKS.test(q)?'thanks':CLOSURE.test(q)?'social_close':POSITIVE.test(q)?'social_positive':NEUTRAL.test(q)?'social_neutral':CONFUSION.test(q)?'social_confusion':FRUSTRATION.test(q)?'social_frustration':EXASPERATION.test(q)?'social_exasperated':null;
 function contextualSocial(q,history,state,programme,intent){
  const recent=history.filter(x=>!socialKind(x)); const prior=recent.at(-1)||'';
  const currentLang=language(q);const lang=currentLang==='en'&&q.split(/\s+/).length<=3&&language(prior)!=='en'?language(prior):currentLang;
@@ -240,7 +242,14 @@ function contextualSocial(q,history,state,programme,intent){
  const label=['aptitude','sat','consultation'].includes(state.topic)&&['ecat','mdcat','sat'].includes(programme)?programme.toUpperCase():state.topic==='sprint'?'Final Sprint':state.topic==='blueprint'?'Blueprints':state.topic==='school'?'school tuition':state.topic==='portal'?'student portal':state.topic==='papers'?'past papers':null;
  const labelRo=label==='school tuition'?'school tuition':label==='student portal'?'student portal':label==='past papers'?'past papers':label;
  if(intent==='thanks')return say('You’re welcome!','Khushi hui!','خوش رہیں!');
- if(intent==='social_close')return say('Of course. Take your time; I’m here whenever you need me.','Bilkul, araam se sochiye. Jab zaroorat ho, yahin hoon.','ضرور، اطمینان سے سوچیں۔ جب ضرورت ہو پوچھ لیجیے۔');
+ if(intent==='social_close'){
+   const lastSubstantive=history.findLastIndex(x=>!socialKind(x));
+   const repeated=history.slice(lastSubstantive+1).some(x=>CLOSURE.test(x)||EXASPERATION.test(x));
+   const closeLang=currentLang==='ur'?'ur':/\b(?:kuch|kch|nahi|nahin|nai|bas|bus|choro|chhoro|chor|chhor|rehne|rehnay|rehnai|baad|phir|zaroorat|allah hafiz|khuda hafiz|theek|thik|acha|achha)\b/i.test(q)?'ro':lang;
+   if(repeated)return closeLang==='ur'?'ٹھیک ہے۔':'Okay.';
+   return closeLang==='ur'?'ٹھیک ہے! جب بھی آپ کو بی این اے سے متعلق کسی مدد کی ضرورت ہو، میں دستیاب ہوں۔':closeLang==='ro'?'Theek hai! Jab bhi aapko BNA se related kisi madad ki zaroorat ho, main available hoon.':'Okay! I’m here whenever you need any help with BNA.';
+ }
+ if(intent==='social_exasperated')return say('Sorry.','Sorry.','معذرت۔');
  if(intent==='social_neutral')return say('Got it.','Theek hai.','ٹھیک ہے۔');
  if(intent==='social_positive'){
    const recentSocial=history.slice(-1).some(socialKind);
@@ -323,7 +332,7 @@ async function getCanonicalPublicBnaReply({messages,queryDb,now=new Date()}) {
  const history=recent.slice(0,-1).map(m=>simple(m.content));
  const selectedProgramme=programmeOf(history,q);
  const scopedAptitude=['ecat','mdcat','sat'].includes(selectedProgramme)&&(['aptitude','sat','consultation'].includes(state.topic)||['schedule','help','portal','admission'].includes(state.topic)&&['ecat','mdcat','sat'].includes(state.programme));
- if(intent!=='private'&&intent!=='academic_request'&&intent!=='payments'&&scopedAptitude&&SHORT_VALUE_REACTION.test(q))intent='consult_value_low';
+ if(intent!=='private'&&intent!=='academic_request'&&intent!=='payments'&&scopedAptitude&&!socialKind(q)&&SHORT_VALUE_REACTION.test(q))intent='consult_value_low';
  if((intent==='admission'||JOIN_ACTION.test(q))&&scopedAptitude&&!['private','academic_request','payments'].includes(intent))intent='consult_aptitude_register';
  if(MORE_CONTEXT.test(q)&&state.topic&&!['private','academic_request','payments'].includes(intent))intent='context_next';
  const mentionedEntrance=entranceProgrammes(q);
