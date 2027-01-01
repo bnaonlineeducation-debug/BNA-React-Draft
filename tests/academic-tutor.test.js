@@ -9,7 +9,7 @@ const gated=(r)=>r.academic_review==='verified'&&r.presentation_review==='verifi
 function harness({enabled=true,safetyReady=true,dataPolicyReady=true,minorPrivacyReady=true,consentAssigned=true,consent=true,disclosure=true,monthlyBudget=5000000,dailyLimit=10}={}){
  const sessions=new Map([['student-a',{id:1,account_id:'PRIVATE-ID-ONE',role:'student'}],['student-b',{id:2,account_id:'PRIVATE-ID-TWO',role:'student'}],['teacher',{id:3,account_id:'PRIVATE-TEACHER',role:'teacher'}],['other-grade',{id:4,account_id:'OTHER',role:'student'}]]);
  const scopes=new Map([['PRIVATE-ID-ONE',[{class_code:'CLASS9M',grade:'SSC I',subject:'Mathematics'}]],['PRIVATE-ID-TWO',[{class_code:'CLASS9M',grade:'SSC I',subject:'Mathematics'}]],['OTHER',[{class_code:'CLASS10',grade:'SSC II',subject:'Mathematics'}]]]);
- const cs=new Map([1,2].map(u=>[u,{age_band:'13-17',guardian_evidence_sha256:'f'.repeat(64),guardian_verified_at:new Date(Date.now()-1000),disclosure_version:disclosure?DISCLOSURE_VERSION:null,disclosure_ack_at:disclosure?new Date():null}]));if(!consent)cs.clear();
+ const cs=new Map([1,2].map(u=>[u,{consent_version:'b'.repeat(64),age_band:'13-17',guardian_evidence_sha256:'f'.repeat(64),guardian_verified_at:new Date(Date.now()-1000),disclosure_version:disclosure?DISCLOSURE_VERSION:null,disclosure_ack_at:disclosure?new Date():null}]));if(!consent)cs.clear();
  const items=[make(),make({item_id:'SYNTH-HOLD',stem:'Hidden held item',academic_review:'held'}),make({item_id:'SYNTH-WRONG',stem:'Hidden other grade',grade:10}),make({item_id:'SYNTH-CRQ',stem:'Synthetic written item',kind:'crq',options_json:[],answer_json:{solution:'Synthetic exact worked solution.'}})];
  const locks=new Map(),conv=new Map(),turns=[],daily=new Map(),monthly=new Map(),attempts=new Map(),events=[],calls=[];let pl=plan(),allowModeration=true,providerError=false,providerReady=true,revokeDuringPlan=false,tw=Promise.resolve();
  const provider={get configured(){return providerReady},async moderate(text){calls.push({moderate:text});return allowModeration;},async plan(x){calls.push({plan:structuredClone(x)});if(revokeDuringPlan)cs.delete(1);if(providerError)throw Error('provider private error must never leak');return pl;}};
@@ -33,6 +33,7 @@ function harness({enabled=true,safetyReady=true,dataPolicyReady=true,minorPrivac
   if(sql.startsWith('DELETE FROM academic_tutor_turns')){for(let i=turns.length-1;i>=0;i--)if(turns[i].conversation_id===p[0])turns.splice(i,1);return{affectedRows:1};}
   if(sql.startsWith('SELECT role,text'))return turns.filter(r=>r.conversation_id===p[0]).slice().reverse().slice(0,sql.includes('LIMIT 10')&&!sql.includes('LIMIT 100')?10:100);
   if(sql.startsWith('INSERT INTO academic_tutor_turns')){turns.push({conversation_id:p[0],role:p[1],text:p[2],created_at:new Date().toISOString()},{conversation_id:p[3],role:p[4],text:p[5],created_at:new Date().toISOString()});return{affectedRows:2};}
+  if(sql.startsWith('INSERT INTO academic_tutor_consent_events'))return {affectedRows:1};
   if(sql.startsWith('INSERT INTO academic_tutor_safety_events')){events.push([p[0],p[1]]);return{affectedRows:1};}
   if(sql.startsWith('INSERT IGNORE INTO academic_tutor_daily_usage')){const k=p.join('/');if(!daily.has(k))daily.set(k,0);return{affectedRows:1};}
   if(sql.startsWith('SELECT turns FROM academic_tutor_daily_usage'))return[{turns:daily.get(p.join('/'))}];
