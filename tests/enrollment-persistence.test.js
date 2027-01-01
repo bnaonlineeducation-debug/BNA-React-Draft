@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
+import { test } from 'node:test';
+import express from 'express';
+import { createEnrollmentSubmissionHandler } from '../server/enrollmentRoute.js';
+import { ENROLLMENT_FRESH_COLUMNS, ENROLLMENT_LEGACY_COLUMNS } from '../server/enrollmentDetails.js';
+import { normalizeEnrollmentRow } from '../server/dbMappers.js';
+import { enrollmentRowToPdfRecord, createEnrollmentPdfDoc } from '../src/utils/generateEnrollmentPdf.js';
+const p = {fullName:'Synthetic Student ONLY',fatherGuardianName:'Synthetic Guardian',dob:'2009-05-19',gender:'Female',currentClass:'ECAT',schoolCollege:'Synthetic School',board:'Federal Board (FBISE)',sscResult:'91%',hsscResult:'88%',program:'pre-engineering',selectedSubjects:['Mathematics','Physics'],heardAbout:'Synthetic referral',studentPhone:'00000000001',parentPhone:'00000000002',email:'not-a-real-enrollment@example.invalid',contactCity:'Karachi',preferredContact:'WhatsApp',residentialAddress:'Example address, NOT a real person',areaTown:'Synthetic Town',addressCity:'Synthetic City',guardianName:'Synthetic Named Guardian',guardianRelationship:'Mother',guardianOccupation:'Synthetic profession',guardianContact:'00000000003',goals:['Improve concepts','Prepare exams'],docResultName:'synthetic-result.pdf',docIdName:'synthetic-id.pdf',photoName:'synthetic-photo.png',photoDataUrl:'data:image/png;base64,TESTONLY',declared:true,untrustedExtraSecret:'DO_NOT_STORE'};
+function harness(schema, withMigration=true){
+ const cols=[...(schema==='fresh'?ENROLLMENT_FRESH_COLUMNS:ENROLLMENT_LEGACY_COLUMNS)].filter(c=>withMigration||c!=='enrollment_details_json');let records=[],emails=0,photos=0,logs=[];
+ async function queryDb(sql,params=[]){
+  if(sql==='SHOW COLUMNS FROM enrollments')return cols.map(Field=>({Field}));
+  if(/^INSERT INTO enrollments/.test(sql)){
+   const fields=sql.match(/\(([^)]+)\)\s*VALUES/s)[1].split(',').map(s=>s.trim());
+   assert.equal(fields.length-1,params.length);assert.equal((sql.match(/\?/g)||[]).length,params.length);for (const f of fields)assert.ok(cols.includes(f),f);
+   records.push({id:1,...Object.fromEntries(fields.map((f,i)=>[f,f==='status'?'pending':params[i]])),created_at:'2026-12-31T12:00:00Z'});return{insertId:1};
+  }throw new Error('unexpected synthetic query');
+ }
+ const app=express();app.use(express.json());app.post('/api/enrollments',createEnrollmentSubmissionHandler({hasDb:()=>true,queryDb,detectEnrollmentsSchema:async()=>schema,saveProtectedAttachmentFromDataUrl:async()=>{photos++;return {saved:true,url:'/api/admin/files/enr-photo-synthetic.png'}},sendEnrollmentReceivedEmail:async()=>{emails++;return{sent:true}},normalizeOrigin:()=>'',appUrl:'http://localhost',resetSchemaCache:()=>{},getSafeDbErrorCode:()=> 'UNKNOWN',safeDbErrorCodes:new Set(),logger:{error:(...a)=>logs.push(a)}}));
+ // Synthetic readback only, uses same production admin normalization; this is not live auth/DB.
+ app.get('/api/admin/overview',(_req,res)=>res.json({enrollments:records.map(normalizeEnrollmentRow)}));
+ return{app,counts:()=>({records,emails,photos,logs})};
+}
+async function withServer(h,fn){const server=h.app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));try{await fn(`http://127.0.0.1:${server.address().port}`)}finally{await new Promise(r=>server.close(r))}}
+async function post(url,payload){return fetch(url+'/api/enrollments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})}
+for(const schema of ['fresh','legacy'])test(`${schema}: real mounted POST -> synthetic DB -> admin mapper -> actual PDF`,async()=>{
+ const h=harness(schema);await withServer(h,async url=>{const res=await post(url,p);assert.equal(res.status,201);assert.equal((await res.json()).status,'pending');const counts=h.counts();assert.equal(counts.records.length,1);assert.equal(counts.emails,1);assert.equal(counts.photos,1);assert.equal(counts.logs.length,0);const raw=counts.records[0];assert.ok(raw.enrollment_details_json);assert.ok(!raw.enrollment_details_json.includes('TESTONLY'));assert.ok(!raw.enrollment_details_json.includes('DO_NOT_STORE'));
+ const get=await fetch(url+'/api/admin/overview');const enr=(await get.json()).enrollments[0];assert.ok(!Object.hasOwn(enr,'enrollment_details_json'));const rec=enrollmentRowToPdfRecord(enr);const d=rec.data;assert.equal(d.dob,p.dob);assert.equal(d.gender,'female');assert.equal(d.board,p.board);assert.equal(d.residentialAddress,p.residentialAddress);assert.equal(d.areaTown,p.areaTown);assert.equal(d.addressCity,p.addressCity);assert.equal(d.guardianName,p.guardianName);assert.equal(d.parentPhone,p.parentPhone);assert.equal(d.guardianContact,p.guardianContact);assert.equal(d.contactCity,p.contactCity);assert.equal(d.preferredContact,'whatsapp');assert.equal(d.sscResult,p.sscResult);assert.equal(d.hsscResult,p.hsscResult);assert.deepEqual(d.selectedSubjects,p.selectedSubjects);assert.deepEqual(d.goals,p.goals);assert.equal(d.declared,true);assert.ok(d.docResultName.includes('name only'));assert.ok(d.docIdName.includes('name only'));assert.equal(enr.student_photo_url,'/api/admin/files/enr-photo-synthetic.png');const {doc}=createEnrollmentPdfDoc(rec); const pdf=Buffer.from(doc.output('arraybuffer')); assert.ok(pdf.length>1000); assert.ok(pdf.includes(Buffer.from('2009-05-19'))); assert.ok(pdf.includes(Buffer.from('Example address, NOT a real person')));});
+});
+for(const schema of ['fresh','legacy'])test(`${schema}: missing migration fail closed before database insert/photo/mail`,async()=>{const h=harness(schema,false);await withServer(h,async url=>{const res=await post(url,p);assert.equal(res.status,503);assert.deepEqual(h.counts(),{records:[],emails:0,photos:0,logs:[]})})});
+test('invalid DOB rejected before database insert, photo, or mail',async()=>{const h=harness('fresh');await withServer(h,async url=>{assert.equal((await post(url,{...p,dob:'2009-02-30'})).status,400);assert.deepEqual(h.counts(),{records:[],emails:0,photos:0,logs:[]})})});
+test('historical fresh row blank details and unknown declaration are not fabricated',()=>{const row=normalizeEnrollmentRow({id:3,request_ref:'SYNTHETIC-OLD',full_name:'Synthetic old',grade:'ECAT',subjects_json:'["Physics"]',enrollment_details_json:null});const rec=enrollmentRowToPdfRecord(row);assert.equal(rec.data.dob,'');assert.equal(rec.data.board,'');assert.equal(rec.data.residentialAddress,'');assert.equal(rec.data.declared,null);assert.deepEqual(rec.data.selectedSubjects,['Physics']);});
+
+test('historical legacy DOB normalized as calendar date and detail JSON cannot inject arbitrary object values',()=>{const row=normalizeEnrollmentRow({id:7,request_ref:'SYNTHETIC-OLD',date_of_birth:new Date(2009,4,19),enrollment_details_json:JSON.stringify({guardian_name:{arbitrary:'bad'},student_photo_path:'https://invalid.example/file.png',unknown:'secret'})});assert.equal(row.date_of_birth,'2009-05-19');assert.equal(row.guardian_name,undefined);assert.equal(row.student_photo_url,'');assert.equal(row.unknown,undefined);});

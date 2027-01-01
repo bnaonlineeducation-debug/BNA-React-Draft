@@ -1,3 +1,4 @@
+import { readEnrollmentDetails } from './enrollmentDetails.js';
 export function safeJsonParse(raw, fallback) {
   if (raw == null) return fallback;
   if (typeof raw === 'object') return raw;
@@ -184,6 +185,16 @@ export function mapOrderRow(row, items = []) {
 
 export function normalizeEnrollmentRow(row) {
   if (!row) return null;
+  const { enrollment_details_json, ...baseRow } = row;
+  const details = readEnrollmentDetails(enrollment_details_json);
+  // New records keep the original DOB date string, avoiding timezone date shifts.
+  // Legacy rows retain existing values; new detail JSON fills only missing fields.
+  row = { ...details, ...Object.fromEntries(Object.entries(baseRow).filter(([,v])=>v!==null && v!==undefined && v!=='')) };
+  if (details.date_of_birth) row.date_of_birth = details.date_of_birth;
+  else if (row.date_of_birth instanceof Date && !Number.isNaN(row.date_of_birth.getTime())) {
+    const date=row.date_of_birth;
+    row.date_of_birth = `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+  }
   const rawSubjects = row.subjects_json ?? row.subject_selection ?? [];
   const subjects = Array.isArray(rawSubjects)
     ? rawSubjects

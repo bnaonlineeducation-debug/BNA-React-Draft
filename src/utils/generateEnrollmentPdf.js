@@ -53,7 +53,7 @@ export function enrollmentRowToPdfRecord(enr) {
     data: {
       fullName: enr.full_name || enr.student_name || '',
       fatherGuardianName: enr.father_guardian_name || enr.guardian_name || '',
-      dob: enr.date_of_birth || enr.dob || '',
+      dob: String(enr.date_of_birth || enr.dob || '').match(/^\d{4}-\d{2}-\d{2}/)?.[0] || enr.date_of_birth || enr.dob || '',
       gender: enr.gender || '',
       photoName: enr.student_photo_name || (enr.student_photo_url ? 'Uploaded (Stored Securely)' : ''),
       currentClass: enr.grade || enr.current_class || '',
@@ -77,10 +77,10 @@ export function enrollmentRowToPdfRecord(enr) {
       guardianOccupation: enr.guardian_occupation || '',
       guardianContact: enr.guardian_contact || enr.guardian_phone || '',
       goals,
-      docResultName: enr.docResultName || '',
+      docResultName: enr.docResultName || (enr.doc_result_name ? `${enr.doc_result_name} (name only; file not uploaded)` : ''),
       docPhotoName: enr.student_photo_url ? 'Attached' : enr.docPhotoName || '',
-      docIdName: enr.docIdName || '',
-      declared: enr.declaration_accepted !== undefined ? Boolean(Number(enr.declaration_accepted)) : true,
+      docIdName: enr.docIdName || (enr.doc_id_name ? `${enr.doc_id_name} (name only; file not uploaded)` : ''),
+      declared: enr.declaration_accepted === undefined || enr.declaration_accepted === null ? null : Boolean(Number(enr.declaration_accepted)),
     },
   };
 }
@@ -294,7 +294,7 @@ export function createEnrollmentPdfDoc(record, { photoDataUrl = '' } = {}) {
       'Accuracy Declaration',
       data.declared
         ? 'Confirmed — Information is accurate to the best of my knowledge.'
-        : 'Not Confirmed',
+        : data.declared === null ? 'Not recorded' : 'Not Confirmed',
     ],
   ]);
 
