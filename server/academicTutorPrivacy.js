@@ -10,6 +10,7 @@ export function providerSafeText(text){
  // Block split telephone/identifier digits even if spaces, punctuation, Arabic digits or dashes separate them.
  const digits=cleaned.replace(/[٠-٩]/g,n=>String(n.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,n=>String(n.charCodeAt(0)-0x6f0));
  if(/(?:\d[\s().+-]*){7,}/u.test(digits)||/@|https?:\/\/|www\.|\b(?:sk|pk)-[a-z0-9_-]{12,}\b/i.test(cleaned))return null;
+ if(/\b(?:ill|illness|sick|disease|diagnosis|medical|hospital|medicine|medication|injured|injury|health issue|depress(?:ed|ion)|anxiety|family issue|family problem|domestic|abuse|private matter|personal issue|personal problem|personal reason|divorce|death|died|passed away|bimari|beemar|bimar|tabiyat|dawai|hospital|ghar ka masla|family masla)\b|بیمار|بیماری|طبیعت|ہسپتال|دوا|گھریلو مسئلہ|ذاتی مسئلہ|وفات|انتقال|طلاق/iu.test(cleaned))return null;
  const noAcademicSelf=cleaned.replace(/\b(?:i am|i['’]m|im) (?:confused|not sure|struggling|trying|learning|studying|practising|practicing|working|having trouble|unable)\b/giu,'I need learning help');
  if(identityOrPersonal.test(noAcademicSelf)||/^(?:[\p{Lu}][\p{Ll}]+)\s+(?:wants?|needs?|has|is|lives?|studies|goes)\b/u.test(cleaned)&&!/^I\s/i.test(cleaned))return null;
  if(!academicOrConversation.test(cleaned)&&!neutralSmallTalk.test(cleaned)&&!/^(?:20(?:1[3-9]|2[0-9])|\d{1,2})$/u.test(cleaned))return null;
