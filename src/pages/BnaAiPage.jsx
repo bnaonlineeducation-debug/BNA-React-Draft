@@ -357,7 +357,7 @@ export default function BnaAiPage() {
                   {isTyping
                     ? 'Thinking through your question...'
                     : identity.role === 'guest'
-                      ? 'Ask BNA · Public Mode'
+                      ? 'Admissions & programmes'
                       : `Ask BNA · ${identity.label}`}
                 </span>
               </div>
@@ -365,6 +365,10 @@ export default function BnaAiPage() {
           </div>
 
           <div className="bna-studio-topbar-actions">
+            <Link to="/enrollment" className="bna-studio-back-link" aria-label="Apply to BNA" title="Apply to BNA">
+              <i className="fa-solid fa-user-plus" aria-hidden="true"></i>
+              <span>Apply to BNA</span>
+            </Link>
             <Link to="/" className="bna-studio-back-link">
               <i className="fa-solid fa-arrow-left" aria-hidden="true"></i>
               <span>BNA Site</span>
@@ -402,7 +406,7 @@ export default function BnaAiPage() {
                 <div className="bna-studio-hero-eyebrow">BNA AI &bull; INTERACTIVE STUDIO</div>
                 <h2>Meet your Nexus.</h2>
                 <p>
-                  Ask about BNA programmes, fees, Blueprints, Final Sprint and enrollment. Academic tutoring is reserved for enrolled students.
+                  Find the programme that fits your goals, compare fees, explore Final Sprint and learn how to apply. This public assistant does not provide academic tutoring.
                 </p>
                 <div className="bna-studio-starter-grid">
                   {starterCards.map((card) => (
@@ -436,7 +440,7 @@ export default function BnaAiPage() {
                 </div>
                 <div className="bna-studio-msg-body">
                   {msg.role === 'assistant' ? (
-                    <BnaFormattedMessage text={msg.text} />
+                    <BnaFormattedMessage text={msg.text} publicLinks />
                   ) : (
                     <p>{msg.text}</p>
                   )}

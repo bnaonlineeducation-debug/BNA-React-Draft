@@ -1612,3 +1612,6 @@ body.bna-ai-route-active .bna-studio-page {
     transition: none !important;
   }
 }
+/* Public-mode verified CTA links only */
+.bna-ai-public-link { color: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.bna-ai-public-link:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }

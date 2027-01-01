@@ -12,7 +12,12 @@ function isEquationLine(line) {
   );
 }
 
-function renderStyledSpans(text, keyPrefix) {
+const PUBLIC_LINKS = new Set([
+  'https://www.bnaeducation.org/enrollment','https://www.bnaeducation.org/blueprints',
+  'https://www.bnaeducation.org/past-papers','https://www.bnaeducation.org/courses',
+  'https://www.bnaeducation.org/resources','https://www.bnaeducation.org','https://wa.me/923162527814'
+]);
+function renderStyledSpans(text, keyPrefix, publicLinks = false) {
   const tokens = text.split(/(\*\*[^*\n]+?\*\*|\*[^*\n]+?\*)/g);
 
   return tokens.map((tok, idx) => {
@@ -22,11 +27,19 @@ function renderStyledSpans(text, keyPrefix) {
     if (tok.startsWith('*') && tok.endsWith('*') && tok.length > 2) {
       return <em key={`${keyPrefix}-${idx}`}>{tok.slice(1, -1)}</em>;
     }
+    if (publicLinks) {
+      const pieces = tok.split(/(https:\/\/[^\s<>"']+)/g);
+      return <span key={`${keyPrefix}-${idx}`}>{pieces.map((piece, i) => {
+        const url = piece.replace(/[.,;!?۔،]+$/, '');
+        const suffix = piece.slice(url.length);
+        return PUBLIC_LINKS.has(url) ? <span key={i}><a href={url} target="_blank" rel="noopener noreferrer" className="bna-ai-public-link">{url.includes('wa.me') ? 'WhatsApp BNA' : url.endsWith('/enrollment') ? 'Official enrollment form' : url}</a>{suffix}</span> : piece;
+      })}</span>;
+    }
     return <span key={`${keyPrefix}-${idx}`}>{tok}</span>;
   });
 }
 
-function renderRichLine(line, keyPrefix) {
+function renderRichLine(line, keyPrefix, publicLinks = false) {
   const parts = line.split(
     /(\b[A-Za-z₀-₉]+[²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆⁷⁸⁹]*\s*=\s*[^.\n,;]+|\b√\([^)\n]+\))/g
   );
@@ -48,11 +61,11 @@ function renderRichLine(line, keyPrefix) {
       );
     }
 
-    return renderStyledSpans(part, `${keyPrefix}-${pIdx}`);
+    return renderStyledSpans(part, `${keyPrefix}-${pIdx}`, publicLinks);
   });
 }
 
-export default function BnaFormattedMessage({ text }) {
+export default function BnaFormattedMessage({ text, publicLinks = false }) {
   const withoutTablesAndBr = (text || '')
     .replace(/<br\s*\/?>/gi, ' — ')
     .replace(/^\|.*\|$/gm, '')
@@ -97,7 +110,7 @@ export default function BnaFormattedMessage({ text }) {
             <div key={idx} className="bna-ai-bullet">
               <span className="bna-ai-bullet-dot" aria-hidden="true">•</span>
               <div className="bna-ai-bullet-text">
-                {renderRichLine(bulletMatch[1], `b-${idx}`)}
+                {renderRichLine(bulletMatch[1], `b-${idx}`, publicLinks)}
               </div>
             </div>
           );
@@ -109,7 +122,7 @@ export default function BnaFormattedMessage({ text }) {
             <div key={idx} className="bna-ai-bullet">
               <span className="bna-ai-num-badge">{numberedMatch[1]}.</span>
               <div className="bna-ai-bullet-text">
-                {renderRichLine(numberedMatch[2], `n-${idx}`)}
+                {renderRichLine(numberedMatch[2], `n-${idx}`, publicLinks)}
               </div>
             </div>
           );
@@ -117,7 +130,7 @@ export default function BnaFormattedMessage({ text }) {
 
         return (
           <div key={idx} className="bna-ai-line">
-            {renderRichLine(trimmed, `l-${idx}`)}
+            {renderRichLine(trimmed, `l-${idx}`, publicLinks)}
           </div>
         );
       })}
