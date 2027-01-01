@@ -32,6 +32,7 @@ import {
   verifyMagicBytes,
 } from './fileStore.js';
 import { getPublicAiReply, mustUsePublicMode } from './bnaPublicFaq.js';
+import { createEnrollmentSubmissionHandler } from './enrollmentRoute.js';
 import {
   CLASS_META,
   buildDynamicLlmsTxt,
@@ -751,195 +752,11 @@ async function saveProtectedAttachmentFromDataUrl({
   };
 }
 
-app.post('/api/enrollments', checkEnrollmentRateLimit, async (req, res) => {
-  if (!dbPool) {
-    return res.status(503).json({
-      error: 'Database is not connected on the server yet. Your application could not be saved.',
-    });
-  }
-
-  const body = req.body || {};
-  const fullName = String(body.fullName || '').trim().slice(0, 140);
-  const fatherGuardianName = String(body.fatherGuardianName || body.guardianName || '')
-    .trim()
-    .slice(0, 140);
-  const email = String(body.email || '').trim().toLowerCase().slice(0, 160);
-  const whatsapp = String(body.studentPhone || body.whatsapp || body.parentPhone || '')
-    .trim()
-    .slice(0, 32);
-  const schoolCollege = String(body.schoolCollege || '').trim().slice(0, 190);
-  const grade = String(body.currentClass || body.grade || '').trim().slice(0, 60);
-  const rawProgram = String(body.program || 'AKU-EB Science Group').trim();
-  const program = rawProgram.replace(/-/g, ' ').replace(/\s+/g, ' ').slice(0, 120);
-  const subjects = Array.isArray(body.selectedSubjects)
-    ? body.selectedSubjects.map((s) => String(s || '').trim().slice(0, 80)).filter(Boolean).slice(0, 20)
-    : [];
-
-  if (!fullName || !email || !email.includes('@') || !grade) {
-    return res.status(400).json({
-      error: 'Full name, valid email address, and current class are required.',
-    });
-  }
-
-  const requestRef = `BNA-26-${Date.now().toString().slice(-5)}${crypto.randomInt(10, 99)}`;
-
-  try {
-    const schema = await detectEnrollmentsSchema();
-    let result;
-    if (schema === 'missing') {
-      return res.status(503).json({
-        error: 'The enrollments table has not been imported into the database yet.',
-      });
-    }
-
-    const rawPhotoDataUrl = String(body.photoDataUrl || body.docPhotoDataUrl || '').trim();
-    let storedPhotoPath = String(body.photoName || body.docPhotoName || '').slice(0, 500);
-    let storedPhotoUrl = '';
-    if (rawPhotoDataUrl) {
-      const savedPhoto = await saveProtectedAttachmentFromDataUrl({
-        prefix: 'enr-photo',
-        refValue: requestRef,
-        category: 'enrollment-photo',
-        dataUrl: rawPhotoDataUrl,
-        originalName: body.photoName || body.docPhotoName || `${requestRef}-photo`,
-        allowPdf: false,
-        maxBytes: 3 * 1024 * 1024,
-        uploadedByCode: 'enrollment-form',
-      });
-      if (savedPhoto.error) {
-        return res.status(400).json({ error: savedPhoto.error });
-      }
-      if (savedPhoto.saved) {
-        storedPhotoPath = savedPhoto.url;
-        storedPhotoUrl = savedPhoto.url;
-      }
-    }
-    if (schema === 'legacy') {
-      const genderRaw = String(body.gender || '').trim().toLowerCase();
-      const gender = ['male', 'female', 'prefer-not-to-say'].includes(
-        genderRaw.replace(/\s+/g, '-')
-      )
-        ? genderRaw.replace(/\s+/g, '-')
-        : '';
-      const prefRaw = String(body.preferredContact || '').trim().toLowerCase();
-      const preferredContact =
-        prefRaw.includes('whatsapp')
-          ? 'whatsapp'
-          : prefRaw.includes('phone')
-            ? 'phone'
-            : prefRaw.includes('email')
-              ? 'email'
-              : '';
-      const goals = Array.isArray(body.goals) ? body.goals.join(', ') : String(body.goals || '');
-      const dob = /^\d{4}-\d{2}-\d{2}$/.test(String(body.dob || '').trim())
-        ? String(body.dob).trim()
-        : null;
-      result = await queryDb(
-        `INSERT INTO enrollments
-           (application_no, student_name, father_guardian_name, date_of_birth, gender,
-            current_class, school_college, board, ssc_result, hssc_result, program,
-            subject_selection, heard_about, student_phone, guardian_phone, email, city,
-            preferred_contact, residential_address, area_town, address_city, guardian_name,
-            guardian_relationship, guardian_occupation, guardian_contact, learning_goals,
-            declaration_accepted, student_photo_path, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
-        [
-          requestRef,
-          fullName.slice(0, 120),
-          fatherGuardianName.slice(0, 120),
-          dob,
-          gender,
-          grade,
-          schoolCollege || 'Not Provided',
-          String(body.board || '').slice(0, 80),
-          String(body.sscResult || '').slice(0, 80),
-          String(body.hsscResult || '').slice(0, 80),
-          program.slice(0, 100),
-          subjects.join(', ').slice(0, 500),
-          String(body.heardAbout || '').slice(0, 120),
-          whatsapp.slice(0, 30),
-          String(body.parentPhone || '').slice(0, 30),
-          email,
-          String(body.contactCity || '').slice(0, 100),
-          preferredContact,
-          String(body.residentialAddress || 'Not Provided'),
-          String(body.areaTown || '').slice(0, 120),
-          String(body.addressCity || '').slice(0, 100),
-          String(body.guardianName || fatherGuardianName || '').slice(0, 120),
-          String(body.guardianRelationship || '').slice(0, 80),
-          String(body.guardianOccupation || '').slice(0, 120),
-          String(body.guardianContact || '').slice(0, 30),
-          goals,
-          body.declared ? 1 : 0,
-          storedPhotoPath.slice(0, 500),
-        ]
-      );
-    } else {
-      result = await queryDb(
-        `INSERT INTO enrollments
-           (request_ref, full_name, father_guardian_name, email, whatsapp, school_college, grade, program, subjects_json, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
-        [
-          requestRef,
-          fullName,
-          fatherGuardianName,
-          email,
-          whatsapp,
-          schoolCollege,
-          grade,
-          program,
-          JSON.stringify(subjects),
-        ]
-      );
-    }
-
-    const baseOrigin = normalizeOrigin(APP_URL) || `${req.protocol}://${req.get('host')}`;
-    const mailRes = await sendEnrollmentReceivedEmail({
-      to: email,
-      fullName,
-      requestRef,
-      grade,
-      program,
-      siteUrl: baseOrigin,
-    });
-    return res.status(201).json({
-      ok: true,
-      id: Number(result?.insertId || 0),
-      requestRef,
-      status: 'pending',
-      studentPhotoUrl: storedPhotoUrl || '',
-      emailed: Boolean(mailRes.sent),
-      emailReason: mailRes.sent ? null : mailRes.reason || null,
-    });
-  } catch (err) {
-    cachedEnrollmentSchema = null;
-    const code = getSafeDbErrorCode(err);
-    console.error('enrollment submit error:', code, err.message);
-    if (err?.code === 'ER_NO_SUCH_TABLE') {
-      return res.status(503).json({
-        error: 'The enrollments table has not been imported into the database yet.',
-      });
-    }
-    if (err?.code === 'ER_BAD_FIELD_ERROR' || err?.code === 'ER_NO_DEFAULT_FOR_FIELD') {
-      return res.status(500).json({
-        error: `Enrollments table column mismatch (${err.code}). Please check db/schema/002_academics_enrollments_classes.sql.`,
-      });
-    }
-    if (err?.code === 'ER_DATA_TOO_LONG') {
-      return res.status(400).json({
-        error: 'One of the form fields is too long. Please shorten it and submit again.',
-      });
-    }
-    if (SAFE_DB_ERROR_CODES.has(code)) {
-      return res.status(503).json({
-        error: `Database error (${code}). Please try submitting again shortly.`,
-      });
-    }
-    return res.status(500).json({
-      error: 'Could not save your enrollment request right now. Please try again.',
-    });
-  }
-});
+app.post('/api/enrollments', checkEnrollmentRateLimit, createEnrollmentSubmissionHandler({
+  hasDb: () => Boolean(dbPool), queryDb, detectEnrollmentsSchema, saveProtectedAttachmentFromDataUrl,
+  sendEnrollmentReceivedEmail, normalizeOrigin, appUrl: APP_URL, resetSchemaCache: () => { cachedEnrollmentSchema = null; },
+  getSafeDbErrorCode, safeDbErrorCodes: SAFE_DB_ERROR_CODES,
+}));
 
 // ---------- Admin-Only Route Guard ----------
 async function requireAdmin(req, res, next) {
@@ -1034,6 +851,7 @@ async function fetchCatalogFromDb(includeHidden = true) {
 
 // ---------- Admin Portal Live MySQL Routes ----------
 app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
+  res.set('Cache-Control', 'private, no-store');
   if (!dbPool) {
     return res.status(503).json({ error: 'Database is not connected on the server yet.' });
   }
