@@ -1,0 +1,13 @@
+.bna-academic-panel{display:grid;gap:1.25rem;padding:clamp(.6rem,2vw,1.5rem);max-width:1050px;margin:auto}
+.bna-academic-hero{padding:clamp(1.2rem,4vw,2.4rem);background:#112037;color:#fffdf2;border-left:5px solid #b58b25;border-radius:14px}
+.bna-academic-hero h2{font-family:Alice,Georgia,serif;font-size:clamp(1.6rem,4vw,2.5rem);margin:.4rem 0}.bna-academic-hero p:first-child{font-size:.75rem;letter-spacing:.13em;color:#e6c570}
+.bna-academic-panel textarea,.bna-academic-panel select{display:block;width:100%;padding:.8rem;margin:.5rem 0;border:1px solid #b58b25;border-radius:8px;color:inherit;background:transparent;font:inherit}
+.bna-academic-panel textarea{min-height:90px;resize:vertical}.bna-academic-search{display:grid;gap:.5rem}.bna-academic-search button{justify-self:start}
+.bna-academic-card{display:grid;gap:1rem;border:1px solid #b58b2570;border-radius:12px;padding:1.1rem;color:inherit;background:transparent;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
+.bna-academic-list{display:grid;gap:.8rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.bna-academic-card h3{white-space:pre-wrap;font-size:1.1rem}.bna-academic-card fieldset{display:grid;gap:.6rem;border:0;padding:0}
+.bna-academic-option{display:flex;align-items:flex-start;gap:.75rem;padding:.8rem;border:1px solid #b58b2560;border-radius:8px}.bna-academic-option input{margin-top:.3rem}.bna-academic-option span{flex:1}
+.bna-academic-source{font-size:.8rem;opacity:.86}.bna-academic-feedback{padding:1rem;border-left:4px solid #b58b25;white-space:pre-wrap}
+.bna-academic-alert{padding:.8rem;border:1px solid #b58b25;border-radius:8px}.bna-academic-figure{max-width:100%;max-height:420px;object-fit:contain;display:block;background:white}
+.bna-academic-table-wrap{overflow:auto}.bna-academic-table-wrap table{border-collapse:collapse;width:100%}.bna-academic-table-wrap th,.bna-academic-table-wrap td{border:1px solid #b58b2570;padding:.55rem;text-align:left}
+.bna-academic-review-actions{display:flex;flex-wrap:wrap;gap:.7rem}
