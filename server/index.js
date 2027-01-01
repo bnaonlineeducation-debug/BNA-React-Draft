@@ -3472,7 +3472,7 @@ registerAcademicPrivate(app, {
   queryDb, withTransaction:academicTransaction, hasDb: () => Boolean(dbPool),
   enabled: () => process.env.BNA_ACADEMIC_STUDENT_ENABLED === 'true',
   reviewEnabled: () => process.env.BNA_ACADEMIC_REVIEW_ENABLED === 'true',
-  onPracticeReveal: async ({attemptHash,userId,classCode})=>{if(process.env.BNA_STUDENT_TUTOR_ENABLED==='true')await queryDb('INSERT INTO academic_tutor_practice_locks(attempt_hash,user_id,class_code,conversation_id,revealed_at) VALUES(?,?,?,\'00000000-0000-0000-0000-000000000000\',NOW()) ON DUPLICATE KEY UPDATE revealed_at=COALESCE(revealed_at,NOW())',[attemptHash,userId,classCode]);},
+  onPracticeReveal: async ({attemptHash,userId,classCode})=>{if(process.env.BNA_STUDENT_TUTOR_ENABLED==='true')try{await queryDb('INSERT INTO academic_tutor_practice_locks(attempt_hash,user_id,class_code,conversation_id,revealed_at) VALUES(?,?,?,\'00000000-0000-0000-0000-000000000000\',NOW()) ON DUPLICATE KEY UPDATE revealed_at=COALESCE(revealed_at,NOW())',[attemptHash,userId,classCode]);}catch{ /* Existing verified reveal remains available; missing journal keeps model blocked until expiry. */ }},
 });
 // Independent Luna student tutor; requires verified consent and explicit safety readiness. No fallback to public AI.
 const lunaTutor = createLunaTutorProvider({apiKey:process.env.BNA_STUDENT_OPENAI_API_KEY});
