@@ -20,7 +20,7 @@ function clean(x,max){
  return x.normalize('NFC').trim().replace(/\s+/gu,' ');
 }
 const norm=x=>x.normalize('NFC').toLowerCase().replace(/[−–—]/g,'-').replace(/\s+/gu,'').replace(/[.!?;:]+$/u,'');
-export const generatedStemFingerprint=x=>digest(norm(clean(x,1200)));
+export const generatedStemFingerprint=x=>{if(typeof x!=='string'||!x.trim()||x.length>100000)fail('Invalid duplicate-index stem');return digest(norm(x));};
 function validateScope(scope,actor){
  exact(scope,['grade','subject','classCode']);
  if(scope.grade!==9||scope.subject!=='mathematics'||!textId(scope.classCode))fail('Outside Grade 9 Mathematics pilot');
