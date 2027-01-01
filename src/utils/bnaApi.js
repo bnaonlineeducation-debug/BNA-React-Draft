@@ -1495,10 +1495,11 @@ export async function saveTeacherMarks(payload) {
   }
 }
 
-export async function fetchStudentDashboard(studentId) {
+export async function fetchStudentDashboard(studentId,{verifiedOnly=false}={}) {
   try {
     return await apiRequest('/api/student/dashboard');
-  } catch {
+  } catch (error) {
+    if(verifiedOnly)throw error;
     const db = readLocalDb();
     const codes = db.classStudents
       .filter((cs) => cs.student_account_id === studentId)

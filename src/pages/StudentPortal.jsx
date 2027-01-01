@@ -19,6 +19,7 @@ import QuizCameraRecorder from '../BNAComponents/QuizCameraRecorder';
 import AcademicPractice, { Blocks } from '../BNAComponents/AcademicPractice';
 import StudentMentor from '../BNAComponents/StudentMentor';
 import AptitudeDailyMentor,{aptitudeRequest} from '../BNAComponents/AptitudeDailyMentor';
+import AcademicJournal,{JournalHeader,JournalDetailHeader} from '../BNAComponents/AcademicJournal';
 import StudentPlanPanel from '../BNAComponents/StudentPlanPanel';
 import { MathText, WorkedAnswer } from '../BNAComponents/AcademicMath';
 import BnaFormattedMessage from '../BNAComponents/BnaFormattedMessage';
@@ -107,13 +108,14 @@ export default function StudentPortal() {
     quizAttempts: [],
   });
   const [dashboardReady,setDashboardReady]=useState(false);
+  const [dashboardError,setDashboardError]=useState('');
   const [selectedClassCode, setSelectedClassCode] = useState('all');
-  const [activeTab, setActiveTab] = useState(()=>{const tab=new URLSearchParams(location.search).get('tab');return ['mentor','aptitude'].includes(tab)?tab:'overview'});
+  const [activeTab, setActiveTab] = useState(()=>{const tab=new URLSearchParams(location.search).get('tab');return ['overview','courses','assessments','resources','progress','mentor','aptitude','academic','assignments','quizzes','materials','reports','attendance'].includes(tab)?tab:'overview'});
   const aptitudeEnabled=aptitudeScope?.enabled===true&&Array.isArray(aptitudeScope.programs)&&aptitudeScope.programs.some(p=>['ECAT','MDCAT'].includes(p.program)&&p.classes?.length);
   const aptitudeClassCodes=new Set(aptitudeScope?.programs?.flatMap(p=>p.classes?.map(c=>c.classCode)||[])||[]);
-  const aptitudeOnly=aptitudeEnabled&&dashboardReady&&!dashboard.classes.some(c=>!aptitudeClassCodes.has(c.class_code)&&/^(?:grade\s*)?(?:9|10|11|12)$|^(?:h?ssc)[ -]?(?:i{1,2}|[12])$/i.test(String(c.grade||'').trim()));
+  const aptitudeOnly=aptitudeEnabled&&(dashboardReady||!!dashboardError)&&!dashboard.classes.some(c=>!aptitudeClassCodes.has(c.class_code)&&/^(?:grade\s*)?(?:9|10|11|12)$|\b(?:h?ssc)[ -]?(?:i{1,2}|[12])\b|\bgrade\s*(?:9|10|11|12)\b/i.test(String(c.grade||'').trim()));
   useEffect(()=>{if(aptitudeOnly&&activeTab==='mentor')setActiveTab('aptitude')},[aptitudeOnly,activeTab]);
-  useEffect(()=>{const tab=new URLSearchParams(location.search).get('tab');if(['mentor','aptitude'].includes(tab))setActiveTab(tab)},[location.search]); // 'overview' | 'reports' | 'assignments' | 'quizzes' | 'attendance' | 'materials'
+  useEffect(()=>{const tab=new URLSearchParams(location.search).get('tab');if(['overview','courses','assessments','resources','progress','mentor','aptitude','academic','assignments','quizzes','materials','reports','attendance'].includes(tab))setActiveTab(tab)},[location.search]); // 'overview' | 'reports' | 'assignments' | 'quizzes' | 'attendance' | 'materials'
   const [reportFilter, setReportFilter] = useState('all'); // 'all' | 'test' | 'quiz' | 'assignment' | 'below80'
   const [toast, setToast] = useState('');
 
@@ -180,7 +182,7 @@ export default function StudentPortal() {
 
   const loadDashboard = useCallback(async () => {
     if (!session) return;
-    const res = await fetchStudentDashboard(session.accountId);
+    let res;try{res=await fetchStudentDashboard(session.accountId,{verifiedOnly:true});setDashboardReady(true);setDashboardError('')}catch(e){setDashboardReady(false);setDashboardError('Authenticated dashboard is currently unavailable.');setDashboard({classes:[],materials:[],assignments:[],attendance:[],marks:[],quizzes:[],quizAttempts:[]});return;}
     setDashboard({
       classes: res.classes || [],
       materials: res.materials || [],
@@ -198,9 +200,9 @@ export default function StudentPortal() {
       return;
     }
     let cancelled = false;
-    fetchStudentDashboard(session.accountId).then((res) => {
+    fetchStudentDashboard(session.accountId,{verifiedOnly:true}).then((res) => {
       if (cancelled) return;
-      setDashboardReady(true);
+      setDashboardReady(true);setDashboardError('');
       setDashboard({
         classes: res.classes || [],
         materials: res.materials || [],
@@ -210,7 +212,7 @@ export default function StudentPortal() {
         quizzes: res.quizzes || [],
         quizAttempts: res.quizAttempts || [],
       });
-    });
+    }).catch(()=>{if(!cancelled){setDashboardReady(false);setDashboardError('Authenticated dashboard is currently unavailable.');setDashboard({classes:[],materials:[],assignments:[],attendance:[],marks:[],quizzes:[],quizAttempts:[]})}});
     return () => {
       cancelled = true;
     };
@@ -696,6 +698,22 @@ export default function StudentPortal() {
     }
   }
 
+  function journalNavigate(tab){
+    const next=tab==='mentor'&&aptitudeOnly?'aptitude':tab;
+    setActiveTab(next);if(['assessments','progress','resources','courses','overview'].includes(next))setSelectedClassCode('all');
+    if(next==='resources'){setMatCategory('all');setMatSearch('')}
+    navigate('/account/student?tab='+encodeURIComponent(next),{replace:true});
+    if(typeof window!=='undefined')window.scrollTo({top:0,behavior:'instant'});
+  }
+  function journalTask(task){
+    const source=(task.type==='quiz'?dashboard.quizzes:dashboard.assignments).find(x=>String(x.id)===String(task.id)&&x.class_code===task.class_code);
+    if(!dashboardReady||!source)return;
+    setSelectedClassCode(source.class_code);
+    if(task.type==='quiz'){setActiveTab('quizzes');if(!task.done)openQuizBriefing(source)}else{setActiveTab('assignments');setExpandedAsnId(source.id)}
+    navigate('/account/student?tab='+(task.type==='quiz'?'quizzes':'assignments'),{replace:true});
+  }
+  function journalMaterials(code='all',search=''){setSelectedClassCode(code);setMatCategory(code);setMatSearch(search);setActiveTab('materials');navigate('/account/student?tab=materials',{replace:true})}
+  function journalProgress(code='all'){setSelectedClassCode(code);setReportFilter('all');setActiveTab('reports');navigate('/account/student?tab=reports',{replace:true})}
   function openAptitudeTask(task){
     if(!task?.canOpen||!['quiz','assignment'].includes(task.type))return;
     const source=(task.type==='quiz'?dashboard.quizzes:dashboard.assignments).find(x=>String(x.id)===String(task.sourceId)&&x.class_code===task.classCode);
@@ -866,7 +884,8 @@ export default function StudentPortal() {
       .find((item) => item.id === activeTab) || { group: 'Workspace', label: 'Overview' };
 
   return (
-    <main className={`bna-p-page is-sidebar-layout bna-portal-sidebar-page ${activeTab==='mentor'?'bna-mentor-active':''}`}>
+    <main className={'bna-p-page is-sidebar-layout bna-portal-sidebar-page aj-shell '+(['assignments','quizzes','materials','reports','attendance','academic'].includes(activeTab)?'aj-detail':'')}>
+      <JournalHeader session={session} activeTab={activeTab} onNavigate={journalNavigate} onSignOut={()=>{clearActiveSession();navigate('/account',{replace:true})}}/>
       {toast && (
         <div className="bna-p-toast" role="status">
           <i className="fa-solid fa-circle-check" aria-hidden="true"></i>
@@ -1132,12 +1151,14 @@ export default function StudentPortal() {
           ))}
         </nav>
 
-        {activeTab === 'aptitude' && <AptitudeDailyMentor key={session?.token} session={session} scope={aptitudeScope||{enabled:false,programs:[]}} openTask={openAptitudeTask} onExit={()=>{setActiveTab('overview');navigate('/account/student',{replace:true})}}/>}
-        {activeTab === 'mentor' && !aptitudeOnly && <StudentMentor key={session?.token} session={session} MathText={MathText} Blocks={Blocks} WorkedAnswer={WorkedAnswer} FormattedReply={BnaFormattedMessage} planPanel={props=><StudentPlanPanel {...props}/>} onExit={()=>{setActiveTab('overview');navigate('/account/student',{replace:true})}} shortcuts={[...(scopedMaterials.length?[{label:'Study materials',onClick:()=>{setActiveTab('materials');navigate('/account/student',{replace:true})}}]:[]),...(scopedQuizzes.length?[{label:'Quizzes & results',onClick:()=>{setActiveTab('quizzes');navigate('/account/student',{replace:true})}}]:[]),...(scopedAssignments.length?[{label:'Assignments',onClick:()=>{setActiveTab('assignments');navigate('/account/student',{replace:true})}}]:[])]}/>}
+        {(['overview','courses','assessments','resources','progress'].includes(activeTab)&&!(activeTab==='overview'&&aptitudeOnly))&&<AcademicJournal key={activeTab} view={activeTab} dashboard={dashboard} verified={dashboardReady&&!dashboardError} loading={!dashboardReady&&!dashboardError} error={dashboardError} onNavigate={journalNavigate} onTask={journalTask} onCourse={c=>journalMaterials(c.class_code,'')} onMaterials={journalMaterials} onProgress={journalProgress} aptitudeAvailable={aptitudeEnabled}/>}
+        {(activeTab==='aptitude'||activeTab==='overview'&&aptitudeOnly)&&<AptitudeDailyMentor key={session?.token} session={session} scope={aptitudeScope||{enabled:false,programs:[]}} openTask={openAptitudeTask} onExit={()=>journalNavigate('courses')}/>}
+        {activeTab==='mentor'&&aptitudeScope!==null&&(dashboardReady||!!dashboardError)&&!aptitudeOnly&&<AcademicJournal view="mentor" dashboard={dashboard} verified={dashboardReady&&!dashboardError} onNavigate={journalNavigate} practiceAvailable={academicEnabled}><StudentMentor key={session?.token} session={session} MathText={MathText} Blocks={Blocks} WorkedAnswer={WorkedAnswer} FormattedReply={BnaFormattedMessage} planPanel={props=><StudentPlanPanel {...props}/>} onExit={()=>journalNavigate('overview')} shortcuts={[...(scopedMaterials.length?[{label:'Study materials',onClick:()=>journalNavigate('resources')}]:[]),...(scopedQuizzes.length?[{label:'Quizzes & results',onClick:()=>journalNavigate('assessments')}]:[]),...(scopedAssignments.length?[{label:'Assignments',onClick:()=>journalNavigate('assignments')}]:[])]}/></AcademicJournal>}
+        {['assignments','quizzes','materials','reports','attendance','academic'].includes(activeTab)&&<JournalDetailHeader activeTab={activeTab} onNavigate={journalNavigate}/>}
         {activeTab === 'academic' && academicEnabled && <AcademicPractice key={session?.token} session={session} />}
 
         {/* 1. OVERVIEW */}
-        {activeTab === 'overview' && (
+        {activeTab === 'legacy-overview' && (
           <section className="bna-form-stack">
             <div className="bna-kpi-pro-grid">
               <button

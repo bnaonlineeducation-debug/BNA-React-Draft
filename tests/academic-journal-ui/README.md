@@ -1,0 +1,9 @@
+# Academic Journal isolated frontend QA
+The approved Academic Journal design is implemented in actual StudentPortal, not a static replacement. Existing detailed assignment/quiz/material/attendance/report and protected mentor flows are retained beneath the new six-tab navigation. Student dashboard requests require an authenticated server response; existing generic local/offline seed fallback is not used by this portal. The aptitude mentor and teacher planner are isolated and require verified server scope; the backend defaults remain OFF.
+
+Synthetic tests with temporary local esbuild/jsdom dependencies:
+- `node tests/academic-journal-ui/student-dom-test.cjs`: actual StudentPortal through MemoryRouter, six tabs, real fixture tasks/course/resource/score projections, detailed assignment action, verified-only dashboard failure, no automatic mentor answer, keyboard/mobile menu focus and Escape, aptitude task-first redirect, exact completed/released review, next-day reset.
+- `node tests/academic-journal-ui/teacher-planner-dom-test.cjs`: actual TeacherPortal, assigned aptitude scope, actual task/priority references, three-question cap, exact plan/version/attestation, stale hold, independently verified solution and optional model switch default OFF.
+- Inherited actual mentor/teacher/consent/fresh-practice and mastery-render synthetic tests passed; `npm run build` passed.
+- `preview-entry.jsx` bundles the actual components with synthetic fixture data and an intercepted mock backend, no provider calls or real accounts. Offline preview must inline JavaScript and CSS and include CSP `connect-src 'none'`.
+- Browser pixel/mobile layout screenshots were not independently verified in this isolated environment because installed Chromium wrapper has no browser binary. Responsive CSS, keyboard/menu interaction and actual route DOM are verified; real-browser screenshot review is a required next visual QA step before any deployment.
