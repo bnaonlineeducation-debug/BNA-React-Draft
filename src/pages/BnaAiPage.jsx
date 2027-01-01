@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import BnaFormattedMessage from '../BNAComponents/BnaFormattedMessage';
 import { NexusAvatar } from '../BNAComponents/BnaNexusMascot';
 import {
@@ -36,8 +36,9 @@ export default function BnaAiPage() {
   const [editingId, setEditingId] = useState(null);
   const [draftTitle, setDraftTitle] = useState('');
 
-  const endRef = useRef(null);
   const threadRef = useRef(null);
+  const followLatestRef = useRef(true);
+  const scrollSessionRef = useRef(null);
   const heroExcitement = useRef(false);
   const identity = formatSessionIdentity(null);
   const starterCards = getRoleStarterCards(null);
@@ -45,30 +46,36 @@ export default function BnaAiPage() {
   const activeSession =
     sessions.find((s) => s.id === activeId) || sessions[0] || createNewSession('BNA AI Studio');
 
-  const prevMsgCountRef = useRef(activeSession.messages.length);
-
   useEffect(() => {
     saveChatSessions(sessions);
   }, [sessions]);
 
-  const activeMsgCount = activeSession.messages.length;
+  function handleThreadScroll() {
+    const thread = threadRef.current;
+    if (thread) followLatestRef.current = thread.scrollHeight - thread.clientHeight - thread.scrollTop <= 72;
+  }
 
-  // Reset scroll position when switching chats
-  useEffect(() => {
-    if (threadRef.current) {
-      threadRef.current.scrollTop = 0;
+  // Scroll only the conversation container; do not reset on message count or
+  // scroll the entire document. A visitor reading older replies stays in place.
+  useLayoutEffect(() => {
+    const thread = threadRef.current;
+    if (!thread) return;
+    if (scrollSessionRef.current !== activeSession.id) {
+      scrollSessionRef.current = activeSession.id;
+      followLatestRef.current = true;
     }
-    window.scrollTo(0, 0);
-    prevMsgCountRef.current = activeMsgCount;
-  }, [activeSession.id, activeMsgCount]);
+    if (followLatestRef.current) thread.scrollTop = thread.scrollHeight;
+  }, [activeSession.id, activeSession.messages.length, isTyping]);
 
-  // Smoothly scroll to latest message when replying
   useEffect(() => {
-    if (activeSession.messages.length > prevMsgCountRef.current || isTyping) {
-      endRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }
-    prevMsgCountRef.current = activeSession.messages.length;
-  }, [activeSession.messages, isTyping]);
+    const thread = threadRef.current;
+    if (!thread || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (followLatestRef.current) thread.scrollTop = thread.scrollHeight;
+    });
+    observer.observe(thread);
+    return () => observer.disconnect();
+  }, []);
 
   function handleSelectSession(sessionId) {
     setActiveId(sessionId);
@@ -150,6 +157,7 @@ export default function BnaAiPage() {
       return;
     }
 
+    followLatestRef.current = true;
     const targetId = activeSession.id;
     const userMsg = { id: createMessageId('u'), role: 'user', text: trimmed };
     const nextMessages = [...activeSession.messages, userMsg];
@@ -392,7 +400,7 @@ export default function BnaAiPage() {
           </div>
         </header>
 
-        <div ref={threadRef} className="bna-studio-thread">
+        <div ref={threadRef} className="bna-studio-thread" onScroll={handleThreadScroll}>
           <div className="bna-studio-thread-inner">
             {activeSession.messages.length <= 1 && (
               <div className="bna-studio-hero">
@@ -462,7 +470,7 @@ export default function BnaAiPage() {
                 </div>
               </div>
             )}
-            <div ref={endRef} />
+
           </div>
         </div>
 
