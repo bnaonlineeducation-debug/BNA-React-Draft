@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react';
 import {Blocks} from './AcademicPractice';
+import {MathText,WorkedAnswer} from './AcademicMath';
 import '../styles/AcademicPractice.css';
 export default function AcademicReview({session}){
  const token=session?.token||'';
@@ -22,10 +23,10 @@ export default function AcademicReview({session}){
   <div className="bna-academic-hero"><p>FACULTY · PRIVATE REVIEW</p><h2>Academic Content Review</h2><p>Review the exact source, answer, and presentation. Approval alone keeps a question locked. Release is a separate deliberate decision; the global student feature must also be enabled.</p></div>
   {error&&<p role="alert" className="bna-academic-alert">{error}</p>}
   <label>My active class<select disabled={busy} value={classCode} onChange={e=>setClassCode(e.target.value)}>{classes.map(c=><option key={c.classCode} value={c.classCode}>Grade {c.grade} · {c.subject} · {c.classCode}</option>)}</select></label>
-  {x?<article className="bna-academic-card"><small>{x.chapter} · {x.slo} · {x.kind.toUpperCase()} · {selected.approvalState} / {selected.releaseState}</small><h3>{x.stem}</h3><Blocks item={x} token={token} teacher/>
-   {x.kind==='mcq'&&x.options.map((o,i)=><div className="bna-academic-option" key={i}><strong>{'ABCD'[i]}.</strong><span>{o}<Blocks item={x} token={token} teacher position={'ABCD'[i]}/></span></div>)}
+  {x?<article className="bna-academic-card"><small>{x.chapter} · {x.slo} · {x.kind.toUpperCase()} · {selected.approvalState} / {selected.releaseState}</small><h3><MathText text={x.stem} segments={x.presentation.mathSegments}/></h3><Blocks item={x} token={token} teacher/>
+   {x.kind==='mcq'&&x.options.map((o,i)=><div className="bna-academic-option" key={i}><strong>{'ABCD'[i]}.</strong><span><MathText text={o} field={'ABCD'[i]} segments={x.presentation.mathSegments}/><Blocks item={x} token={token} teacher position={'ABCD'[i]}/></span></div>)}
    <p className="bna-academic-source">{x.source.type==='original-exam'?'Original exam: ':'Blueprint source-local: '}{[x.source.year,x.source.paper,x.source.question,x.source.label,x.source.edition].filter(Boolean).join(' · ')}</p>
-   <div className="bna-academic-feedback"><h3>Reviewed answer</h3>{x.kind==='mcq'&&<p>Correct option {'ABCD'[x.answer.correctIndex]}</p>}<p>{x.answer.explanation||x.answer.solution}</p></div>
+   <div className="bna-academic-feedback"><h3>Reviewed answer</h3>{x.kind==='mcq'&&<p>Correct option {'ABCD'[x.answer.correctIndex]}</p>}<WorkedAnswer answer={x.answer}/></div>
    <small>Version {x.version}</small>
    <label><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)} disabled={busy}/> I personally verified this exact question, answer, source and presentation before making this decision.</label>
    <div className="bna-academic-review-actions">
@@ -35,6 +36,6 @@ export default function AcademicReview({session}){
     <button className="bna-btn" disabled={busy} onClick={()=>decision('revoke')}>Revoke approval</button>
     <button className="bna-btn" disabled={busy} onClick={()=>{setSelected(null);setChecked(false);}}>Back to queue</button>
    </div>
-  </article>:<><h3>Independently reviewed queue</h3>{!items.length&&<p>No review candidates available for this class.</p>}<div className="bna-academic-list">{items.map(i=><button key={i.itemId} className="bna-academic-card" disabled={busy} onClick={()=>run(()=>select(i.itemId))}><small>{i.chapter} · {i.kind.toUpperCase()} · {i.approvalState} / {i.releaseState}</small><span>{i.stem}</span></button>)}</div>{next&&<button className="bna-btn" disabled={busy} onClick={()=>run(async()=>{const d=await api('items?classCode='+encodeURIComponent(classCode)+'&after='+encodeURIComponent(next));setItems(d.items);setNext(d.next);})}>Next review items</button>}</>}
+  </article>:<><h3>Independently reviewed queue</h3>{!items.length&&<p>No review candidates available for this class.</p>}<div className="bna-academic-list">{items.map(i=><button key={i.itemId} className="bna-academic-card" disabled={busy} onClick={()=>run(()=>select(i.itemId))}><small>{i.chapter} · {i.kind.toUpperCase()} · {i.approvalState} / {i.releaseState}</small><MathText text={i.stem} segments={i.mathSegments}/></button>)}</div>{next&&<button className="bna-btn" disabled={busy} onClick={()=>run(async()=>{const d=await api('items?classCode='+encodeURIComponent(classCode)+'&after='+encodeURIComponent(next));setItems(d.items);setNext(d.next);})}>Next review items</button>}</>}
  </section>;
 }

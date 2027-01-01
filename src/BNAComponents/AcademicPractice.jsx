@@ -1,21 +1,23 @@
 import { useEffect, useState } from 'react';
 import '../styles/AcademicPractice.css';
+import {MathText,WorkedAnswer} from './AcademicMath';
 
-function Asset({itemId, assetId, alt, token,teacher=false}) {
+function Asset({itemId, version, assetId, alt, token,teacher=false}) {
  const [url,setUrl]=useState('');
  useEffect(()=>{
   let cancelled=false, blobUrl;
+  setUrl('');
   const controller=new AbortController();
-  fetch('/api/'+(teacher?'teacher-academic':'student-practice')+'/assets/'+encodeURIComponent(itemId)+'/'+encodeURIComponent(assetId),{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:controller.signal})
+  fetch('/api/'+(teacher?'teacher-academic':'student-practice')+'/assets/'+encodeURIComponent(itemId)+'/'+encodeURIComponent(assetId)+'?version='+encodeURIComponent(version),{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:controller.signal})
    .then(r=>{if(!r.ok)throw Error();return r.blob();})
    .then(b=>{if(cancelled)return;blobUrl=URL.createObjectURL(b);setUrl(blobUrl);}).catch(()=>{});
   return ()=>{cancelled=true;controller.abort();if(blobUrl)URL.revokeObjectURL(blobUrl);};
- },[itemId,assetId,token,teacher]);
+ },[itemId,version,assetId,token,teacher]);
  return url?<img className="bna-academic-figure" src={url} alt={alt}/>:<div role="status">Figure loading or unavailable.</div>;
 }
 export function Blocks({item,token,position='stem',teacher=false}) {
  return item.presentation.blocks.filter(b=>b.type==='table'?position==='stem':b.position===position).map((b,i)=>b.type==='image'?
-  <Asset key={i} itemId={item.itemId} assetId={b.assetId} alt={b.alt} token={token} teacher={teacher}/>:
+  <Asset key={item.version+':'+i} itemId={item.itemId} version={item.version} assetId={b.assetId} alt={b.alt} token={token} teacher={teacher}/>:
   <div className="bna-academic-table-wrap" key={i}><table><tbody>{b.rows.map((r,j)=><tr key={j}>{r.map((cell,k)=>b.header&&j===0?<th key={k}>{cell}</th>:<td key={k}>{cell}</td>)}</tr>)}</tbody></table></div>);
 }
 export default function AcademicPractice({session}) {
@@ -52,11 +54,11 @@ export default function AcademicPractice({session}) {
    <label>My active class <select disabled={busy} value={classCode} onChange={e=>setClassCode(e.target.value)}>{classes.map(c=><option key={c.classCode} value={c.classCode}>Grade {c.grade} · {c.subject} · {c.classCode}</option>)}</select></label>
    <form className="bna-academic-search" onSubmit={e=>{e.preventDefault();start({question});}}><label htmlFor="academic-exact">Find an exact reviewed question</label><textarea id="academic-exact" value={question} onChange={e=>setQuestion(e.target.value)} maxLength={12000} placeholder="Paste the full question, including numbers and notation."/><button className="bna-btn bna-btn-gold" disabled={busy||!question.trim()}>Find & practise</button></form>
    {item?<article className="bna-academic-card" key={item.itemId}>
-    <p>Grade {item.grade} · {item.subject} · {item.kind.toUpperCase()} · {item.chapter}</p><h3>{item.stem}</h3><Blocks item={item} token={token}/>
-    {item.kind==='mcq'?<fieldset disabled={busy||!!result}><legend>Your answer</legend>{item.options.map((opt,i)=><label className="bna-academic-option" key={i}><input type="radio" name="academic-choice" checked={answer===i} onChange={()=>setAnswer(i)}/><strong>{'ABCD'[i]}.</strong><span>{opt}<Blocks item={item} token={token} position={'ABCD'[i]}/></span></label>)}</fieldset>:<label>Your working<textarea disabled={busy||!!result} maxLength={6000} value={answer??''} onChange={e=>setAnswer(e.target.value)}/></label>}
+    <p>Grade {item.grade} · {item.subject} · {item.kind.toUpperCase()} · {item.chapter}</p><h3><MathText text={item.stem} segments={item.presentation.mathSegments}/></h3><Blocks item={item} token={token}/>
+    {item.kind==='mcq'?<fieldset disabled={busy||!!result}><legend>Your answer</legend>{item.options.map((opt,i)=><label className="bna-academic-option" key={i}><input type="radio" name="academic-choice" checked={answer===i} onChange={()=>setAnswer(i)}/><strong>{'ABCD'[i]}.</strong><span><MathText text={opt} field={'ABCD'[i]} segments={item.presentation.mathSegments}/><Blocks item={item} token={token} position={'ABCD'[i]}/></span></label>)}</fieldset>:<label>Your working<textarea disabled={busy||!!result} maxLength={6000} value={answer??''} onChange={e=>setAnswer(e.target.value)}/></label>}
     <p className="bna-academic-source">{item.source.type==='original-exam'?'Original exam: ':'Blueprint source-local: '}{[item.source.year,item.source.paper,item.source.question,item.source.label,item.source.edition].filter(Boolean).join(' · ')}</p>
-    {!result?<button disabled={busy||answer===null||answer===''} className="bna-btn bna-btn-gold" onClick={()=>run(async()=>setResult(await api('student-practice/submit',{attemptId:attempt.attemptId,answer})))}>Submit attempt</button>:<div role="status" className="bna-academic-feedback"><h3>{result.kind==='mcq'?(result.correct?'Correct!':'Review the answer'):'Worked solution (not automatically marked)'}</h3>{result.kind==='mcq'&&<p>Correct option: {'ABCD'[result.correctIndex]}</p>}<p>{result.explanation||result.solution}</p><button className="bna-btn" onClick={()=>{setAttempt(null);setResult(null);setAnswer(null);}}>Back to reviewed practice</button></div>}
-   </article>:<><h3>Reviewed practice</h3>{!items.length&&<p>No released questions for this class yet.</p>}<div className="bna-academic-list">{items.map(x=><button className="bna-academic-card" key={x.itemId} disabled={busy} onClick={()=>start({itemId:x.itemId})}><small>{x.chapter} · {x.kind.toUpperCase()}</small><span>{x.stem}</span></button>)}</div>{next&&<button className="bna-btn" disabled={busy} onClick={()=>run(async()=>{const d=await api('student-practice/items?classCode='+encodeURIComponent(classCode)+'&after='+encodeURIComponent(next));setItems(d.items);setNext(d.next);})}>Next questions</button>}</>}
+    {!result?<button disabled={busy||answer===null||answer===''} className="bna-btn bna-btn-gold" onClick={()=>run(async()=>setResult(await api('student-practice/submit',{attemptId:attempt.attemptId,answer})))}>Submit attempt</button>:<div role="status" className="bna-academic-feedback"><h3>{result.kind==='mcq'?(result.correct?'Correct!':'Review the answer'):'Worked solution (not automatically marked)'}</h3>{result.kind==='mcq'&&<p>Correct option: {'ABCD'[result.correctIndex]}</p>}<WorkedAnswer answer={result}/><button className="bna-btn" onClick={()=>{setAttempt(null);setResult(null);setAnswer(null);}}>Back to reviewed practice</button></div>}
+   </article>:<><h3>Reviewed practice</h3>{!items.length&&<p>No released questions for this class yet.</p>}<div className="bna-academic-list">{items.map(x=><button className="bna-academic-card" key={x.itemId} disabled={busy} onClick={()=>start({itemId:x.itemId})}><small>{x.chapter} · {x.kind.toUpperCase()}</small><MathText text={x.stem} segments={x.mathSegments}/></button>)}</div>{next&&<button className="bna-btn" disabled={busy} onClick={()=>run(async()=>{const d=await api('student-practice/items?classCode='+encodeURIComponent(classCode)+'&after='+encodeURIComponent(next));setItems(d.items);setNext(d.next);})}>Next questions</button>}</>}
   </>}
  </section>;
 }
