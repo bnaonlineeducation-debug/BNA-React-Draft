@@ -26,6 +26,7 @@ import facultyStudioBanner from '../assets/images/faculty_studio_banner_17984454
 import reportVisualImg from '../assets/images/academy_report_visual_1798445444850.jpg';
 import '../styles/Portals.css';
 import AcademicReview from '../BNAComponents/AcademicReview';
+import TeacherLearningPlanReview from '../BNAComponents/TeacherLearningPlanReview';
 
 function formatDayName(dateStr) {
   const d = new Date(`${String(dateStr).slice(0, 10)}T00:00:00`);
@@ -804,6 +805,7 @@ export default function TeacherPortal() {
       label: 'Assessment',
       items: [
         ...(academicReviewEnabled ? [{ id: 'academic-review', label: 'Academic Review', icon: 'fa-shield-check' }] : []),
+        {id:'learning-plan-review',label:'Learning Plan Review',icon:'fa-clipboard-check'},
         { id: 'quizzes', label: 'Quizzes & Results', icon: 'fa-stopwatch', count: classQuizzes.length },
         { id: 'attendance', label: 'Attendance', icon: 'fa-calendar-check', count: classRoster.length },
         { id: 'history', label: 'History & Marks', icon: 'fa-chart-line', count: classMarks.length },
@@ -1085,6 +1087,7 @@ export default function TeacherPortal() {
                 { id: 'assignments', label: 'Assignments', count: classAssignments.length },
                 { id: 'materials', label: 'Materials History', count: classMaterials.length },
                 ...(academicReviewEnabled ? [{ id: 'academic-review', label: 'Academic Review', count: '' }] : []),
+                {id:'learning-plan-review',label:'Learning Plan Review',count:''},
                 { id: 'quizzes', label: 'Quizzes & Results', count: classQuizzes.length },
                 { id: 'attendance', label: 'Attendance', count: classRoster.length },
                 { id: 'history', label: 'History & Marks', count: classMarks.length },
@@ -1104,6 +1107,7 @@ export default function TeacherPortal() {
             </nav>
 
             {activeTab === 'academic-review' && academicReviewEnabled && <AcademicReview session={session} />}
+            {activeTab === 'learning-plan-review' && <TeacherLearningPlanReview key={session?.token+':'+(activeClass?.class_code||'')} session={session} classCode={activeClass?.class_code} classTitle={activeClass?.title||activeClass?.subject} roster={classRoster}/>}
 
             {/* TAB 1B: OUT-OF-TRACK STUDENT ALERTS */}
             {activeTab === 'alerts' && (
