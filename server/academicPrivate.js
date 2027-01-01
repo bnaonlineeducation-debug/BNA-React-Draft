@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {validateMathSegments,validateMathSteps} from '../shared/academicMath.js';
 
 export const digest = (value) => crypto.createHash('sha256').update(value).digest('hex');
 // Preserve mathematical operators/case/numbers; only trim/normalize whitespace.
@@ -30,15 +31,19 @@ function citation(raw) {
  if(s.type==='original-exam' && (!out.year || !out.paper || !out.question)) throw new Error('citation');
  return out;
 }
-function presentation(raw) {
+function presentation(raw,stem,options,budget) {
  const p=json(raw);
  if(!p || !Array.isArray(p.blocks) || p.blocks.length>24) throw new Error('presentation');
- return {blocks:p.blocks.map(b=>{
+ const blocks=p.blocks.map(b=>{
   if(b.type==='table' && Array.isArray(b.rows) && b.rows.length>0 && b.rows.length<=40 &&
    b.rows.every(r=>Array.isArray(r)&&r.length>0&&r.length<=12&&r.every(x=>safeText(x,2000)!==null))) return {type:'table',rows:b.rows,header:b.header===true};
   if(b.type==='image' && idRx.test(b.assetId) && hashRx.test(b.sha256) && safeText(b.alt,500)!==null && ['stem','A','B','C','D'].includes(b.position)) return {type:'image',assetId:b.assetId,sha256:b.sha256,alt:b.alt,position:b.position};
   throw new Error('block');
- })};
+ });
+ const result={blocks};
+ if(Object.keys(p).some(k=>!['blocks','math_segments_proposal'].includes(k)))throw new Error('presentation');
+ if(Object.hasOwn(p,'math_segments_proposal'))result.mathSegments=validateMathSegments(p.math_segments_proposal,stem,options,budget);
+ return result;
 }
 function canonicalJson(v) {
  if(Array.isArray(v))return '['+v.map(canonicalJson).join(',')+']';
@@ -54,14 +59,20 @@ export function itemVersion(r) {
 }
 export function normalizeItem(r) {
  if(!r || !idRx.test(r.item_id)||!hashRx.test(r.version)||!['mcq','crq','erq'].includes(r.kind)||!safeText(r.stem)||r.exact_hash!==exactHash(r.stem)) throw new Error('item');
- if(itemVersion(r)!==r.version)throw new Error('version');
  const scope=canonicalScope(r);
  if(!scope.grade||scope.subject!==r.subject) throw new Error('scope');
- const o=json(r.options_json), a=json(r.answer_json), p=presentation(r.presentation_json);
+ const o=json(r.options_json), a=json(r.answer_json), budget={left:2048};
+ if(!Array.isArray(o)||!a||typeof a!=='object'||Array.isArray(a))throw new Error('answer');
+ const p=presentation(r.presentation_json,r.stem,o,budget);
  if(r.kind==='mcq' && (!Array.isArray(o)||o.length!==4||!o.every(x=>safeText(x,4000)!==null)||!Number.isInteger(a?.correctIndex)||a.correctIndex<0||a.correctIndex>3||!safeText(a.explanation))) throw new Error('answer');
  if(r.kind==='mcq' && o.some((x,i)=>!x.trim()&&!p.blocks.some(b=>b.type==='image'&&b.position==='ABCD'[i])))throw new Error('missing option');
  if(r.kind!=='mcq' && (!Array.isArray(o)||o.length||!safeText(a?.solution))) throw new Error('written answer');
- return {itemId:r.item_id,version:r.version,grade:scope.grade,subject:scope.subject,chapter:String(r.chapter||'').slice(0,160),slo:String(r.slo||'').slice(0,160),kind:r.kind,stem:r.stem,options:o,source:citation(r.source_json),presentation:p,answer:r.kind==='mcq'?{correctIndex:a.correctIndex,explanation:a.explanation}:{solution:a.solution}};
+ const answer=r.kind==='mcq'?{correctIndex:a.correctIndex,explanation:a.explanation}:{solution:a.solution};
+ const answerFields=r.kind==='mcq'?['correctIndex','explanation','steps_proposal']:['solution','steps_proposal'];
+ if(Object.keys(a).some(k=>!answerFields.includes(k)))throw new Error('answer fields');
+ if(Object.hasOwn(a,'steps_proposal'))answer.steps=validateMathSteps(a.steps_proposal,budget);
+ if(itemVersion(r)!==r.version)throw new Error('version');
+ return {itemId:r.item_id,version:r.version,grade:scope.grade,subject:scope.subject,chapter:String(r.chapter||'').slice(0,160),slo:String(r.slo||'').slice(0,160),kind:r.kind,stem:r.stem,options:o,source:citation(r.source_json),presentation:p,answer};
 }
 const visible=({answer,...rest})=>rest;
 async function identity(q,req,role) {
@@ -118,7 +129,7 @@ export function registerAcademicPrivate(app,{queryDb,hasDb,enabled=()=>false,rev
   if(!c)return deny(res,403);
   const cursor=typeof req.query.after==='string'&&idRx.test(req.query.after)?req.query.after:'';
   const rows=await queryDb(`SELECT * FROM academic_items WHERE grade=? AND subject=? AND item_id>? AND ${release} ORDER BY item_id LIMIT 12`,[c.grade,c.subject,cursor]);
-  return res.json({items:rows.map(r=>{const x=normalizeItem(r);return {itemId:x.itemId,chapter:x.chapter,kind:x.kind,stem:x.stem};}),next:rows.length===12?rows.at(-1).item_id:null});
+  return res.json({items:rows.map(r=>{const x=normalizeItem(r);return {itemId:x.itemId,chapter:x.chapter,kind:x.kind,stem:x.stem,...(x.presentation.mathSegments?{mathSegments:x.presentation.mathSegments}:{})};}),next:rows.length===12?rows.at(-1).item_id:null});
  }));
  app.post('/api/student-assistant/message',guard('student',async(req,res,_user,scope)=>{
   // No unattempted answer leaks. Exact search returns a practice entry, not an answer.
@@ -154,13 +165,13 @@ export function registerAcademicPrivate(app,{queryDb,hasDb,enabled=()=>false,rev
   const currentScope=await classes(queryDb,current,'student'), currentItem=await readItem(item.itemId);
   if(!currentItem||currentItem.version!==item.version||!allowed(currentScope,attempt.class_code,currentItem))return deny(res);
   normalizeItem(currentItem);
-  return res.json(item.kind==='mcq'?{kind:'mcq',correct:answer===item.answer.correctIndex,correctIndex:item.answer.correctIndex,explanation:item.answer.explanation,modelCalls:0}:{kind:item.kind,solution:item.answer.solution,marked:false,modelCalls:0});
+  return res.json(item.kind==='mcq'?{kind:'mcq',correct:answer===item.answer.correctIndex,correctIndex:item.answer.correctIndex,explanation:item.answer.explanation,...(item.answer.steps?{steps:item.answer.steps}:{}),modelCalls:0}:{kind:item.kind,solution:item.answer.solution,...(item.answer.steps?{steps:item.answer.steps}:{}),marked:false,modelCalls:0});
  }));
  const serveAsset=(teacher=false)=>async(req,res,_user,scope)=>{
   const {itemId,assetId}=req.params;
-  if(!idRx.test(assetId))return deny(res);
+  if(!idRx.test(assetId)||typeof req.query.version!=='string'||!hashRx.test(req.query.version))return deny(res);
   const r=await readItem(itemId,teacher?"academic_review='verified' AND presentation_review='verified'":release);
-  if(!r||!scope.some(c=>c.grade===Number(r.grade)&&c.subject===r.subject))return deny(res);
+  if(!r||r.version!==req.query.version||!scope.some(c=>c.grade===Number(r.grade)&&c.subject===r.subject))return deny(res);
   const item=normalizeItem(r);
   const linked=item.presentation.blocks.find(b=>b.type==='image'&&b.assetId===assetId);
   if(!linked)return deny(res);
@@ -170,6 +181,16 @@ export function registerAcademicPrivate(app,{queryDb,hasDb,enabled=()=>false,rev
   const b=a.content;
   const magic=(a.mime==='image/png'&&b.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')))||(a.mime==='image/jpeg'&&b[0]===255&&b[1]===216&&b[2]===255)||(a.mime==='image/webp'&&b.toString('ascii',0,4)==='RIFF'&&b.toString('ascii',8,12)==='WEBP');
   if(!magic)return deny(res);
+  // Re-check session, flags, current class and exact current version before media bytes.
+  const role=teacher?'teacher':'student';
+  const current=await identity(queryDb,req,role);
+  if(!current||current.id!==_user.id)return deny(res,401);
+  if(!(teacher?reviewEnabled():enabled()))return deny(res,503);
+  const currentScope=await classes(queryDb,current,role);
+  const latest=await readItem(itemId,teacher?"academic_review='verified' AND presentation_review='verified'":release);
+  if(!latest||latest.version!==item.version||!currentScope.some(c=>c.grade===Number(latest.grade)&&c.subject===latest.subject))return deny(res);
+  const currentItem=normalizeItem(latest);
+  if(!currentItem.presentation.blocks.some(x=>x.type==='image'&&x.assetId===assetId&&x.sha256===a.sha256))return deny(res);
   return res.type(a.mime).send(b);
  };
  app.get('/api/student-practice/assets/:itemId/:assetId',guard('student',serveAsset()));
@@ -182,7 +203,7 @@ export function registerAcademicPrivate(app,{queryDb,hasDb,enabled=()=>false,rev
   const cursor=typeof req.query.after==='string'&&idRx.test(req.query.after)?req.query.after:'';
   // Only independently reviewed presentation candidates, not held questions.
   const rows=await queryDb("SELECT * FROM academic_items WHERE grade=? AND subject=? AND item_id>? AND academic_review='verified' AND presentation_review='verified' ORDER BY item_id LIMIT 12",[c.grade,c.subject,cursor]);
-  return res.json({items:rows.map(r=>{const x=normalizeItem(r);return {itemId:x.itemId,chapter:x.chapter,kind:x.kind,stem:x.stem,approvalState:r.approval_state,releaseState:r.release_state};}),next:rows.length===12?rows.at(-1).item_id:null});
+  return res.json({items:rows.map(r=>{const x=normalizeItem(r);return {itemId:x.itemId,chapter:x.chapter,kind:x.kind,stem:x.stem,...(x.presentation.mathSegments?{mathSegments:x.presentation.mathSegments}:{}),approvalState:r.approval_state,releaseState:r.release_state};}),next:rows.length===12?rows.at(-1).item_id:null});
  },true));
  app.get('/api/teacher-academic/item/:itemId',guard('teacher',async(req,res,_user,scope)=>{
   const r=await readItem(req.params.itemId,'1=1');
