@@ -1,8 +1,12 @@
 import crypto from 'node:crypto';
+import {registerBulkTeacherReview} from './academicBulkReview.js';
+import {parsePracticeRequest} from './academicStudentRequest.js';
 import {validateMathSegments,validateMathSteps} from '../shared/academicMath.js';
 
 export const digest = (value) => crypto.createHash('sha256').update(value).digest('hex');
 // Preserve mathematical operators/case/numbers; only trim/normalize whitespace.
+export const sessionAttemptHash = (sessionToken,ticket) => digest('bna-attempt-v2:'+digest(sessionToken)+':'+ticket);
+const attemptHash=(req,ticket)=>sessionAttemptHash(String(req.headers.authorization||'').slice(7),ticket);
 export const exactHash = (stem) => digest(String(stem).normalize('NFC').trim().replace(/\s+/gu, ' '));
 const idRx = /^[A-Za-z0-9_-]{1,128}$/;
 const hashRx = /^[0-9a-f]{64}$/;
@@ -75,10 +79,10 @@ export function normalizeItem(r) {
  return {itemId:r.item_id,version:r.version,grade:scope.grade,subject:scope.subject,chapter:String(r.chapter||'').slice(0,160),slo:String(r.slo||'').slice(0,160),kind:r.kind,stem:r.stem,options:o,source:citation(r.source_json),presentation:p,answer};
 }
 const visible=({answer,...rest})=>rest;
-async function identity(q,req,role) {
+async function identity(q,req,role,lock=false) {
  const m=/^Bearer ([A-Za-z0-9._~-]{1,4096})$/.exec(String(req.headers.authorization||''));
  if(!m)return null;
- const rows=await q(`SELECT u.id,u.account_id FROM auth_sessions s INNER JOIN users u ON u.id=s.subject_id AND UPPER(u.account_id)=UPPER(s.account_code) WHERE s.token_hash=? AND s.expires_at>NOW() AND s.subject_role=? AND u.role=? AND u.status='active' LIMIT 1`,[digest(m[1]),role,role]);
+ const rows=await q(`SELECT u.id,u.account_id FROM auth_sessions s INNER JOIN users u ON u.id=s.subject_id AND UPPER(u.account_id)=UPPER(s.account_code) WHERE s.token_hash=? AND s.expires_at>NOW() AND s.subject_role=? AND u.role=? AND u.status='active' LIMIT 1${lock?' FOR UPDATE':''}`,[digest(m[1]),role,role]);
  return rows[0]||null;
 }
 async function classes(q,user,role) {
@@ -86,7 +90,7 @@ async function classes(q,user,role) {
  return rows.map(r=>({...canonicalScope(r),classCode:r.class_code})).filter(r=>r.grade&&r.subject);
 }
 const allowed=(list,code,item)=>list.some(c=>c.classCode===code&&c.grade===Number(item.grade)&&c.subject===item.subject);
-export function registerAcademicPrivate(app,{queryDb,hasDb,enabled=()=>false,reviewEnabled=()=>false}) {
+export function registerAcademicPrivate(app,{queryDb,hasDb,enabled=()=>false,reviewEnabled=()=>false,withTransaction,bulkTestManifest}) {
  // Separate rate limiting by authenticated identity; no user messages or answers in logs.
  const rates=new Map();
  const guard=(role,handler,review=false)=>async(req,res)=>{
@@ -121,7 +125,27 @@ export function registerAcademicPrivate(app,{queryDb,hasDb,enabled=()=>false,rev
   const stem=safeText(req.body?.question,12000);
   if(!stem||!stem.trim())return null;
   const rows=await queryDb(`SELECT * FROM academic_items WHERE grade=? AND subject=? AND exact_hash=? AND ${release} LIMIT 2`,[c.grade,c.subject,exactHash(stem)]);
-  return rows.length===1?{r:rows[0],c}:null;
+  if(rows.length===1)return {r:rows[0],c};
+  if(rows.length>1)return null;
+  const request=parsePracticeRequest(stem);
+  if(!request||c.grade!==9||c.subject!=='mathematics')return null;
+  const original="(JSON_UNQUOTE(JSON_EXTRACT(source_json,'$.type'))='original-exam' AND JSON_UNQUOTE(JSON_EXTRACT(source_json,'$.year'))=?)";
+  const local="(JSON_UNQUOTE(JSON_EXTRACT(source_json,'$.type'))='source-local' AND JSON_UNQUOTE(JSON_EXTRACT(source_json,'$.label')) LIKE ?)";
+  const yearSql=request.year?(request.officialOnly?' AND '+original:' AND ('+original+' OR '+local+')'):(request.officialOnly?" AND JSON_UNQUOTE(JSON_EXTRACT(source_json,'$.type'))='original-exam'":'');
+  const args=request.year?[request.year,...(request.officialOnly?[]:['%· Year: '+request.year+'%'])]:[];
+  // Prefer a verified original exam. An explicitly printed local year is usable only as a local Blueprint citation, never as an official exam lookup.
+  const matches=await queryDb(`SELECT * FROM academic_items WHERE grade=? AND subject=? AND chapter=? AND ${release}${yearSql} ORDER BY CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(source_json,'$.type'))='original-exam' THEN 0 ELSE 1 END,item_id LIMIT 12`,[c.grade,c.subject,request.chapter,...args]);
+  for(const r of matches){
+   if(!allowed(scope,c.classCode,r)||r.chapter!==request.chapter||r.academic_review!=='verified'||r.presentation_review!=='verified'||r.approval_state!=='approved'||r.approved_version!==r.version||r.release_state!=='released')continue;
+   const x=normalizeItem(r);
+   if(request.officialOnly&&x.source.type!=='original-exam')continue;
+   if(request.year){
+    const printedLocalYear=x.source.type==='source-local'&&!request.officialOnly?/· Year: (20\d{2})(?:\s*[–-]\s*Model Paper)?$/.exec(x.source.label||'')?.[1]:null;
+    if(x.source.type==='original-exam'?x.source.year!==request.year:printedLocalYear!==request.year)continue;
+   }
+   return {r,c,request};
+  }
+  return null;
  }
  app.get('/api/student-practice/scope',guard('student',async(_req,res,_user,scope)=>res.json({classes:scope})));
  app.get('/api/student-practice/items',guard('student',async(req,res,_user,scope)=>{
@@ -135,20 +159,20 @@ export function registerAcademicPrivate(app,{queryDb,hasDb,enabled=()=>false,rev
   // No unattempted answer leaks. Exact search returns a practice entry, not an answer.
   const hit=await find(req,scope);
   if(!hit)return deny(res);
-  return res.json({item:visible(normalizeItem(hit.r)),mode:'exact-reviewed-practice',modelCalls:0});
+  return res.json({item:visible(normalizeItem(hit.r)),mode:hit.request?'scoped-reviewed-practice':'exact-reviewed-practice',modelCalls:0});
  }));
  app.post('/api/student-practice/start',guard('student',async(req,res,user,scope)=>{
   const hit=await find(req,scope);
   if(!hit)return deny(res);
   const item=normalizeItem(hit.r);
   const ticket=crypto.randomBytes(32).toString('hex');
-  await queryDb('INSERT INTO academic_attempts (token_hash,user_id,item_id,version,class_code,expires_at) VALUES (?,?,?,?,?,DATE_ADD(NOW(),INTERVAL 30 MINUTE))',[digest(ticket),user.id,item.itemId,item.version,hit.c.classCode]);
-  return res.json({item:visible(item),attemptId:ticket,expiresInSeconds:1800});
+  await queryDb('INSERT INTO academic_attempts (token_hash,user_id,item_id,version,class_code,expires_at) VALUES (?,?,?,?,?,DATE_ADD(NOW(),INTERVAL 30 MINUTE))',[attemptHash(req,ticket),user.id,item.itemId,item.version,hit.c.classCode]);
+  return res.json({item:visible(item),attemptId:ticket,expiresInSeconds:1800,modelCalls:0});
  }));
  app.post('/api/student-practice/submit',guard('student',async(req,res,user,scope)=>{
   const token=req.body?.attemptId;
   if(typeof token!=='string'||!hashRx.test(token))return deny(res);
-  const rows=await queryDb('SELECT * FROM academic_attempts WHERE token_hash=? AND user_id=? AND expires_at>NOW() LIMIT 1',[digest(token),user.id]);
+  const rows=await queryDb('SELECT * FROM academic_attempts WHERE token_hash=? AND user_id=? AND expires_at>NOW() LIMIT 1',[attemptHash(req,token),user.id]);
   const attempt=rows[0];
   if(!attempt||attempt.submitted_at)return deny(res);
   const r=await readItem(attempt.item_id);
@@ -157,15 +181,28 @@ export function registerAcademicPrivate(app,{queryDb,hasDb,enabled=()=>false,rev
   const answer=req.body?.answer;
   if(item.kind==='mcq'?(!Number.isInteger(answer)||answer<0||answer>3):(!safeText(answer,6000)||!answer.trim()))return res.status(400).json({error:'Enter your own answer before submitting.'});
   // Compare/mark against stored reviewed key, never a model. Race-safe replay rejection.
-  const result=await queryDb(`UPDATE academic_attempts a JOIN academic_items i ON i.item_id=a.item_id AND i.version=a.version SET a.submitted_at=NOW(),a.submission_json=? WHERE a.token_hash=? AND a.user_id=? AND a.submitted_at IS NULL AND a.expires_at>NOW() AND i.academic_review='verified' AND i.presentation_review='verified' AND i.approval_state='approved' AND i.approved_version=i.version AND i.release_state='released'`,[JSON.stringify({answer}),digest(token),user.id]);
+  const result=await queryDb(`UPDATE academic_attempts a JOIN academic_items i ON i.item_id=a.item_id AND i.version=a.version SET a.submitted_at=NOW(),a.submission_json=? WHERE a.token_hash=? AND a.user_id=? AND a.submitted_at IS NULL AND a.expires_at>NOW() AND i.academic_review='verified' AND i.presentation_review='verified' AND i.approval_state='approved' AND i.approved_version=i.version AND i.release_state='released'`,[JSON.stringify({answer}),attemptHash(req,token),user.id]);
   if(result.affectedRows!==1)return deny(res);
-  // Re-check all access before revealing answers, including class revocation and version change.
+  return res.json({submitted:true,modelCalls:0});
+ }));
+ app.post('/api/student-practice/reveal',guard('student',async(req,res,user,scope)=>{
+  const token=req.body?.attemptId;
+  if(typeof token!=='string'||!hashRx.test(token)||req.body?.showAnswer!==true||Object.keys(req.body||{}).sort().join(',')!=='attemptId,showAnswer')return deny(res);
+  const rows=await queryDb('SELECT * FROM academic_attempts WHERE token_hash=? AND user_id=? AND expires_at>NOW() LIMIT 1',[attemptHash(req,token),user.id]);
+  const attempt=rows[0];
+  if(!attempt?.submitted_at||!attempt.submission_json)return deny(res);
+  const r=await readItem(attempt.item_id);
+  if(!r||r.version!==attempt.version||!allowed(scope,attempt.class_code,r))return deny(res);
+  const item=normalizeItem(r), answer=json(attempt.submission_json)?.answer;
+  if(item.kind==='mcq'?(!Number.isInteger(answer)||answer<0||answer>3):(!safeText(answer,6000)||!answer.trim()))return deny(res);
+  // Separate deliberate reveal, bound to the same bearer session, attempt, class and exact version.
   const current=await identity(queryDb,req,'student');
   if(!current||current.id!==user.id)return deny(res,401);
+  if(!enabled())return deny(res,503);
   const currentScope=await classes(queryDb,current,'student'), currentItem=await readItem(item.itemId);
   if(!currentItem||currentItem.version!==item.version||!allowed(currentScope,attempt.class_code,currentItem))return deny(res);
-  normalizeItem(currentItem);
-  return res.json(item.kind==='mcq'?{kind:'mcq',correct:answer===item.answer.correctIndex,correctIndex:item.answer.correctIndex,explanation:item.answer.explanation,...(item.answer.steps?{steps:item.answer.steps}:{}),modelCalls:0}:{kind:item.kind,solution:item.answer.solution,...(item.answer.steps?{steps:item.answer.steps}:{}),marked:false,modelCalls:0});
+  const verified=normalizeItem(currentItem);
+  return res.json(verified.kind==='mcq'?{kind:'mcq',correct:answer===verified.answer.correctIndex,correctIndex:verified.answer.correctIndex,explanation:verified.answer.explanation,...(verified.answer.steps?{steps:verified.answer.steps}:{}),modelCalls:0}:{kind:verified.kind,solution:verified.answer.solution,...(verified.answer.steps?{steps:verified.answer.steps}:{}),marked:false,modelCalls:0});
  }));
  const serveAsset=(teacher=false)=>async(req,res,_user,scope)=>{
   const {itemId,assetId}=req.params;
@@ -195,6 +232,7 @@ export function registerAcademicPrivate(app,{queryDb,hasDb,enabled=()=>false,rev
  };
  app.get('/api/student-practice/assets/:itemId/:assetId',guard('student',serveAsset()));
  app.get('/api/teacher-academic/assets/:itemId/:assetId',guard('teacher',serveAsset(true),true));
+ registerBulkTeacherReview(app,{guard,queryDb,withTransaction,reviewEnabled,identity,canonicalScope,normalizeItem,...(bulkTestManifest?{manifest:bulkTestManifest}:{})});
  // Teacher review is separately enabled for staging. Review only exact joined active class.
  app.get('/api/teacher-academic/scope',guard('teacher',async(_req,res,_user,scope)=>res.json({classes:scope}),true));
  app.get('/api/teacher-academic/items',guard('teacher',async(req,res,_user,scope)=>{
