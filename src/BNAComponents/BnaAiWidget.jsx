@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import BnaFormattedMessage from './BnaFormattedMessage';
 import BnaNexusLauncher, { NexusAvatar } from './BnaNexusMascot';
@@ -31,7 +31,9 @@ export default function BnaAiWidget({ pathname = '/' }) {
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
 
-  const listEndRef = useRef(null);
+  const messagesRef = useRef(null);
+  const followLatestRef = useRef(true);
+  const scrollSessionRef = useRef(null);
   const panelId = 'bna-ai-quick-panel';
 
   const activeSession =
@@ -56,9 +58,30 @@ export default function BnaAiWidget({ pathname = '/' }) {
     saveChatSessions(sessions, publicMode);
   }, [sessions, publicMode]);
 
+  function handleMessageScroll() {
+    const thread = messagesRef.current;
+    if (thread) followLatestRef.current = thread.scrollHeight - thread.clientHeight - thread.scrollTop <= 72;
+  }
+
+  useLayoutEffect(() => {
+    const thread = messagesRef.current;
+    if (!isOpen || !thread) return;
+    if (scrollSessionRef.current !== activeSession.id) {
+      scrollSessionRef.current = activeSession.id;
+      followLatestRef.current = true;
+    }
+    if (followLatestRef.current) thread.scrollTop = thread.scrollHeight;
+  }, [activeSession.id, activeSession.messages.length, isTyping, isOpen]);
+
   useEffect(() => {
-    listEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [activeSession.messages, isTyping, isOpen]);
+    const thread = messagesRef.current;
+    if (!isOpen || !thread || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (followLatestRef.current) thread.scrollTop = thread.scrollHeight;
+    });
+    observer.observe(thread);
+    return () => observer.disconnect();
+  }, [isOpen, aiEnabled]);
 
   if (!aiEnabled) return null;
 
@@ -74,6 +97,7 @@ export default function BnaAiWidget({ pathname = '/' }) {
     const trimmed = textToSend.trim();
     if (!trimmed || isTyping) return;
 
+    followLatestRef.current = true;
     const currentSessionId = activeSession.id;
     const userMsg = { id: createMessageId('u'), role: 'user', text: trimmed };
     const updatedMessages = [...activeSession.messages, userMsg];
@@ -193,7 +217,7 @@ export default function BnaAiWidget({ pathname = '/' }) {
             </Link>
           </div>
 
-          <div className="bna-ai-messages">
+          <div className="bna-ai-messages" ref={messagesRef} onScroll={handleMessageScroll}>
             {activeSession.messages.map((msg) => (
               <div
                 key={msg.id}
@@ -226,7 +250,7 @@ export default function BnaAiWidget({ pathname = '/' }) {
                 </div>
               </div>
             )}
-            <div ref={listEndRef} />
+
           </div>
 
           <div className="bna-ai-chips">
@@ -267,7 +291,7 @@ export default function BnaAiWidget({ pathname = '/' }) {
         isOpen={isOpen}
         controlsId={panelId}
         subtitle={identity.role === 'guest' ? 'Ask BNA' : identity.shortBadge}
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={() => { if (!isOpen) followLatestRef.current = true; setIsOpen((prev) => !prev); }}
       />
     </div>
   );
