@@ -3,10 +3,12 @@ import '../styles/StudentMentor.css';
 
 const uid=()=>globalThis.crypto?.randomUUID?.()||Math.random().toString(36).slice(2);
 const MAX_TURNS=50;
+function validQuota(q){return q&&Number.isInteger(q.limit)&&q.limit>0&&q.limit<=10&&Number.isInteger(q.remaining)&&q.remaining>=0&&q.remaining<=q.limit&&q.timeZone==='Asia/Karachi'&&typeof q.resetAt==='string'&&Number.isFinite(Date.parse(q.resetAt));}
+const quotaResetLabel=q=>new Intl.DateTimeFormat('en-PK',{timeZone:'Asia/Karachi',hour:'numeric',minute:'2-digit',day:'numeric',month:'short'}).format(new Date(q.resetAt));
 function shortClass(c){return 'Grade '+c.grade+' • '+String(c.subject).replace(/-/g,' ');}
 export async function mentorRequest(token,path,body,signal,method=body===undefined?'GET':'POST'){
  const r=await fetch('/api/'+path,{method,headers:{Authorization:'Bearer '+token,...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal,cache:'no-store'});
- const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||'Learning support is temporarily unavailable. Please try again.');return data;
+ const data=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(data.error||'Learning support is temporarily unavailable. Please try again.');if(r.status===429&&validQuota(data.quota))e.quota=data.quota;throw e;}return data;
 }
 const DefaultText=({text})=><div className="sm-prose">{text}</div>;
 
@@ -40,6 +42,7 @@ export default function StudentMentor({session,api=mentorRequest,MathText=Defaul
  const stop=useRef(null),epoch=useRef(0),tail=useRef(null),locked=useRef(false);
  const selected=threads.find(t=>t.id===active),cls=scope?.classes?.find(c=>c.classCode===classCode);
  const ready=scope?.enabled&&!scope?.consentRequired&&!scope?.disclosureRequired&&!!classCode;
+ const quota=ready&&validQuota(scope?.quota)?scope.quota:null;
  const path='student-tutor/conversations';
  const q=code=>'?classCode='+encodeURIComponent(code);
  const threadPath=id=>path+'/'+encodeURIComponent(id);
@@ -47,7 +50,8 @@ export default function StudentMentor({session,api=mentorRequest,MathText=Defaul
  function resetView(){setThreads([]);setActive(null);setTurns([]);setInput('');setPlanOpen(false);}
  function begin(){if(locked.current)return null;locked.current=true;setBusy(true);setError('');return current();}
  function finish(k){if(k===current()){locked.current=false;setBusy(false);}}
- function failure(k,e){if(k===current()&&e.name!=='AbortError')setError(e.message)}
+ function updateQuota(q){if(validQuota(q))setScope(s=>s?{...s,quota:q}:s)}
+ function failure(k,e){if(k===current()&&e.name!=='AbortError'){if(e.quota)updateQuota(e.quota);setError(e.message)}}
  useEffect(()=>{
   const k=++epoch.current;stop.current?.abort();const controller=new AbortController();stop.current=controller;
   resetView();setScope(null);setClassCode('');setError('');setBusy(false);setAck(false);locked.current=false;
@@ -61,6 +65,7 @@ export default function StudentMentor({session,api=mentorRequest,MathText=Defaul
   if(ready)api(token,path+q(classCode),undefined,controller.signal).then(d=>{if(alive)setThreads(d.conversations||[])}).catch(e=>{if(alive&&e.name!=='AbortError')setError(e.message)});
   return ()=>{alive=false;controller.abort()};
  },[token,api,classCode,ready]);
+ useEffect(()=>{if(!quota||!token)return;const k=current(),wait=Math.max(1000,Date.parse(quota.resetAt)-Date.now()+1000);const timer=setTimeout(()=>{api(token,'student-tutor/scope',undefined,stop.current?.signal).then(d=>{if(k===current())setScope(d)}).catch(()=>{})},wait);return()=>clearTimeout(timer)},[quota?.resetAt,token,api]);
  useEffect(()=>{tail.current?.scrollIntoView({behavior:'smooth',block:'end'})},[turns.length,busy]);
  async function acceptDisclosure(){
   if(!ack||!classCode||!scope?.enabled||scope.consentRequired)return;
@@ -102,12 +107,13 @@ export default function StudentMentor({session,api=mentorRequest,MathText=Defaul
    const id=active||await create();if(k!==current())return;
    const r=await api(token,'student-tutor/message',{classCode,conversationId:id,message:text},stop.current?.signal);
    if(k!==current())return;
+   updateQuota(r.quota);
    if(!['chat','clarify','practice','safety'].includes(r.kind)||typeof r.reply!=='string')throw Error('Unexpected response; please try again.');
    const p=r.kind==='practice'&&r.practice?.item&&r.practice?.attemptId?r.practice:null;
    setTurns(t=>[...t,{id:uid(),role:'assistant',text:r.reply,practice:p}].slice(-MAX_TURNS));
    // Use server-provided title metadata, not localStorage or inferred identity.
    try{const d=await api(token,path+q(classCode),undefined,stop.current?.signal);if(k===current())setThreads(d.conversations||[])}catch{}
-  }catch(e){if(k===current()&&e.name!=='AbortError'){setError(e.message);setInput(text);}}
+  }catch(e){if(k===current()&&e.name!=='AbortError'){if(e.quota)updateQuota(e.quota);setError(e.message);setInput(text);}}
   finally{finish(k)}
  }
  const empty=!turns.length;
@@ -126,7 +132,7 @@ export default function StudentMentor({session,api=mentorRequest,MathText=Defaul
     {turns.map(turn=><article key={turn.id} className={'sm-turn sm-'+turn.role}><div className="sm-turn-label">{turn.role==='user'?'You':'BNA Mentor'}</div><FormattedReply text={turn.text}/>{turn.practice&&<PracticeCard key={turn.practice.attemptId} entry={turn.practice} token={token} api={api} MathText={MathText} Blocks={Blocks} WorkedAnswer={WorkedAnswer}/>}</article>)}
     {busy&&<div className="sm-thinking"><i/><i/><i/> <span>Working on your request…</span></div>}{error&&<div role="alert" className="sm-error">{error}</div>}<div ref={tail}/>
    </div>
-   <footer className="sm-compose-area"><form className="sm-composer" onSubmit={e=>{e.preventDefault();send()}}><textarea aria-label="Message BNA Mentor" value={input} disabled={!ready||busy} onChange={e=>setInput(e.target.value)} placeholder={ready?'Message BNA Mentor…':'Mentor unavailable'} maxLength={4000} rows={2} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send()}}}/><div><small>Academic support · Reviewed questions on request</small><button aria-label="Send message" type="submit" disabled={!ready||busy||!input.trim()}>↑</button></div></form><p className="sm-disclaimer">AI may make mistakes. Check important work with your teacher.</p></footer>
+   <footer className="sm-compose-area">{quota&&<div className={'sm-quota '+(quota.remaining===0?'is-exhausted':'')} role="status"><strong>{quota.remaining} of {quota.limit} AI messages left today</strong><span>Resets {quotaResetLabel(quota)} Pakistan time. Verified practice, attempts, answer reveals after submission and study plans do not use this limit.</span>{quota.remaining===0&&<button type="button" onClick={()=>setInput('2025 Sets')} disabled={busy}>Request a verified question</button>}</div>}<form className="sm-composer" onSubmit={e=>{e.preventDefault();send()}}><textarea aria-label="Message BNA Mentor" value={input} disabled={!ready||busy} onChange={e=>setInput(e.target.value)} placeholder={ready?'Message BNA Mentor…':'Mentor unavailable'} maxLength={4000} rows={2} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send()}}}/><div><small>Academic support · Reviewed questions on request</small><button aria-label="Send message" type="submit" disabled={!ready||busy||!input.trim()}>↑</button></div></form><p className="sm-disclaimer">AI may make mistakes. Check important work with your teacher.</p></footer>
   </section>
   {planPanel&&planOpen&&<aside className="sm-plan"><div><b>Your study plan</b><button aria-label="Close study plan" onClick={()=>setPlanOpen(false)}>×</button></div>{typeof planPanel==='function'?planPanel({token,classCode,api}):planPanel}</aside>}
  </section>
