@@ -21,13 +21,17 @@ const IS_HINDI_SCRIPT = /\p{Script=Devanagari}/u;
 // The UI already shows a welcome for each new chat. Only return salaam to
 // a visitor's first explicit salaam; never introduce greetings on later turns.
 const EXPLICIT_SALAAM = /^(?:(?:ass?alaam?|ass?alam|as[ -]?salaam)[ -]*(?:o|u)?[ -]*(?:alaikum|alaykum|aliakum|alikum|aleikum|alaik[uo]m|alaykom)|ass?al[a-z\s-]*a[ -]?laikum|as[ -]?salaam[ -]?(?:o|u)[ -]?alaikum|salam|salaam|السلام\s*علیکم|اسلام\s*علیکم|السّلام\s*علیکم)[!.?،۔\s]*$/iu;
+// A Salaam followed by an actual question is a greeting plus that question, not a vague greeting.
+const SALAAM_PREFIX=/^(?:(?:ass?alaam?|ass?alam|as[ -]?salaam)[ -]*(?:o|u)?[ -]*(?:alaikum|alaykum|aliakum|alikum|aleikum|alaik[uo]m|alaykom)|salaam|salam|السلام\s*علیکم|اسلام\s*علیکم)[!,.:;،۔\s]+([^!,.:;،۔\s].*)$/iu;
+const salaamGiven=q=>EXPLICIT_SALAAM.test(q)||SALAAM_PREFIX.test(q);
 const LEADING_GREETING = /^(?:\s|[!*])+|^(?:(?:ass?al[a-z\s-]*a[ -]?laikum|as[ -]?salaam[ -]?(?:o|u)[ -]?alaikum|wa[ -]?alaikum[ -]?(?:us[ -]?)?salaam|wa[ -]?alaikum[ -]?assalam|salaam|salam|hello(?=[!.,:;،۔؟\s]|$)|hi(?=[!.,:;،۔؟\s]|$)|welcome(?=[!.,:;،۔؟\s]|$)(?: to BNA(?: AI)?)?|السلام\s*علیکم|اسلام\s*علیکم|وعلیکم\s*(?:السلام|سلام)|و\s*علیکم\s*(?:السلام|سلام)|خوش\s*آمدید)[!.,:;،۔؟\s]*)/iu;
 function directAnswer(text,q,messages) {
  const turns=(messages||[]).filter(m=>m.role==='user'&&typeof m.content==='string');
- const firstSalaam=EXPLICIT_SALAAM.test(q)&&!turns.slice(0,-1).some(m=>EXPLICIT_SALAAM.test(simple(m.content)));
+ const firstSalaam=EXPLICIT_SALAAM.test(q)&&!turns.slice(0,-1).some(m=>salaamGiven(simple(m.content)));
  if(firstSalaam)return prefersUrdu(q)?'وعلیکم السلام! بی این اے میں خوش آمدید۔ بتائیے، میں آپ کی کس طرح مدد کر سکتی ہوں؟':'Wa Alaikum Assalam! BNA mein khush aamdeed. Batayein, main aapki kis tarah madad kar sakti hoon?';
  let clean=String(text||'').trim();
  for(let i=0;i<5;i++){let after=clean.replace(LEADING_GREETING,'').trim();if(after===clean)break;clean=after;}
+ if(turns.length===1&&SALAAM_PREFIX.test(q)&&clean)return (prefersUrdu(q)?'وعلیکم السلام! ':'Wa Alaikum Assalam! ')+clean;
  return clean||(prefersUrdu(q)?'جی، بتائیے آپ کیا جاننا چاہتے ہیں؟':IS_ROMAN.test(q)?'Ji, batayein aap kya janna chahte hain?':'How can I help?');
 }
 const prefersUrdu = q => IS_LANG_UR.test(q)||IS_HINDI_SCRIPT.test(q)||/\b(?:in urdu|urdu mein|urdu me|urdu mai|pure urdu)\b/i.test(q);
@@ -271,6 +275,12 @@ function contextualSocial(q,history,state,programme,intent){
  }
  return intro+' '+say('What would you like me to clarify?','Konsi baat clear karun?','کون سی بات واضح کروں؟');
 }
+// Respect an explicitly rejected programme only when a concrete replacement topic follows.
+function focusCorrectedTopic(q){
+ const rejected=/^(?:(?:no|nahi|nahin)[, .-]+)?(?:(?:not|i dont mean|i do not mean)\s+(?:ecat|mdcat|sat|final sprint)|(?:ecat|mdcat|sat|final sprint)\s+(?:nahi|nahin|not))[,;:. -]+(?:i mean\s+|mera matlab\s+)?(.+)$/i;
+ const m=q.match(rejected);if(!m)return q;
+ const rest=m[1];return (gradeOf(rest)||subjectOf(rest)||HAS_ECAT.test(rest)||HAS_SAT.test(rest)||HAS_SPRINT.test(rest)||HAS_BLUEPRINT.test(rest)||IS_SCHOOL.test(rest))?rest:q;
+}
 function contextualize(q, base, state) {
  const explicitTopic=HAS_SPRINT.test(q)?'sprint':HAS_ECAT.test(q)?'aptitude':HAS_SAT.test(q)?'sat':HAS_BLUEPRINT.test(q)?'blueprint':HAS_PAPERS.test(q)?'papers':IS_SCHOOL.test(q)&&IS_PRICING.test(q)?'school':null;
  const grade=gradeOf(q),subject=subjectOf(q);
@@ -325,10 +335,10 @@ function contextualize(q, base, state) {
 }
 async function getCanonicalPublicBnaReply({messages,queryDb,now=new Date()}) {
  const recent=Array.isArray(messages)?messages.filter(m=>m.role==='user'&&typeof m.content==='string').slice(-16):[];
- const q=simple(recent.at(-1)?.content);
+ const q=focusCorrectedTopic(simple(recent.at(-1)?.content));
  let state={intent:null,topic:null,grade:null,subject:null};
  for(const previous of recent.slice(0,-1)){
-   const text=simple(previous.content);
+   const text=focusCorrectedTopic(simple(previous.content));
    const item=contextualize(text,classify(text),state);
    if(item.topic&&TOPIC[item.intent])state={...item,programme:['aptitude','sat','consultation','sprint','schedule','help','portal','admission'].includes(item.topic)?programmeOf([],text)||state.programme:null};
    else if(item.intent==='private'||item.intent==='academic_request')state={intent:null,topic:null,grade:null,subject:null};
@@ -336,7 +346,7 @@ async function getCanonicalPublicBnaReply({messages,queryDb,now=new Date()}) {
  }
  const current=contextualize(q,classify(q),state);
  let {intent}=current;
- const history=recent.slice(0,-1).map(m=>simple(m.content));
+ const history=recent.slice(0,-1).map(m=>focusCorrectedTopic(simple(m.content)));
  // First ambiguous completion is local and cannot allow a model to invent context. Subsequent vague turns use the most recent real topic, if any.
  const lastSubstantiveIndex=history.findLastIndex(x=>!socialKind(x)&&!vagueTurn(x));
  const lastClosed=history.slice(lastSubstantiveIndex+1).some(x=>CLOSURE.test(x)||EXASPERATION.test(x));
