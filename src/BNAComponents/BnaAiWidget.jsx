@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import BnaFormattedMessage from './BnaFormattedMessage';
+import AcademicPractice from './AcademicPractice';
 import BnaNexusLauncher, { NexusAvatar } from './BnaNexusMascot';
 import { AUTH_EVENT, getActiveSession } from '../utils/authSession';
 import { getAiWidgetScope, hasCurrentAiSession } from '../utils/bnaAiIdentity';
@@ -60,6 +61,7 @@ function BnaAiWidgetBody({ pathname, publicMode, authSession }) {
     sessions.find((s) => s.id === activeId) || sessions[0] || createNewSession(currentPage.name, publicMode, authSession);
   const identity = formatSessionIdentity(publicMode ? null : authSession);
   const quickPrompts = getRoleQuickPrompts(publicMode ? null : authSession);
+  const studentPractice = !publicMode && identity.role==='student';
 
   useEffect(() => {
     const syncSettings = () => {
@@ -196,7 +198,7 @@ function BnaAiWidgetBody({ pathname, publicMode, authSession }) {
 
             <div className="bna-ai-header-actions">
               <Link
-                to="/bna-ai"
+                to={studentPractice?"/account/student":"/bna-ai"}
                 className="bna-ai-icon-btn"
                 title="Open full BNA AI Studio"
                 aria-label="Open full BNA AI Studio"
@@ -231,11 +233,12 @@ function BnaAiWidgetBody({ pathname, publicMode, authSession }) {
                 ? 'Admissions & programme guidance'
                 : `Active: ${identity.label}`}
             </span>
-            <Link to={publicMode ? '/enrollment' : '/bna-ai'} className="bna-ai-cta-link" onClick={() => setIsOpen(false)}>
-              {publicMode ? 'Apply to BNA' : 'Open Studio'} <i className="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            <Link to={publicMode ? '/enrollment' : studentPractice ? '/account/student' : '/bna-ai'} className="bna-ai-cta-link" onClick={() => setIsOpen(false)}>
+              {publicMode ? 'Apply to BNA' : studentPractice ? 'Student Portal' : 'Open Studio'} <i className="fa-solid fa-arrow-right" aria-hidden="true"></i>
             </Link>
           </div>
 
+          {studentPractice?<div className="bna-ai-messages"><AcademicPractice key={activeSession.id+':'+authSession.token} session={authSession} compact/></div>:<>
           <div className="bna-ai-messages" ref={messagesRef} onScroll={handleMessageScroll}>
             {activeSession.messages.map((msg) => (
               <div
@@ -302,7 +305,7 @@ function BnaAiWidgetBody({ pathname, publicMode, authSession }) {
             >
               <i className="fa-solid fa-arrow-up" aria-hidden="true"></i>
             </button>
-          </form>
+          </form></>}
         </section>
       )}
 
