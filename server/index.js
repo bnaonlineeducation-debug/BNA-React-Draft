@@ -295,6 +295,21 @@ async function queryDb(sql, params = []) {
   return rows;
 }
 
+// A single connection protects academic bulk state and audit as one atomic decision.
+async function academicTransaction(fn) {
+  if (!dbPool) throw new Error('Database not configured.');
+  const connection = await dbPool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const result = await fn(async (sql,params=[]) => (await connection.execute(sql,params))[0]);
+    await connection.commit();
+    return result;
+  } catch (err) {
+    try { await connection.rollback(); } catch {}
+    throw err;
+  } finally { connection.release(); }
+}
+
 // ---------- Auth Session Resolution (Server-Authoritative) ----------
 async function resolveSessionFromHeader(req) {
   const auth = String(req.headers.authorization || '');
@@ -3447,7 +3462,7 @@ async function handleBnaAiRequest(req, res) {
 
 // Academic routes use active DB-backed identity and are separately disabled by default.
 registerAcademicPrivate(app, {
-  queryDb, hasDb: () => Boolean(dbPool),
+  queryDb, withTransaction:academicTransaction, hasDb: () => Boolean(dbPool),
   enabled: () => process.env.BNA_ACADEMIC_STUDENT_ENABLED === 'true',
   reviewEnabled: () => process.env.BNA_ACADEMIC_REVIEW_ENABLED === 'true',
 });

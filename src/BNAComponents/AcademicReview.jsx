@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import AcademicBulkReview from './AcademicBulkReview';
 import {Blocks} from './AcademicPractice';
 import {MathText,WorkedAnswer} from './AcademicMath';
 import '../styles/AcademicPractice.css';
@@ -23,6 +24,7 @@ export default function AcademicReview({session}){
   <div className="bna-academic-hero"><p>FACULTY · PRIVATE REVIEW</p><h2>Academic Content Review</h2><p>Review the exact source, answer, and presentation. Approval alone keeps a question locked. Release is a separate deliberate decision; the global student feature must also be enabled.</p></div>
   {error&&<p role="alert" className="bna-academic-alert">{error}</p>}
   <label>My active class<select disabled={busy} value={classCode} onChange={e=>setClassCode(e.target.value)}>{classes.map(c=><option key={c.classCode} value={c.classCode}>Grade {c.grade} · {c.subject} · {c.classCode}</option>)}</select></label>
+  {classes.some(c=>c.classCode===classCode&&c.grade===9&&c.subject==='mathematics')&&<AcademicBulkReview key={classCode} token={token} classCode={classCode} onChanged={()=>{setSelected(null);setChecked(false);api('items?classCode='+encodeURIComponent(classCode)).then(d=>{setItems(d.items);setNext(d.next);}).catch(e=>setError(e.message));}}/>}
   {x?<article className="bna-academic-card"><small>{x.chapter} · {x.slo} · {x.kind.toUpperCase()} · {selected.approvalState} / {selected.releaseState}</small><h3><MathText text={x.stem} segments={x.presentation.mathSegments}/></h3><Blocks item={x} token={token} teacher/>
    {x.kind==='mcq'&&x.options.map((o,i)=><div className="bna-academic-option" key={i}><strong>{'ABCD'[i]}.</strong><span><MathText text={o} field={'ABCD'[i]} segments={x.presentation.mathSegments}/><Blocks item={x} token={token} teacher position={'ABCD'[i]}/></span></div>)}
    <p className="bna-academic-source">{x.source.type==='original-exam'?'Original exam: ':'Blueprint source-local: '}{[x.source.year,x.source.paper,x.source.question,x.source.label,x.source.edition].filter(Boolean).join(' · ')}</p>
