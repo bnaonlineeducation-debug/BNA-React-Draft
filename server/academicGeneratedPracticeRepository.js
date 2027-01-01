@@ -28,6 +28,7 @@ export function createGeneratedPracticeRepository({queryDb,withTransaction}){
   const r=rows[0];if(!r)return null;return {grade:9,subject:'mathematics',sloCode:r.slo_code,syllabusSha256:r.syllabus_sha256,sourcePage:Number(r.source_page),skillLabel:r.skill_label,assessed:true,verifiedBy:String(r.verified_by_user_id),verifiedAt:new Date(r.verified_at).toISOString(),revokedAt:null};
  }
  async function source(actor,s,code){await assertCurrent(queryDb,actor,s);return keySource(queryDb,code);}
+ async function listSlos(actor,s){await assertCurrent(queryDb,actor,s);const rows=await queryDb(`SELECT c.slo_code,l.skill_label FROM academic_learning_slo_catalog c JOIN academic_generated_practice_slo_labels l ON l.grade=c.grade AND l.subject=c.subject AND l.slo_code=c.slo_code AND l.syllabus_sha256=c.syllabus_sha256 AND l.source_page=c.source_page WHERE c.grade=9 AND c.subject='mathematics' AND c.syllabus_sha256=? AND c.revoked_at IS NULL AND l.revoked_at IS NULL AND c.verified_by_user_id IS NOT NULL AND c.verified_at IS NOT NULL AND l.verified_by_user_id IS NOT NULL AND l.verified_at IS NOT NULL ORDER BY c.slo_code`,[OFFICIAL_G9_MATHS_SYLLABUS_SHA]);await assertCurrent(queryDb,actor,s);return rows.filter(r=>/^\d{1,2}\.\d{1,2}\.\d{1,2}$/.test(r.slo_code)&&typeof r.skill_label==='string'&&r.skill_label.length<=400).map(r=>({sloCode:r.slo_code,skillLabel:r.skill_label}));}
  async function known(q){
   // Exact private scope only, no answer or question passed to provider. Read all candidate stems
   // locally, no truncating LIMIT (which silently weakens dedupe). Existing raw text may contain
@@ -70,5 +71,5 @@ export function createGeneratedPracticeRepository({queryDb,withTransaction}){
   const receipt=decidePracticeDraft({draft,actor:{...actor,assignedClassCode:s.classCode},expectedVersion:b.version,decision:b.decision,attested:b.attested,academicCheck:b.academicCheck,duplicateCheck:b.duplicateCheck,safetyCheck:b.safetyCheck});
   const result=await q("UPDATE academic_generated_practice_drafts SET review_status=?,reviewed_by_user_id=?,reviewed_at=UTC_TIMESTAMP() WHERE version=? AND class_code=? AND review_status='pending-teacher-review'",[receipt.status,actor.teacherRef,b.version,s.classCode]);if(result.affectedRows!==1)throw stale();return {version:receipt.version,status:receipt.status,teacherApproved:receipt.teacherApproved,studentReleased:false,masteryEligible:false};
  });}
- return {authenticate,authScope,source,duplicateIndex,reserve,save,list,decide};
+ return {authenticate,authScope,source,listSlos,duplicateIndex,reserve,save,list,decide};
 }

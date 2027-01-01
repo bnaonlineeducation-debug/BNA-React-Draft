@@ -17,6 +17,7 @@ export function registerGeneratedPracticeRoutes(app,{repository,enabled=()=>fals
   }catch(e){if(e?.code==='STALE_GENERATED_PRACTICE'||e?.code==='ER_DUP_ENTRY')return error(res,409,'Practice changed or duplicates an existing resource. Refresh without retrying generation.');if(e instanceof TypeError)return error(res,400,'Practice request or review could not be verified.');return error(res,503,'Practice service unavailable. No automatic retry.');}
  };
  const scope=async(a,c)=>id(c)?repository.authScope(a,c):null;
+ app.get('/api/teacher-generated-practice/scope',guard(async(req,res,actor)=>{if(!exact(req.query,['classCode']))return error(res,400,'Exact class required.');const s=await scope(actor,req.query.classCode);if(!s)return error(res,404,'Practice unavailable for this class.');const slos=await repository.listSlos(actor,s);return res.json({classCode:s.classCode,grade:s.grade,subject:s.subject,generationEnabled:Boolean(provider&&typeof authorizeGeneration==='function'&&typeof screenOutput==='function'&&budgetPolicy),slos});}));
  app.get('/api/teacher-generated-practice/list',guard(async(req,res,actor)=>{
   if(!exact(req.query,['classCode']))return error(res,400,'Exact class required.');
   const s=await scope(actor,req.query.classCode);if(!s)return error(res,404,'Practice unavailable for this class.');
