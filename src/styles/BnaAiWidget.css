@@ -150,6 +150,8 @@
   flex-direction: column;
   pointer-events: none;
   white-space: nowrap;
+  min-width: 0;
+  max-width: min(190px, 46vw);
   padding-right: 2px;
 }
 
@@ -168,6 +170,9 @@
   font-weight: 500;
   line-height: 1.3;
   color: #dcd2bc;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bna-nexus-dot-glyph {
@@ -329,7 +334,15 @@
   color: #4f4635;
 }
 
+.bna-ai-active-identity {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .bna-ai-cta-link {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
