@@ -19,7 +19,7 @@ for(const m of d.materials)m.resource_url='about:blank#synthetic-resource';
 const threads=[];let seq=0;const attempts=new Map();
 const practice={item:{itemId:'demo-only',version:'demo-only',kind:'mcq',chapter:'Real Numbers',stem:'Synthetic example: Simplify 3² × 3³.',options:['3⁵','3⁶','6⁵','9⁵'],source:{type:'source-local',label:'Synthetic example — not official examination content'},presentation:{blocks:[],mathSegments:[]}},attemptId:'demo-attempt',expiresInSeconds:1800};
 window.fetch=async(raw,opts={})=>{
- const url=new URL(String(raw),location.href),p=url.pathname,method=opts.method||'GET',b=opts.body?JSON.parse(opts.body):null;
+ const url=new URL(String(raw),'https://offline-preview.invalid'),p=url.pathname,method=opts.method||'GET',b=opts.body?JSON.parse(opts.body):null;
  const response=(data,status=200)=>({ok:status>=200&&status<300,status,headers:{get:()=> 'application/json'},json:async()=>JSON.parse(JSON.stringify(data))});
  if(p==='/api/student/dashboard')return response(d);
  if(p==='/api/student-aptitude/scope')return response(isAptitude?aptitudeScope:{enabled:false,programs:[]});
