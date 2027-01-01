@@ -36,7 +36,9 @@ import { registerAcademicPrivate } from './academicPrivate.js';
 import { registerAcademicTutor } from './academicTutor.js';
 import { registerTutorConsentReview } from './academicTutorConsent.js';
 import { registerLearningPlanFeature } from './academicLearningPlan.js';
-import { createLunaTutorProvider } from './academicTutorProvider.js';
+import { registerGeneratedPracticeFeature } from './academicGeneratedPracticeRoutes.js';
+import { privacyRisk,safetyRisk } from './academicTutor.js';
+import { createLunaTutorProvider,TURN_RESERVATION_MICRO_USD } from './academicTutorProvider.js';
 import { createEnrollmentSubmissionHandler } from './enrollmentRoute.js';
 import {
   CLASS_META,
@@ -3480,6 +3482,8 @@ const lunaTutor = createLunaTutorProvider({apiKey:process.env.BNA_STUDENT_OPENAI
 registerAcademicTutor(app,{queryDb,withTransaction:academicTransaction,hasDb:()=>Boolean(dbPool),enabled:()=>process.env.BNA_STUDENT_TUTOR_ENABLED==='true',safetyReady:()=>process.env.BNA_STUDENT_TUTOR_SAFETY_READY==='true',dataPolicyReady:()=>process.env.BNA_STUDENT_TUTOR_DATA_POLICY_VERIFIED==='true',minorPrivacyReady:()=>process.env.BNA_STUDENT_TUTOR_MINOR_ZDR_VERIFIED==='true',practiceEnabled:()=>process.env.BNA_ACADEMIC_STUDENT_ENABLED==='true',getProvider:()=>lunaTutor,dailyLimit:process.env.BNA_STUDENT_TUTOR_DAILY_LIMIT===undefined?10:Number(process.env.BNA_STUDENT_TUTOR_DAILY_LIMIT),monthlyBudget:process.env.BNA_STUDENT_TUTOR_MONTHLY_MICRO_USD===undefined?5000000:Number(process.env.BNA_STUDENT_TUTOR_MONTHLY_MICRO_USD)});
 registerTutorConsentReview(app,{queryDb,withTransaction:academicTransaction,enabled:()=>Boolean(dbPool)&&process.env.BNA_TUTOR_CONSENT_REVIEW_ENABLED==='true'});
 registerLearningPlanFeature(app,{queryDb,withTransaction:academicTransaction,enabled:()=>Boolean(dbPool)&&process.env.BNA_LEARNING_PLAN_ENABLED==='true'});
+const generationEnabled=()=>Boolean(dbPool)&&process.env.BNA_GENERATED_PRACTICE_ENABLED==='true'&&process.env.BNA_GENERATED_PRACTICE_PROVIDER_APPROVED==='true'&&process.env.BNA_STUDENT_TUTOR_DATA_POLICY_VERIFIED==='true'&&process.env.BNA_STUDENT_TUTOR_SAFETY_READY==='true'&&lunaTutor.configured;
+registerGeneratedPracticeFeature(app,{queryDb,withTransaction:academicTransaction,enabled:generationEnabled,provider:lunaTutor,authorizeGeneration:async()=>generationEnabled(),screenOutput:async({items,keys})=>{const text=JSON.stringify({items:items.map(i=>({stem:i.stem,options:i.options})),keys:keys.map(k=>({answer:k.answer,explanation:k.explanation}))});return generationEnabled()&&!privacyRisk(text)&&!safetyRisk(text)&&await lunaTutor.moderate(text);},budgetPolicy:{dailyLimitMicroUsd:20000,reserveMicroUsd:TURN_RESERVATION_MICRO_USD,monthlyLimitMicroUsd:process.env.BNA_STUDENT_TUTOR_MONTHLY_MICRO_USD===undefined?5000000:Number(process.env.BNA_STUDENT_TUTOR_MONTHLY_MICRO_USD)}});
 app.post('/api/public-assistant/message', (req, res) => {
   req.body = { messages: req.body?.messages, pathname: '/' };
   return handleBnaAiRequest(req, res);

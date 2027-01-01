@@ -38,15 +38,17 @@ export function createGeneratedPracticeRepository({queryDb,withTransaction}){
  }
  async function duplicateIndex(actor,s){await assertCurrent(queryDb,actor,s);return known(queryDb);}
  async function reserve(actor,s,request,policy){
-  if(!Number.isSafeInteger(policy?.dailyLimitMicroUsd)||!Number.isSafeInteger(policy?.reserveMicroUsd)||policy.reserveMicroUsd<=0||policy.dailyLimitMicroUsd<policy.reserveMicroUsd)return false;
+  if(!Number.isSafeInteger(policy?.dailyLimitMicroUsd)||!Number.isSafeInteger(policy?.reserveMicroUsd)||!Number.isSafeInteger(policy?.monthlyLimitMicroUsd)||policy.monthlyLimitMicroUsd>5000000||policy.monthlyLimitMicroUsd<policy.reserveMicroUsd||policy.reserveMicroUsd<=0||policy.dailyLimitMicroUsd<policy.reserveMicroUsd)return false;
   return withTransaction(async q=>{
    await assertCurrent(q,actor,s,true);if(!await keySource(q,request.sloCode,true))throw stale();
    await q('INSERT IGNORE INTO academic_generated_practice_budget (budget_day) VALUES (UTC_DATE())');
    const b=(await q('SELECT reserved_micro_usd FROM academic_generated_practice_budget WHERE budget_day=UTC_DATE() FOR UPDATE'))[0];
-   if(!b||Number(b.reserved_micro_usd)+policy.reserveMicroUsd>policy.dailyLimitMicroUsd)return false;
+   if(!b||!Number.isSafeInteger(Number(b.reserved_micro_usd))||Number(b.reserved_micro_usd)+policy.reserveMicroUsd>policy.dailyLimitMicroUsd)return false;
+   const month=(await q("SELECT DATE_FORMAT(UTC_DATE(),'%Y-%m') AS usage_month"))[0]?.usage_month;if(!/^20\d{2}-\d{2}$/.test(String(month)))return false;
+   await q('INSERT IGNORE INTO academic_tutor_monthly_budget(usage_month,reserved_micro_usd) VALUES(?,0)',[month]);const shared=(await q('SELECT reserved_micro_usd FROM academic_tutor_monthly_budget WHERE usage_month=? FOR UPDATE',[month]))[0];if(!shared||!Number.isSafeInteger(Number(shared.reserved_micro_usd))||Number(shared.reserved_micro_usd)+policy.reserveMicroUsd>policy.monthlyLimitMicroUsd)return false;
    const prior=await q('SELECT request_id FROM academic_generated_practice_requests WHERE request_id=? LIMIT 1 FOR UPDATE',[request.requestId]);if(prior.length)return false;
    await q('INSERT INTO academic_generated_practice_requests (request_id,class_code,teacher_user_id,budget_day,reserved_micro_usd) VALUES (?,?,?,UTC_DATE(),?)',[request.requestId,s.classCode,actor.teacherRef,policy.reserveMicroUsd]);
-   await q('UPDATE academic_generated_practice_budget SET reserved_micro_usd=reserved_micro_usd+? WHERE budget_day=UTC_DATE()',[policy.reserveMicroUsd]);return true;
+   await q('UPDATE academic_generated_practice_budget SET reserved_micro_usd=reserved_micro_usd+? WHERE budget_day=UTC_DATE()',[policy.reserveMicroUsd]);await q('UPDATE academic_tutor_monthly_budget SET reserved_micro_usd=reserved_micro_usd+? WHERE usage_month=?',[policy.reserveMicroUsd,month]);return true;
   });
  }
  function sameSource(s,d){return s&&s.sloCode===d.source.sloCode&&s.syllabusSha256===d.source.syllabusSha256&&s.sourcePage===d.source.sourcePage&&s.skillLabel.normalize('NFC').trim().replace(/\s+/gu,' ')===d.source.skillLabel;}

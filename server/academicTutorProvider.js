@@ -1,3 +1,5 @@
+import {providerSafeText} from './academicTutorPrivacy.js';
+import {GENERATED_PRACTICE_INSTRUCTIONS,GENERATED_PRACTICE_RESPONSE_SCHEMA,GENERATED_PRACTICE_POLICY} from './academicGeneratedPractice.js';
 // Server-only model adapter. No keys in the browser and no external calls until explicitly gated.
 export const LUNA_MODEL='gpt-6-luna';
 export const MAX_PROVIDER_INPUT_BYTES=12000;
@@ -23,6 +25,12 @@ export function createLunaTutorProvider({apiKey,fetchImpl=globalThis.fetch,timeo
  }
  return {configured,model:LUNA_MODEL,
   async moderate(text){const result=await post('/moderations',{model:'omni-moderation-latest',input:text});if(!Array.isArray(result.results)||typeof result.results[0]?.flagged!=='boolean')throw new Error('Safety screening unavailable');return !result.results[0].flagged;},
+  async generate({instructions:prompt,input,schema:responseSchema,maxOutputTokens,store}){
+   if(prompt!==GENERATED_PRACTICE_INSTRUCTIONS||responseSchema!==GENERATED_PRACTICE_RESPONSE_SCHEMA||maxOutputTokens!==GENERATED_PRACTICE_POLICY.maxOutputTokens||store!==false||typeof input?.slo?.skill!=='string'||!providerSafeText('Mathematics topic: '+input.slo.skill)||Buffer.byteLength(JSON.stringify(input),'utf8')>GENERATED_PRACTICE_POLICY.maxInputBytes)throw Error('Unverified practice generation envelope');
+   const body={model:LUNA_MODEL,input:[{role:'developer',content:prompt},{role:'user',content:JSON.stringify(input)}],store:false,reasoning:{effort:'low'},max_output_tokens:maxOutputTokens,text:{format:{type:'json_schema',name:'bna_generated_practice',strict:true,schema:responseSchema}}};
+   const data=await post('/responses',body);if(data.status!=='completed'||data.model!==LUNA_MODEL&&!String(data.model||'').startsWith(LUNA_MODEL+'-')||!Number.isInteger(data.usage?.input_tokens)||!Number.isInteger(data.usage?.output_tokens)||data.usage.input_tokens<0||data.usage.input_tokens>GENERATED_PRACTICE_POLICY.maxInputBytes||data.usage.output_tokens<0||data.usage.output_tokens>maxOutputTokens)throw Error('Practice model usage unavailable');
+   return {payload:JSON.parse(resultText(data)),model:LUNA_MODEL,inputTokens:data.usage.input_tokens,outputTokens:data.usage.output_tokens};
+  },
   async plan({subject,grade,messages}){
    const input=[{role:'developer',content:instructions+'\nAuthorized scope: Grade '+grade+', '+subject+'.'},...messages.map(t=>({role:t.role,content:t.text}))];
    const body={model:LUNA_MODEL,input,store:false,reasoning:{effort:'low'},max_output_tokens:MAX_PROVIDER_OUTPUT_TOKENS,text:{format:{type:'json_schema',name:'bna_tutor_turn',strict:true,schema}}};
