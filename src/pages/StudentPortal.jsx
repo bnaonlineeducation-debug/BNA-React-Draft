@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { clearActiveSession, getActiveSession } from '../utils/authSession';
 import {
   fetchStudentDashboard,
@@ -16,7 +16,14 @@ import {
   TrendLineChart,
 } from '../BNAComponents/PortalCharts';
 import QuizCameraRecorder from '../BNAComponents/QuizCameraRecorder';
-import AcademicPractice from '../BNAComponents/AcademicPractice';
+import AcademicPractice, { Blocks } from '../BNAComponents/AcademicPractice';
+import StudentMentor from '../BNAComponents/StudentMentor';
+import AptitudeDailyMentor,{aptitudeRequest} from '../BNAComponents/AptitudeDailyMentor';
+import AcademicJournal,{JournalHeader,JournalDetailHeader} from '../BNAComponents/AcademicJournal';
+import StudentPlanPanel from '../BNAComponents/StudentPlanPanel';
+import JournalPracticeMentor from '../BNAComponents/JournalPracticeMentor';
+import { MathText, WorkedAnswer } from '../BNAComponents/AcademicMath';
+import BnaFormattedMessage from '../BNAComponents/BnaFormattedMessage';
 import studentStudioBanner from '../assets/images/student_studio_banner_1798445443955.jpg';
 import reportVisualImg from '../assets/images/academy_report_visual_1798445444850.jpg';
 import '../styles/Portals.css';
@@ -75,10 +82,15 @@ function getMaterialIconClass(doc) {
   return 'fa-solid fa-book-open';
 }
 
+const NEW_MENTOR_APIS_AVAILABLE = false; // UI-only release against existing API
+
 export default function StudentPortal() {
   const navigate = useNavigate();
+  const location=useLocation();
   const [session] = useState(() => getActiveSession());
   const [academicEnabled, setAcademicEnabled] = useState(false);
+  const [aptitudeScope,setAptitudeScope]=useState(null);
+  useEffect(()=>{let alive=true;const abort=new AbortController();if(!NEW_MENTOR_APIS_AVAILABLE){setAptitudeScope({enabled:false,programs:[]});return;}if(session?.token&&session.role==='student')aptitudeRequest(session.token,'scope',undefined,abort.signal).then(d=>{if(alive)setAptitudeScope(d)}).catch(()=>{if(alive)setAptitudeScope({enabled:false,programs:[]})});return()=>{alive=false;abort.abort()}},[session?.token,session?.role]);
   useEffect(() => {
     let alive = true;
     if (session?.token) fetch('/api/student-practice/scope', {
@@ -98,8 +110,15 @@ export default function StudentPortal() {
     quizzes: [],
     quizAttempts: [],
   });
+  const [dashboardReady,setDashboardReady]=useState(false);
+  const [dashboardError,setDashboardError]=useState('');
   const [selectedClassCode, setSelectedClassCode] = useState('all');
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'reports' | 'assignments' | 'quizzes' | 'attendance' | 'materials'
+  const [activeTab, setActiveTab] = useState(()=>{const tab=new URLSearchParams(location.search).get('tab');return ['overview','courses','assessments','resources','progress','mentor','aptitude','academic','assignments','quizzes','materials','reports','attendance'].includes(tab)?tab:'overview'});
+  const aptitudeEnabled=aptitudeScope?.enabled===true&&Array.isArray(aptitudeScope.programs)&&aptitudeScope.programs.some(p=>['ECAT','MDCAT'].includes(p.program)&&p.classes?.length);
+  const aptitudeClassCodes=new Set(aptitudeScope?.programs?.flatMap(p=>p.classes?.map(c=>c.classCode)||[])||[]);
+  const aptitudeOnly=aptitudeEnabled&&(dashboardReady||!!dashboardError)&&!dashboard.classes.some(c=>!aptitudeClassCodes.has(c.class_code)&&/^(?:grade\s*)?(?:9|10|11|12)$|\b(?:h?ssc)[ -]?(?:i{1,2}|[12])\b|\bgrade\s*(?:9|10|11|12)\b/i.test(String(c.grade||'').trim()));
+  useEffect(()=>{if(aptitudeOnly&&activeTab==='mentor')setActiveTab('aptitude')},[aptitudeOnly,activeTab]);
+  useEffect(()=>{const tab=new URLSearchParams(location.search).get('tab');if(['overview','courses','assessments','resources','progress','mentor','aptitude','academic','assignments','quizzes','materials','reports','attendance'].includes(tab))setActiveTab(tab)},[location.search]); // 'overview' | 'reports' | 'assignments' | 'quizzes' | 'attendance' | 'materials'
   const [reportFilter, setReportFilter] = useState('all'); // 'all' | 'test' | 'quiz' | 'assignment' | 'below80'
   const [toast, setToast] = useState('');
 
@@ -166,7 +185,7 @@ export default function StudentPortal() {
 
   const loadDashboard = useCallback(async () => {
     if (!session) return;
-    const res = await fetchStudentDashboard(session.accountId);
+    let res;try{res=await fetchStudentDashboard(session.accountId,{verifiedOnly:true});setDashboardReady(true);setDashboardError('')}catch(e){setDashboardReady(false);setDashboardError('Authenticated dashboard is currently unavailable.');setDashboard({classes:[],materials:[],assignments:[],attendance:[],marks:[],quizzes:[],quizAttempts:[]});return;}
     setDashboard({
       classes: res.classes || [],
       materials: res.materials || [],
@@ -184,8 +203,9 @@ export default function StudentPortal() {
       return;
     }
     let cancelled = false;
-    fetchStudentDashboard(session.accountId).then((res) => {
+    fetchStudentDashboard(session.accountId,{verifiedOnly:true}).then((res) => {
       if (cancelled) return;
+      setDashboardReady(true);setDashboardError('');
       setDashboard({
         classes: res.classes || [],
         materials: res.materials || [],
@@ -195,7 +215,7 @@ export default function StudentPortal() {
         quizzes: res.quizzes || [],
         quizAttempts: res.quizAttempts || [],
       });
-    });
+    }).catch(()=>{if(!cancelled){setDashboardReady(false);setDashboardError('Authenticated dashboard is currently unavailable.');setDashboard({classes:[],materials:[],assignments:[],attendance:[],marks:[],quizzes:[],quizAttempts:[]})}});
     return () => {
       cancelled = true;
     };
@@ -681,6 +701,29 @@ export default function StudentPortal() {
     }
   }
 
+  function journalNavigate(tab){
+    const next=tab==='mentor'&&aptitudeOnly?'aptitude':tab;
+    setActiveTab(next);if(['assessments','progress','resources','courses','overview'].includes(next))setSelectedClassCode('all');
+    if(next==='resources'){setMatCategory('all');setMatSearch('')}
+    navigate('/account/student?tab='+encodeURIComponent(next),{replace:true});
+    if(typeof window!=='undefined')window.scrollTo({top:0,behavior:'instant'});
+  }
+  function journalTask(task){
+    const source=(task.type==='quiz'?dashboard.quizzes:dashboard.assignments).find(x=>String(x.id)===String(task.id)&&x.class_code===task.class_code);
+    if(!dashboardReady||!source)return;
+    setSelectedClassCode(source.class_code);
+    if(task.type==='quiz'){setActiveTab('quizzes');if(!task.done)openQuizBriefing(source)}else{setActiveTab('assignments');setExpandedAsnId(source.id)}
+    navigate('/account/student?tab='+(task.type==='quiz'?'quizzes':'assignments'),{replace:true});
+  }
+  function journalMaterials(code='all',search=''){setSelectedClassCode(code);setMatCategory(code);setMatSearch(search);setActiveTab('materials');navigate('/account/student?tab=materials',{replace:true})}
+  function journalProgress(code='all'){setSelectedClassCode(code);setReportFilter('all');setActiveTab('reports');navigate('/account/student?tab=reports',{replace:true})}
+  function openAptitudeTask(task){
+    if(!task?.canOpen||!['quiz','assignment'].includes(task.type))return;
+    const source=(task.type==='quiz'?dashboard.quizzes:dashboard.assignments).find(x=>String(x.id)===String(task.sourceId)&&x.class_code===task.classCode);
+    if(!source){setToast('This task is not currently available in your portal. Refresh the plan and try again.');setTimeout(()=>setToast(''),3000);return;}
+    setSelectedClassCode(task.classCode);navigate('/account/student',{replace:true});
+    if(task.type==='quiz'){setActiveTab('quizzes');openQuizBriefing(source)}else{setActiveTab('assignments');setExpandedAsnId(source.id)}
+  }
   function closeQuizBriefing() {
     stopPreApprovedStream();
     setCameraPermStatus('idle');
@@ -831,6 +874,8 @@ export default function StudentPortal() {
       items: [
         { id: 'quizzes', label: 'Quizzes & Results', icon: 'fa-stopwatch', count: scopedQuizzes.length },
         { id: 'attendance', label: 'Attendance', icon: 'fa-calendar-check', count: `${stats.attPct}%` },
+        ...(!aptitudeOnly?[{id:'mentor',label:'BNA AI Mentor',icon:'fa-graduation-cap'}]:[]),
+        ...(aptitudeEnabled?[{id:'aptitude',label:'Today’s Sprint',icon:'fa-calendar-day'}]:[]),
         ...(academicEnabled ? [{ id: 'academic', label: 'BNA AI Practice', icon: 'fa-brain' }] : []),
         { id: 'materials', label: 'Study Materials', icon: 'fa-book-open', count: scopedMaterials.length },
       ],
@@ -842,7 +887,8 @@ export default function StudentPortal() {
       .find((item) => item.id === activeTab) || { group: 'Workspace', label: 'Overview' };
 
   return (
-    <main className="bna-p-page is-sidebar-layout bna-portal-sidebar-page">
+    <main className={'bna-p-page is-sidebar-layout bna-portal-sidebar-page aj-shell '+(['assignments','quizzes','materials','reports','attendance','academic'].includes(activeTab)?'aj-detail':'')}>
+      <JournalHeader session={session} activeTab={activeTab} onNavigate={journalNavigate} onSignOut={()=>{clearActiveSession();navigate('/account',{replace:true})}}/>
       {toast && (
         <div className="bna-p-toast" role="status">
           <i className="fa-solid fa-circle-check" aria-hidden="true"></i>
@@ -1091,6 +1137,8 @@ export default function StudentPortal() {
             { id: 'assignments', label: 'Assignments', count: scopedAssignments.length },
             { id: 'quizzes', label: 'Quizzes & Results', count: scopedQuizzes.length },
             { id: 'attendance', label: 'Attendance', count: `${stats.attPct}%` },
+            ...(!aptitudeOnly?[{id:'mentor',label:'BNA AI Mentor'}]:[]),
+            ...(aptitudeEnabled?[{id:'aptitude',label:'Today’s Sprint'}]:[]),
             ...(academicEnabled ? [{ id: 'academic', label: 'BNA AI Practice' }] : []),
             { id: 'materials', label: 'Study Materials', count: scopedMaterials.length },
           ].map((tab) => (
@@ -1106,10 +1154,15 @@ export default function StudentPortal() {
           ))}
         </nav>
 
+        {(['overview','courses','assessments','resources','progress'].includes(activeTab)&&!(activeTab==='overview'&&aptitudeOnly))&&<AcademicJournal key={activeTab} view={activeTab} dashboard={dashboard} verified={dashboardReady&&!dashboardError} loading={!dashboardReady&&!dashboardError} error={dashboardError} onNavigate={journalNavigate} onTask={journalTask} onCourse={c=>journalMaterials(c.class_code,'')} onMaterials={journalMaterials} onProgress={journalProgress} aptitudeAvailable={aptitudeEnabled}/>}
+        {(activeTab==='aptitude'||activeTab==='overview'&&aptitudeOnly)&&NEW_MENTOR_APIS_AVAILABLE&&<AptitudeDailyMentor key={session?.token} session={session} scope={aptitudeScope||{enabled:false,programs:[]}} openTask={openAptitudeTask} onExit={()=>journalNavigate('courses')}/>}
+        {activeTab==='mentor'&&aptitudeScope!==null&&(dashboardReady||!!dashboardError)&&!aptitudeOnly&&<AcademicJournal view="mentor" dashboard={dashboard} verified={dashboardReady&&!dashboardError} onNavigate={journalNavigate} practiceAvailable={academicEnabled}>{NEW_MENTOR_APIS_AVAILABLE?<StudentMentor key={session?.token} session={session} MathText={MathText} Blocks={Blocks} WorkedAnswer={WorkedAnswer} FormattedReply={BnaFormattedMessage} planPanel={props=><StudentPlanPanel {...props}/>} onExit={()=>journalNavigate('overview')} shortcuts={[...(scopedMaterials.length?[{label:'Study materials',onClick:()=>journalNavigate('resources')}]:[]),...(scopedQuizzes.length?[{label:'Quizzes & results',onClick:()=>journalNavigate('assessments')}]:[]),...(scopedAssignments.length?[{label:'Assignments',onClick:()=>journalNavigate('assignments')}]:[])]}/>:<JournalPracticeMentor session={session} practiceAvailable={academicEnabled}/>}</AcademicJournal>}
+        {activeTab==='aptitude'&&!NEW_MENTOR_APIS_AVAILABLE&&<AcademicJournal view="mentor" dashboard={dashboard} verified={dashboardReady&&!dashboardError} onNavigate={journalNavigate} practiceAvailable={academicEnabled}><JournalPracticeMentor session={session} practiceAvailable={false} aptitude/></AcademicJournal>}
+        {['assignments','quizzes','materials','reports','attendance','academic'].includes(activeTab)&&<JournalDetailHeader activeTab={activeTab} onNavigate={journalNavigate}/>}
         {activeTab === 'academic' && academicEnabled && <AcademicPractice key={session?.token} session={session} />}
 
         {/* 1. OVERVIEW */}
-        {activeTab === 'overview' && (
+        {activeTab === 'legacy-overview' && (
           <section className="bna-form-stack">
             <div className="bna-kpi-pro-grid">
               <button
