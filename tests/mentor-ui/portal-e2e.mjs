@@ -41,7 +41,7 @@ await page.route('**/api/**',async route=>{
  return respond({});
 });
 const origin=process.env.MENTOR_UI_ORIGIN||'http://127.0.0.1:4178';
-await page.goto(origin+'/account/student?tab=mentor'); 
+await page.goto(origin+'/account/student?tab=mentor');
 const mentor=page.getByRole('region',{name:'BNA Student Mentor'});
 await mentor.getByText('Before you begin').waitFor();
 assert.equal(calls.filter(c=>c.p.includes('/message')).length,0);

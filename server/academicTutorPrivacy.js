@@ -15,7 +15,7 @@ export function providerSafeText(text){
  if(!academicOrConversation.test(cleaned)&&!neutralSmallTalk.test(cleaned)&&!/^(?:20(?:1[3-9]|2[0-9])|\d{1,2})$/u.test(cleaned))return null;
  return cleaned;
 }
-export function answerLike(text){return /\b(?:the\s+(?:answer|result)\s+is|correct\s+(?:answer|option|choice)|thus\s+(?:the\s+)?answer|choose\s+option|option\s+[A-D]\s+is\s+correct|official answer|answer key)\b|\b(?:answer|solution|question)\s*[:=#]|درست جواب|جواب ہے|صحیح جواب|jawab hai|(?:^|\n)\s*[A-D][).]\s+|^\s*(?:option\s+[A-D]|[A-D]|[a-z]\s*=\s*[-+]?\d+(?:\.\d+)?)\s*[.!]?\s*$/iu.test(text);}
+export function answerLike(text){return /\b(?:the\s+(?:answer|result)\s+is|correct\s+(?:answer|option|choice)|thus\s+(?:the\s+)?answer|choose\s+option|(?:option\s+)?[A-D]\s+is\s+(?:the\s+)?correct|official answer|answer key)\b|\b(?:answer|solution|question)\s*[:=#]|درست جواب|جواب ہے|صحیح جواب|jawab hai|(?:^|\n)\s*[A-D][).]\s+|^\s*(?:option\s+[A-D]|[A-D]|[a-z]\s*=\s*[-+]?\d+(?:\.\d+)?)\s*[.!]?\s*$/iu.test(text);}
 // Compare locally against approved stems. No stem or answer is sent to a model.
 const words=s=>[...new Set(String(s).normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[])];
 export function nearApprovedStem(message,stem){const a=words(message),b=words(stem);if(a.length<4||b.length<4)return false;const hit=b.filter(x=>a.includes(x)).length;return hit>=4&&hit/Math.min(a.length,b.length)>=0.8&&hit/Math.max(a.length,b.length)>=0.55;}
