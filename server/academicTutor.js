@@ -11,7 +11,7 @@ const localParts=at=>Object.fromEntries(pktDate.formatToParts(at).filter(x=>x.ty
 function localWallAsUtc(at){const p=localParts(at);return Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute,+p.second);}
 export function studentQuotaWindow(at=new Date()){const parts=localParts(at),day=parts.year+'-'+parts.month+'-'+parts.day,target=Date.UTC(+parts.year,+parts.month-1,+parts.day+1);let guess=target;for(let i=0;i<3;i++){const difference=target-localWallAsUtc(new Date(guess));if(difference===0)return {day,resetAt:new Date(guess).toISOString(),timeZone:PKT_ZONE};guess+=difference;}throw fail(503,'Daily usage timezone unavailable.');}
 function quotaView(window,used,limit){return {limit,remaining:Math.max(0,limit-used),resetAt:window.resetAt,timeZone:window.timeZone};}
-async function dailyQuota(q,user,limit,at){const window=studentQuotaWindow(at);const rows=await q('SELECT turns FROM academic_tutor_daily_usage WHERE user_id=? AND usage_day=?',[user.id,window.day]);const n=rows.length?Number(rows[0].turns):0;if(!Number.isSafeInteger(n)||n<0)throw fail(503,'Daily usage unavailable.');return quotaView(window,n,limit);}
+export async function dailyQuota(q,user,limit,at){const window=studentQuotaWindow(at);const rows=await q('SELECT turns FROM academic_tutor_daily_usage WHERE user_id=? AND usage_day=?',[user.id,window.day]);const n=rows.length?Number(rows[0].turns):0;if(!Number.isSafeInteger(n)||n<0)throw fail(503,'Daily usage unavailable.');return quotaView(window,n,limit);}
 const id=/^[a-zA-Z0-9_-]{1,128}$/;const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const RELEASE="academic_review='verified' AND presentation_review='verified' AND approval_state='approved' AND approved_version=version AND release_state='released'";
 const privacy=/(?:@|https?:\/\/|www\.|\b(?:\+?92[ -]?)?0?3\d{2}[ -]?\d{7}\b|\b\d{5}[- ]?\d{7}[- ]?\d\b|\b\d{3}[- .()]?\d{3}[- .]?\d{4}\b|\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b|\b(?:my name is|i am called|i live (?:at|in)|my (?:phone|email|address|cnic|id number|password|date of birth|dob|school address|guardian|father|mother|medical|illness|diagnosis)|student id|account password|bank account|credit card|family problem|personal problem|home address|phone number|mera naam|meri (?:email|address|date of birth|mummy|ammi|tabiyat)|mere (?:abbu|ghar|phone|number)|ghar ka pata|cnic|password)\b|میرا نام|میرا پتہ|میرا نمبر|میری والدہ|میرے والد|پاس ورڈ|شناختی کارڈ|تاریخ پیدائش|میری بیماری)/iu;
@@ -75,7 +75,7 @@ async function retrieve(q,user,req,c,p,conversationId){
 }
 const maxTextHistory=3600;
 function trimmedHistory(rows){const history=[];let bytes=0;for(const r of rows){if(!['user','assistant'].includes(r.role)||!providerSafeText(r.text)||privacyRisk(r.text)||safetyRisk(r.text)||answerLike(r.text))continue;const n=Buffer.byteLength(r.text,'utf8');if(bytes+n>maxTextHistory)break;bytes+=n;history.push({role:r.role,text:r.text});}return history.reverse();}
-async function reserve(q,user,window,month,maxDaily,maxMonthly,charge,reservation=TURN_RESERVATION_MICRO_USD){
+export async function reserve(q,user,window,month,maxDaily,maxMonthly,charge,reservation=TURN_RESERVATION_MICRO_USD){
  // A deterministic DB lookup, local privacy/safety/answer gate or active practice hold must never consume AI-message quota or check funding caps.
  if(!charge)return false;
  const day=window.day;
