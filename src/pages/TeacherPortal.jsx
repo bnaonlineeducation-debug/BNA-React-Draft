@@ -25,6 +25,7 @@ import { formatBytes, getDbFileObjectUrl } from '../utils/bnaCatalogStore';
 import facultyStudioBanner from '../assets/images/faculty_studio_banner_1798445444847.jpg';
 import reportVisualImg from '../assets/images/academy_report_visual_1798445444850.jpg';
 import '../styles/Portals.css';
+import AcademicReview from '../BNAComponents/AcademicReview';
 
 function formatDayName(dateStr) {
   const d = new Date(`${String(dateStr).slice(0, 10)}T00:00:00`);
@@ -65,6 +66,16 @@ function makeEmptyQuestion() {
 export default function TeacherPortal() {
   const navigate = useNavigate();
   const [session] = useState(() => getActiveSession());
+  const [academicReviewEnabled, setAcademicReviewEnabled] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    if (session?.token) fetch('/api/teacher-academic/scope', {
+      headers: { Authorization: 'Bearer ' + session.token }, cache: 'no-store',
+    }).then(r => r.ok ? r.json() : null).then(d => {
+      if (alive) setAcademicReviewEnabled(Boolean(d?.classes?.length));
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [session?.token]);
 
   const [workspace, setWorkspace] = useState({
     classes: [],
@@ -792,6 +803,7 @@ export default function TeacherPortal() {
     {
       label: 'Assessment',
       items: [
+        ...(academicReviewEnabled ? [{ id: 'academic-review', label: 'Academic Review', icon: 'fa-shield-check' }] : []),
         { id: 'quizzes', label: 'Quizzes & Results', icon: 'fa-stopwatch', count: classQuizzes.length },
         { id: 'attendance', label: 'Attendance', icon: 'fa-calendar-check', count: classRoster.length },
         { id: 'history', label: 'History & Marks', icon: 'fa-chart-line', count: classMarks.length },
@@ -1072,6 +1084,7 @@ export default function TeacherPortal() {
                 { id: 'alerts', label: 'Out-of-Track Alerts', count: outOfTrackStudents.length, isAlert: outOfTrackStudents.length > 0 },
                 { id: 'assignments', label: 'Assignments', count: classAssignments.length },
                 { id: 'materials', label: 'Materials History', count: classMaterials.length },
+                ...(academicReviewEnabled ? [{ id: 'academic-review', label: 'Academic Review', count: '' }] : []),
                 { id: 'quizzes', label: 'Quizzes & Results', count: classQuizzes.length },
                 { id: 'attendance', label: 'Attendance', count: classRoster.length },
                 { id: 'history', label: 'History & Marks', count: classMarks.length },
@@ -1089,6 +1102,8 @@ export default function TeacherPortal() {
                 </button>
               ))}
             </nav>
+
+            {activeTab === 'academic-review' && academicReviewEnabled && <AcademicReview session={session} />}
 
             {/* TAB 1B: OUT-OF-TRACK STUDENT ALERTS */}
             {activeTab === 'alerts' && (
