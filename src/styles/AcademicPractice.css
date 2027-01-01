@@ -11,3 +11,31 @@
 .bna-academic-alert{padding:.8rem;border:1px solid #b58b25;border-radius:8px}.bna-academic-figure{max-width:100%;max-height:420px;object-fit:contain;display:block;background:white}
 .bna-academic-table-wrap{overflow:auto}.bna-academic-table-wrap table{border-collapse:collapse;width:100%}.bna-academic-table-wrap th,.bna-academic-table-wrap td{border:1px solid #b58b2570;padding:.55rem;text-align:left}
 .bna-academic-review-actions{display:flex;flex-wrap:wrap;gap:.7rem}
+
+/* Exact native math; same restrained navy/ivory/gold as approved preview. */
+@font-face{font-family:'BNA Latin Modern Math';src:url('../assets/fonts/latinmodern-math.otf') format('opentype');font-style:normal;font-weight:400;font-display:swap}
+.bna-math-text{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.bna-math-equation{display:inline-block;vertical-align:middle;max-width:100%;overflow-x:auto;white-space:nowrap;padding:.12em .16em;line-height:1.55;color:inherit}
+.bna-math-equation math,.bna-math-fallback{font-family:'Cambria Math','BNA Latin Modern Math','STIX Two Math',serif;font-size:clamp(1.12rem,2vw,1.45rem);font-weight:400;letter-spacing:0}
+.bna-academic-card h3 .bna-math-equation math,.bna-academic-card h3 .bna-math-fallback{font-size:clamp(1.3rem,2.5vw,1.78rem)}
+.bna-math-equation--block{display:block;width:100%;padding:.65rem .2rem .8rem;min-width:0}
+.bna-math-equation--block math{display:block;text-align:left}
+.bna-math-steps{list-style:none;margin:.8rem 0;padding:0;counter-reset:bna-step;display:grid;gap:.65rem;min-width:0}
+.bna-math-steps>li{counter-increment:bna-step;border-bottom:1px solid #d3e6d6;padding:0 0 .55rem;min-width:0}
+.bna-math-steps>li:last-child{border-bottom:0}
+.bna-math-step-note{display:flex;align-items:baseline;gap:.6rem;line-height:1.65;font-weight:500;overflow-wrap:anywhere}
+.bna-math-step-note:before{content:counter(bna-step,decimal-leading-zero);font-size:.72rem;font-weight:800;letter-spacing:.06em;color:#826613;flex:none}
+.bna-math-legacy-solution{white-space:pre-wrap;overflow-wrap:anywhere}
+.bna-math-fallback{display:none}
+@supports not (math-style:normal){
+ .bna-math-native{display:none!important}
+ .bna-math-fallback{display:inline-flex;align-items:center;white-space:nowrap}
+ .bna-math-row{display:inline-flex;align-items:center;gap:.06em}
+ .bna-math-frac{display:inline-grid;grid-template-rows:auto auto;text-align:center;align-items:center;justify-items:stretch;vertical-align:middle;margin:0 .1em}
+ .bna-math-frac>span:first-child{border-bottom:1px solid currentColor;padding:0 .12em}
+ .bna-math-frac>span:last-child{padding:0 .12em}
+ .bna-math-radical{display:inline-flex;align-items:center}
+ .bna-math-radical>span{border-top:1px solid currentColor}
+ .bna-math-variable{font-style:italic}.bna-math-op{padding:0 .07em}
+}
+@media(max-width:560px){.bna-math-steps{gap:.45rem}.bna-math-step-note{font-size:.94rem}.bna-math-equation--block{padding:.45rem .1rem .6rem}}
