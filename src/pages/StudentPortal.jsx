@@ -1106,7 +1106,7 @@ export default function StudentPortal() {
           ))}
         </nav>
 
-        {activeTab === 'academic' && academicEnabled && <AcademicPractice session={session} />}
+        {activeTab === 'academic' && academicEnabled && <AcademicPractice key={session?.token} session={session} />}
 
         {/* 1. OVERVIEW */}
         {activeTab === 'overview' && (
