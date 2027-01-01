@@ -20,12 +20,12 @@ const IS_LANG_UR = /[\p{Script=Arabic}]/u;
 const IS_HINDI_SCRIPT = /\p{Script=Devanagari}/u;
 // The UI already shows a welcome for each new chat. Only return salaam to
 // a visitor's first explicit salaam; never introduce greetings on later turns.
-const EXPLICIT_SALAAM = /^(?:ass?al[a-z\s-]*a[ -]?laikum|as[ -]?salaam[ -]?(?:o|u)[ -]?alaikum|salam|salaam|السلام\s*علیکم|اسلام\s*علیکم|السّلام\s*علیکم)[!.?،۔\s]*$/iu;
+const EXPLICIT_SALAAM = /^(?:(?:ass?alaam?|ass?alam|as[ -]?salaam)[ -]*(?:o|u)?[ -]*(?:alaikum|alaykum|aliakum|alikum|aleikum|alaik[uo]m|alaykom)|ass?al[a-z\s-]*a[ -]?laikum|as[ -]?salaam[ -]?(?:o|u)[ -]?alaikum|salam|salaam|السلام\s*علیکم|اسلام\s*علیکم|السّلام\s*علیکم)[!.?،۔\s]*$/iu;
 const LEADING_GREETING = /^(?:\s|[!*])+|^(?:(?:ass?al[a-z\s-]*a[ -]?laikum|as[ -]?salaam[ -]?(?:o|u)[ -]?alaikum|wa[ -]?alaikum[ -]?(?:us[ -]?)?salaam|wa[ -]?alaikum[ -]?assalam|salaam|salam|hello(?=[!.,:;،۔؟\s]|$)|hi(?=[!.,:;،۔؟\s]|$)|welcome(?=[!.,:;،۔؟\s]|$)(?: to BNA(?: AI)?)?|السلام\s*علیکم|اسلام\s*علیکم|وعلیکم\s*(?:السلام|سلام)|و\s*علیکم\s*(?:السلام|سلام)|خوش\s*آمدید)[!.,:;،۔؟\s]*)/iu;
 function directAnswer(text,q,messages) {
  const turns=(messages||[]).filter(m=>m.role==='user'&&typeof m.content==='string');
  const firstSalaam=EXPLICIT_SALAAM.test(q)&&!turns.slice(0,-1).some(m=>EXPLICIT_SALAAM.test(simple(m.content)));
- if(firstSalaam)return prefersUrdu(q)?'وعلیکم السلام! میں آپ کی کیا مدد کر سکتی ہوں؟':'Wa alaikum assalam! How can I help?';
+ if(firstSalaam)return prefersUrdu(q)?'وعلیکم السلام! میں آپ کی کیا مدد کر سکتی ہوں؟':'Wa Alaikum Assalam! Aap batayein, main aapki kya madad kar sakti hoon?';
  let clean=String(text||'').trim();
  for(let i=0;i<5;i++){let after=clean.replace(LEADING_GREETING,'').trim();if(after===clean)break;clean=after;}
  return clean||(prefersUrdu(q)?'جی، بتائیے آپ کیا جاننا چاہتے ہیں؟':IS_ROMAN.test(q)?'Ji, batayein aap kya janna chahte hain?':'How can I help?');
@@ -111,17 +111,57 @@ function answer(id,s) {
  return (q?.[id] || FAQ[id]);
 }
 const reply=(text,intent)=>({reply:text,intent,identityMode:'public'});
+// Parent/student admissions guidance is not an academic-solving route. These
+// phrases identify feelings, educational support and outcome concerns, not a grade promise.
+const PARENT=/\b(?:my (?:son|daughter|child|kid|children)|parent|mera|meri|mere|apn[aeiy]|b[ae]t[aeiy]?[aeiy]?|bach[aeiy]|student|child|son|daughter)\b|میرا بیٹا|میری بیٹی|بچ[ہے]|والدین|طالب علم/i;
+const WORRY=/\b(?:worr(?:y|ied)|concern(?:ed)?|anxious|struggl(?:e|ing)|stress(?:ed)?|upset|par[ei]?shan|pareshan|pareshaan|fikar|fikr|tension|mushkil|dikkat|kamzor|weak|samajh nahi)\b|پریشان|فکر|کمزور|مشکل|تشویش/i;
+const HELP_PLAN=/\b(?:how (?:(?:can|will|does|would) )?(?:bna|you|your (?:school|academy)|the academy) (?:help(?:s|ing)?|support(?:s|ing)?|guide(?:s|d)?)|(?:bna|academy)\s+.{0,35}(?:help|madad|support|guide)\s*(?:k[ra]+(?:ega|egi|ayga|aygi)|kar(?:ega|egi|sakta|sakti)|kr(?:ega|egi|sakta|sakti))?|(?:kya|kia|kais[aeiy]|kes[aeiy])\s+.{0,30}(?:help|madad|support|guide)|(?:help|madad|support|guidance)\s+(?:kaise|kesay|kese|kaisay)|how (?:can|will) (?:he|she|my son|my daughter|my child) (?:improve|prepare|study))\b|بی این اے.*(?:مدد|رہنمائی)|کیسے.*(?:مدد|رہنمائی|تیاری)|(?:مدد|رہنمائی).*کیسے/i;
+const OUTCOME=/\b(?:good grades|better grades|high grades|good marks|better marks|improve (?:his|her|their|my|the)?\s*(?:grades|marks|results)|will .{0,35}(?:score|pass|get (?:good|better|high)|achieve (?:good|better|high))|(?:ach[aeiy]+|behtar|ache|achhe|achay|achay)?\s*(?:grades?|marks?|results?)\s*(?:la[aiy]+|lay|lai|aayega|aega|aayegi|ayega|ayegi|mil(?:enge|ain|ega|egi)|behter|behtar|improve|achi)|(?:ach[aeiy]+|behtar)\s*(?:grades?|marks?|results?)|(?:pass|distinction)\s*(?:ho|hoja|hoga|hogi|aayega|aegi))\b|اچھے\s*(?:نمبر|گریڈ)|بہتر\s*(?:نمبر|نتائج|گریڈ)|کامیاب ہو|نمبر اچھے/i;
+const SCHEDULE=/\b(?:what time|when (?:is|are|does|do) .{0,25}class|(?:what|which) day|timings?|time table|timetable|schedule|class time|class timings|class kab|kab class|time kya hai|kab hot[iay]|kitn[aeiy] baj[aeiy]|kitn[aeiy] baje|kis waqt|waqt kya|sessions? (?:time|timing)|seats?|batch)\b|ٹائمنگ|اوقات|وقت|کتنے بجے|سیٹ/i;
+function schoolGuidance({q,history,grade,subject,intent}){
+ const lang=language(q)==='en'&&q.split(/\s+/).length<=4?(history.slice().reverse().map(language).find(l=>l!=='en')||'en'):language(q);
+ const say=(en,ro,ur)=>lang==='ur'?ur:lang==='ro'?ro:en;
+ const g=grade?.[0];const child=[q,...history.slice(-8)].some(t=>/\b(?:my (?:son|daughter|child|kid|children)|parent|baita|beta|betay|beti|bach[aeiy])\b|میرا بیٹا|میری بیٹی|بیٹے|بچ[ہے]|والدین/i.test(t));
+ const learnerRo=child?'aapke bachay':'aap'; const learnerEn=child?'your child':'you';
+ const studentRo=[q,...history.slice(-8)].some(t=>/\b(?:daughter|beti)\b|بیٹی/i.test(t))?'aapki beti':[q,...history.slice(-8)].some(t=>/\b(?:son|baita|beta|betay)\b|بیٹا/i.test(t))?'aapka baita':'aapka bacha';
+ const level=g?'Grade '+g:'';
+ const boardMention=[q,...history.slice(-8).reverse()].find(t=>/\b(?:aku[ -]?eb|sindh board|federal board|punjab board|cambridge|o[ -]?level|a[ -]?level)\b|اے کے یو[- ]?ای بی|سندھ بورڈ|فیڈرل بورڈ/i.test(t));
+ if(boardMention&&!/\baku[ -]?eb\b|اے کے یو[- ]?ای بی/i.test(boardMention))return say('I understand your concern. BNA school tuition for Grades 9–12 is specifically designed for AKU-EB. I do not want to recommend a programme that is not aligned with your child’s board.','Aapki baat samajh sakti hoon. BNA Grade 9–12 school tuition specifically AKU-EB ke liye hai. Doosray board ke liye ghair-munasib programme suggest nahi karna chahungi.','آپ کی بات سمجھ سکتی ہوں۔ بی این اے کی گریڈ 9 سے 12 کی اسکولی تیاری خاص طور پر اے کے یو-ای بی کے لیے ہے۔ دوسرے بورڈ کے لیے غلط پروگرام تجویز نہیں کرنا چاہتی۔');
+ if(intent==='school_parent_concern'){
+   const reassurance=say('I understand your concern. BNA supports AKU-EB students with academic difficulties through guided, structured preparation.','Aapki pareshani samajh sakti hoon. Pareshan honay ki koi baat nahi, BNA AKU-EB se related academic mushkilaat mein students ki madad karta hai.','آپ کی پریشانی سمجھ سکتی ہوں۔ بی این اے اے کے یو-ای بی کے طلبہ کی تعلیمی مشکلات میں منظم رہنمائی سے مدد کرتا ہے۔');
+   return reassurance+' '+(g?say('For '+level+', we can focus on the concepts and subjects '+learnerEn+' finds difficult. Which subject is the biggest concern?','Grade '+g+' mein '+learnerRo+' ke kamzor concepts aur subjects par focus kar sakte hain. Sab se zyada mushkil kis subject mein ho rahi hai?','گریڈ '+g+' میں کمزور تصورات اور مضامین پر توجہ دی جا سکتی ہے۔ سب سے زیادہ مشکل کس مضمون میں ہوتی ہے؟'):say('Which grade and subject are you concerned about?','Aap kis grade aur subject ke baare mein pareshan hain?','آپ کس جماعت اور مضمون کے بارے میں پریشان ہیں؟'));
+ }
+ if(intent==='school_help_plan'){
+   if(!g)return say('BNA supports AKU-EB students with concept clarity and structured exam practice. Which grade is the student in?','BNA AKU-EB students ki concepts aur structured exam practice mein madad karta hai. Student kis grade mein hai?','بی این اے اے کے یو-ای بی طلبہ کی تصورات اور امتحانی مشق میں مدد کرتا ہے۔ طالب علم کس جماعت میں ہے؟');
+   return say('For '+level+' AKU-EB'+(subject?' '+subject:'')+', BNA can help '+learnerEn+' build concepts through live classes, follow the teacher’s guidance, practise assignments and tests, and improve gradually through consistent effort. If a particular topic is difficult, we can focus on that area.','BNA Grade '+g+' AKU-EB'+(subject?' '+subject:'')+' mein '+learnerRo+' ki is tarah madad karega: live classes regular attend karein, teacher ki instructions follow karein, assignments aur tests ki practice karein. Consistent tayari se academic improvement dheere dheere hoti hai. Kisi khaas topic mein mushkil ho to us par focus kar sakte hain.','گریڈ '+g+' اے کے یو-ای بی'+(subject?' '+subject:'')+' کے لیے بی این اے براہِ راست کلاسوں، اساتذہ کی ہدایات، اسائنمنٹس اور ٹیسٹس کی مشق سے مدد فراہم کرتا ہے۔ مسلسل تیاری سے تعلیمی کارکردگی بتدریج بہتر ہو سکتی ہے۔ کسی مخصوص موضوع میں مشکل ہو تو اس پر توجہ دے سکتے ہیں۔');
+ }
+ if(intent==='school_outcome')return say('Our expert teachers and BNA’s system are designed to help '+learnerEn+' improve academically'+(g?' in '+level+' AKU-EB':'')+'. By attending live classes consistently, following teacher guidance, and practising assignments and tests, the chances of achieving better grades can improve. Individual grades cannot be guaranteed.','Hamari expert teachers ki team aur BNA ka system '+learnerRo+' ki academic improvement ke liye hi bana hai'+(g?' (Grade '+g+' AKU-EB)':'')+'. Agar '+(child?studentRo:'aap')+' guidance ke mutabiq tayari karein, assignments aur tests ki practice karein aur live classes consistently attend karein, to achay grades hasil karne ke chances barh jayenge. Kisi specific grade ki guarantee nahi de sakti.','ہمارے ماہر اساتذہ اور بی این اے کا نظام تعلیمی بہتری کے لیے بنایا گیا ہے'+(g?' (گریڈ '+g+' اے کے یو-ای بی)':'')+'۔ اساتذہ کی رہنمائی کے مطابق تیاری، اسائنمنٹس اور ٹیسٹس کی مشق اور کلاسوں میں مستقل شرکت سے اچھے گریڈ حاصل کرنے کے امکانات بڑھ سکتے ہیں۔ کسی مخصوص گریڈ کی ضمانت نہیں دی جا سکتی۔');
+ return '';
+}
+function scheduleGuidance({q,history,state,grade}){
+ const lang=language(q)==='en'&&q.split(/\s+/).length<=4?(history.slice().reverse().map(language).find(l=>l!=='en')||'en'):language(q);
+ const say=(en,ro,ur)=>lang==='ur'?ur:lang==='ro'?ro:en;
+ const specialised=HAS_SPRINT.test(q)||HAS_ECAT.test(q)||HAS_SAT.test(q)||['sprint','aptitude','sat'].includes(state.topic)||state.programme&&['ecat','mdcat','sat','sprint'].includes(state.programme);
+ const exact=!!subjectOf(q)||/\b(?:specific|exact|particular|batch|which day|which date|seats?|seat available|start date|teacher timing)\b|مخصوص|بیچ|نشست|سیٹ/i.test(q);
+ const link='https://wa.me/923162527814';
+ const contact=say('For the exact subject or batch timetable and current availability, please confirm with BNA on WhatsApp: 0316 2527814. '+link,'Exact subject ya batch timings aur current availability ke liye BNA ke official WhatsApp 0316 2527814 par confirm kar lein. '+link,'مخصوص مضمون یا بیچ کے اوقات اور دستیابی کی تصدیق کے لیے بی این اے کے سرکاری واٹس ایپ 0316 2527814 سے رابطہ کریں۔ '+link);
+ if(specialised||exact)return say('The exact timetable for this programme or batch has not been confirmed here.','Is programme ya batch ki exact timings yahan confirm nahi hain.','اس پروگرام یا بیچ کے مخصوص اوقات کی یہاں تصدیق نہیں ہے۔')+' '+contact;
+ return say('General BNA class timings are 7:30–9:30 PM Pakistan time.','BNA ki general class timings shaam 7:30 se 9:30 PM Pakistan time hain.','بی این اے کی عمومی کلاسوں کے اوقات شام 7:30 سے 9:30 بجے تک پاکستان کے وقت کے مطابق ہیں۔')+' '+contact;
+}
+function benignSchoolGuidance(q){return (HELP_PLAN.test(q)||PARENT.test(q)&&WORRY.test(q)||OUTCOME.test(q))&&!/\b(?:solve|solution|derive|calculate|simplify|factoris[ez]e|differentiat[ei]|integrate|answer key|homework|numerical|quiz me|practice me|question solve|mcqs?|crqs?|erqs?|explain\s+(?:newton|photosynthesis|mitosis|trigonometry|gravity|voltage|force|momentum|quadratic|complex numbers|chemical bond|cell|atom)|teach me)\b|حل کر|حل کریں|سوال حل/i.test(q);}
 function classify(q) {
  if(IS_PRIVATE.test(q))return 'private';
  // Explicit academic requests cannot be changed into catalogue/FAQ intents with client prompts.
- if((IS_ACADEMIC.test(q)&&!benignConversion(q)&&!(/\b(?:what is|what are|how does|about|tell me about|explain)\s+(?:the\s+)?(?:bna|final sprint|ecat programme|mdcat programme|sat programme)\b/.test(q)))||
+ if((IS_ACADEMIC.test(q)&&!benignConversion(q)&&!benignSchoolGuidance(q)&&!(/\b(?:what is|what are|how does|about|tell me about|explain)\s+(?:the\s+)?(?:bna|final sprint|ecat programme|mdcat programme|sat programme)\b/.test(q)))||
     /\b(?:what is|what are|define|how does)\s+(?:newton|photosynthesis|mitosis|trigonometry|gravity|voltage|force|momentum|quadratic|complex numbers|chemical bond|cell|atom)\b/.test(q)||
     /\b(?:\d+\s*[+*/=^−-]\s*\d+|x\s*\^?\d+\s*[+=-])/.test(q)) {
    if(!(HAS_PAPERS.test(q)&&/\b(download|find|where|available|archive|link|list|browse)\b/.test(q)&&!/\b(solve|derive|calculate|answers?\b)/.test(q)))return 'academic_request';
  }
  if(/\b(?:payment|refund|pay|bank transfer|account number)\b|پیمنٹ|ادائیگی|ریفنڈ/.test(q))return 'payments';
+ if(!HAS_ECAT.test(q)&&!HAS_SAT.test(q)&&!HAS_SPRINT.test(q)){if(PARENT.test(q)&&WORRY.test(q))return 'school_parent_concern';if(HELP_PLAN.test(q))return 'school_help_plan';if(OUTCOME.test(q)&&(PARENT.test(q)||IS_SCHOOL.test(q)))return 'school_outcome';}
  const consultant=conversionIntent(q);
  if(consultant)return consultant;
+ if(SCHEDULE.test(q)&&!IS_PRICING.test(q))return 'schedule';
  if(HAS_SPRINT.test(q)){
    if(IS_PRICING.test(q)||/discount|buyer/.test(q))return 'sprint_fee';
    if(/features|include|benefits|assignments|feedback|weekly|progress|tests|milay|milega|کیا مل/.test(q))return 'sprint_benefits';
@@ -138,7 +178,7 @@ function classify(q) {
  if(HAS_PAPERS.test(q))return 'papers';
  if(/\b(discount|scholarship|concession)\b|رعایت|ڈسکاؤنٹ/.test(q))return 'discount';
  if(IS_PRICING.test(q))return 'regular_fees';
- if(/\b(timing|timings|schedule|seats|batch)\b|ٹائمنگ|اوقات|سیٹ/.test(q))return 'schedule';
+ if(SCHEDULE.test(q))return 'schedule';
  if(/\b(enroll|enrol|admission|register|registration|apply)\b|داخل[ہے]|داخلے|درخواست|رجسٹریشن/.test(q))return 'admission';
  if(/\b(student portal|after enrolling|after enrollment|sign in|login|account|bna id)\b|لاگ ان|پورٹل/.test(q))return 'portal';
  if(/\b(subjects?)\b|مضامین/.test(q))return 'subjects';
@@ -148,7 +188,7 @@ function classify(q) {
  if(/\b(distinction|guarantee)\b|گارنٹی/.test(q))return 'guarantee';
  if(/\b(unique|only institute|different|why bna|bna ai)\b/.test(q))return 'positioning';
  if(/\b(bna|brilliance nexus|academy)\b|بی این اے/.test(q))return 'about';
- if(/^(hi|hello|hey|salam|assal[a-z ]+|السلام علیکم)[!.\s]*$/.test(q))return 'greet';
+ if(EXPLICIT_SALAAM.test(q)||/^(hi|hello|hey|salam|assal[a-z ]+|السلام علیکم)[!.\s]*$/.test(q))return 'greet';
  return 'unknown';
 }
 function dateInKarachi(now) {
@@ -167,6 +207,7 @@ export function mustUsePublicMode(verifiedUser,pathname) {
 // product slots from the visitor's prior turns, never from claimed roles or
 // assistant messages supplied by the client.
 const TOPIC = {
+ school_parent_concern:'school',school_help_plan:'school',school_outcome:'school',
  consult_aptitude_contents:'aptitude',consult_value_low:'consultation',consult_fit:'consultation',consult_privacy:'consultation',consult_value:'consultation',consult_time:'consultation',consult_trust:'consultation',consult_ai:'consultation',
  about:'bna', positioning:'bna', programs:'bna', subjects:'school', regular_fees:'school',
  discount:'school', sprint:'sprint', sprint_fee:'sprint', sprint_benefits:'sprint',
@@ -226,10 +267,14 @@ function contextualize(q, base, state) {
  if(base==='private'||(base==='academic_request'&&!REPEAT.test(q)))return {intent:base,topic:null,grade:null,subject:null};
  if(base==='payments')return {intent:base,topic:'payments',grade:null,subject:null};
  if(RECALL.test(q))return {intent:'recall',topic:state.topic,grade:state.grade,subject:state.subject};
+ const activeSchool=!!(g||state.grade)&&!['aptitude','sat','sprint'].includes(state.topic)&&!HAS_ECAT.test(q)&&!HAS_SAT.test(q)&&!HAS_SPRINT.test(q);
+ if(activeSchool&&(OUTCOME.test(q)||base==='school_outcome'))return {intent:'school_outcome',topic:'school',grade:g||state.grade,subject:subject||state.subject};
+ if(activeSchool&&WORRY.test(q)&&base!=='consult_value')return {intent:'school_parent_concern',topic:'school',grade:g||state.grade,subject:subject||state.subject};
+ if(['school_parent_concern','school_help_plan','school_outcome'].includes(base)&&!HAS_ECAT.test(q)&&!HAS_SAT.test(q)&&!HAS_SPRINT.test(q))return {intent:base,topic:'school',grade:g||state.grade,subject:subject||state.subject};
  const social=socialKind(q);
  if(social)return {intent:social,topic:state.topic,grade:state.grade,subject:state.subject};
  if(REPEAT.test(q)&&state.intent)return {intent:state.intent,topic:state.topic,grade:state.grade,subject:state.subject};
- if((topic==='aptitude'||topic==='sat'||topic==='consultation'&&state.programme)&&CONTENTS.test(q)&&!IS_PRICING.test(q)&&!isConsultIntent(base))return {intent:'consult_aptitude_contents',topic:topic==='sat'?'sat':'aptitude',grade:null,subject:null};
+ if((topic==='aptitude'||topic==='sat'||topic==='consultation'&&state.programme)&&CONTENTS.test(q)&&!IS_PRICING.test(q)&&!isConsultIntent(base)&&base!=='schedule')return {intent:'consult_aptitude_contents',topic:topic==='sat'?'sat':'aptitude',grade:null,subject:null};
  const contextual=!!state.topic&&(CLARIFY.test(q)||IS_PRICING.test(q)||DURATION.test(q)||BENEFITS.test(q)||AVAIL.test(q)||ELIGIBLE.test(q)||!!g||!!subject||/^(?:how much|how many subjects|when|when does it start|when does it end|register|registration|deadline|buy|order|where|why|what else)[?!. ]*$/i.test(q));
  let intent=base;
  // Direct consultation intent wins over stale programme context; a short grade/subject answer
@@ -237,7 +282,8 @@ function contextualize(q, base, state) {
  if(isConsultIntent(base)||state.topic==='consultation'&&!explicitTopic&&(base==='unknown'||base==='subjects')&&(g||subject||CLARIFY.test(q))){
    return {intent:isConsultIntent(base)?base:'consult_fit',topic:'consultation',grade:g||state.grade,subject:subject||state.subject};
  }
- if(explicitTopic||contextual){
+ if(topic==='schedule'&&g&&base==='unknown')intent='schedule';
+ if((explicitTopic||contextual)&&base!=='schedule'){
   if(topic==='sprint'){
    if(IS_PRICING.test(q)||/\b(discount|buyer|how much)\b/.test(q))intent='sprint_fee';
    else if(BENEFITS.test(q)||CONTENTS.test(q))intent='sprint_benefits';
@@ -258,7 +304,7 @@ function contextualize(q, base, state) {
   } else if((topic==='school'||topic==='bna')&&(base==='unknown'||base==='regular_fees')&&(g||IS_PRICING.test(q)||subject||/\bhow much\b/.test(q)))intent='regular_fees';
  }
  const nextTopic=TOPIC[intent]||((intent==='unknown'||intent==='greet')?state.topic:null);
- const keep=nextTopic===state.topic||((nextTopic==='blueprint'||nextTopic==='school')&&(!state.topic||state.topic==='school'));
+ const keep=nextTopic===state.topic||((nextTopic==='blueprint'||nextTopic==='school')&&(!state.topic||state.topic==='school'))||!!state.grade&&['school','schedule','help','portal','admission','guarantee','bna','consultation','sprint'].includes(nextTopic)&&!HAS_ECAT.test(q)&&!HAS_SAT.test(q);
  return {intent,topic:nextTopic,grade:g||(keep?state.grade:null),subject:subject||(keep?state.subject:null)};
 }
 async function getCanonicalPublicBnaReply({messages,queryDb,now=new Date()}) {
@@ -268,7 +314,7 @@ async function getCanonicalPublicBnaReply({messages,queryDb,now=new Date()}) {
  for(const previous of recent.slice(0,-1)){
    const text=simple(previous.content);
    const item=contextualize(text,classify(text),state);
-   if(item.topic&&TOPIC[item.intent])state={...item,programme:['aptitude','sat','consultation'].includes(item.topic)?programmeOf([],text)||state.programme:null};
+   if(item.topic&&TOPIC[item.intent])state={...item,programme:['aptitude','sat','consultation','sprint','schedule','help','portal','admission'].includes(item.topic)?programmeOf([],text)||state.programme:null};
    else if(item.intent==='private'||item.intent==='academic_request')state={intent:null,topic:null,grade:null,subject:null};
    else if(item.grade||item.subject)state={...state,grade:item.grade||state.grade,subject:item.subject||state.subject};
  }
@@ -276,13 +322,14 @@ async function getCanonicalPublicBnaReply({messages,queryDb,now=new Date()}) {
  let {intent}=current;
  const history=recent.slice(0,-1).map(m=>simple(m.content));
  const selectedProgramme=programmeOf(history,q);
- const scopedAptitude=['ecat','mdcat','sat'].includes(selectedProgramme)&&['aptitude','sat','consultation'].includes(state.topic);
+ const scopedAptitude=['ecat','mdcat','sat'].includes(selectedProgramme)&&(['aptitude','sat','consultation'].includes(state.topic)||['schedule','help','portal','admission'].includes(state.topic)&&['ecat','mdcat','sat'].includes(state.programme));
  if(intent!=='private'&&intent!=='academic_request'&&intent!=='payments'&&scopedAptitude&&SHORT_VALUE_REACTION.test(q))intent='consult_value_low';
  if((intent==='admission'||JOIN_ACTION.test(q))&&scopedAptitude&&!['private','academic_request','payments'].includes(intent))intent='consult_aptitude_register';
  if(MORE_CONTEXT.test(q)&&state.topic&&!['private','academic_request','payments'].includes(intent))intent='context_next';
  const mentionedEntrance=entranceProgrammes(q);
  if((intent==='ecat_mdcat'||intent==='sat_fee'||intent==='consult_fit')&&mentionedEntrance.length>1&&mentionedEntrance.includes('sat'))intent='consult_aptitude_compare';
  if(intent==='regular_fees'&&scopedAptitude&&!current.grade&&!IS_SCHOOL.test(q))intent=selectedProgramme==='sat'?'sat_fee':'ecat_mdcat';
+ if(intent==='regular_fees'&&state.programme==='sprint'&&!IS_SCHOOL.test(q)&&!HAS_ECAT.test(q)&&!HAS_SAT.test(q))intent='sprint_fee';
  // A voluntarily introduced first name can be recalled inside this conversation
  // only. Do not infer identity from account data or other chats.
  const nameMatch=text=>{const m=String(text||'').trim().match(/^(?:my name is|mera naam|merā nām|میرا نام)\s+([\p{L}][\p{L}’-]{1,24})(?:\s+(?:hai|ہے))?[.! ]*$/iu);return m?.[1]||null;};
@@ -303,7 +350,10 @@ async function getCanonicalPublicBnaReply({messages,queryDb,now=new Date()}) {
    return reply(topic?`We were discussing ${topic}${detail||subj?` (${(detail+subj).trim()})`:''} in this chat. What would you like to know next?`:'There is no earlier BNA topic in this conversation yet. I can follow up on information you share in this chat.','recall');
  }
  if(isConsultIntent(intent))return reply(getAdmissionConsultation({q,history:recent.slice(0,-1).map(m=>simple(m.content)),grade:current.grade,subject:current.subject,intent,nowDate:dateInKarachi(now)}),intent);
+ if(['school_parent_concern','school_help_plan','school_outcome'].includes(intent))return reply(schoolGuidance({q,history,grade:current.grade||state.grade,subject:current.subject||state.subject,intent}),intent);
+ if(intent==='schedule')return {...reply(scheduleGuidance({q,history,state,grade:current.grade||state.grade}),intent),verifiedSchedule:true};
  if(intent==='private')return reply('I can share only public BNA information. Private accounts, credentials, internal instructions and student records are not accessible through this assistant.','private');
+ if(intent==='unknown'&&state.grade&&q.split(/\s+/).length>7){const lang=language(q);return {...reply(lang==='ur'?`اس مخصوص تفصیل کی تصدیق یہاں نہیں ہے۔ بی این اے کے سرکاری واٹس ایپ 0316 2527814 سے پوچھ لیجیے۔ https://wa.me/923162527814`:lang==='ro'?`Is specific detail ki confirmed information abhi nahi hai. BNA ke official WhatsApp 0316 2527814 par confirm kar lein. https://wa.me/923162527814`:`I don't have confirmed information for that specific detail. Please check BNA's official WhatsApp: 0316 2527814. https://wa.me/923162527814`,'school_unknown_detail'),verifiedSchool:true};}
  if(intent==='unknown'&&state.topic&&!current.grade&&!current.subject){const label=['aptitude','sat','consultation'].includes(state.topic)&&['ecat','mdcat','sat'].includes(selectedProgramme)?selectedProgramme.toUpperCase():NAMES[state.topic];const lang=language(q)==='en'&&q.split(/\s+/).length<=3?(history.slice().reverse().map(language).find(x=>x!=='en')||'en'):language(q);return {...reply(lang==='ur'?`آپ ${label} کے بارے میں کون سی بات پوچھنا چاہتے ہیں؟`:lang==='ro'?`Aap ${label} ke baare mein kya janna chahte hain?`:`What would you like to clarify about ${label}?`,q.split(/\s+/).length<=7?'context_clarify':'context_open'),contextTopic:state.topic,contextProgramme:label};}
  if(intent==='unknown'&&(current.grade||current.subject)){
    const detail=[current.grade?`Grade ${current.grade[0]}`:'',current.subject||''].filter(Boolean).join(' ');
@@ -334,9 +384,9 @@ async function getCanonicalPublicBnaReply({messages,queryDb,now=new Date()}) {
    if(programme==='ecat'||programme==='mdcat'||programme==='sat')return {...reply(getAdmissionConsultation({q,history,grade:current.grade,subject:current.subject,intent:'consult_aptitude_info',nowDate:dateInKarachi(now)}),intent),verifiedAptitude:true};
    if(intent==='ecat_mdcat')return {...reply(answer(intent,q),intent),verifiedAptitude:true};
  }
- if(intent==='regular_fees'&&current.grade){
-   const price=current.grade[0]<=10?'3,000':'4,000';
-   return reply(IS_ROMAN.test(q)?`Grade ${current.grade[0]} ki regular tuition fee Rs. ${price} per subject per month hai. Academic record dekh kar BNA team discount decide karti hai.`:`Grade ${current.grade[0]} ${current.subject?current.subject+' ':''}regular tuition: PKR ${price} per subject per month. The BNA team may offer discounts after reviewing your academic record.`,intent);
+ if(intent==='regular_fees'&&(current.grade||state.grade)){
+   const g=(current.grade||state.grade)[0];const price=g<=10?'3,000':'4,000';const lang=language(q)==='en'&&q.split(/\s+/).length<=4?(history.slice().reverse().map(l=>language(l)).find(l=>l!=='en')||'en'):language(q);
+   return {...reply(lang==='ur'?`بی این اے میں گریڈ ${g} کی باقاعدہ ٹیوشن کی ماہانہ فیس ${price} روپے فی مضمون ہے۔ رعایت کا فیصلہ تعلیمی ریکارڈ کے جائزے کے بعد ہوتا ہے۔`:lang==='ro'?`Grade ${g} ki regular tuition fee Rs. ${price} per subject per month hai. Academic record review ke baad BNA team discount decide karti hai.`:`Grade ${g} regular tuition is PKR ${price} per subject per month. BNA may assess a discount after reviewing the academic record.`,intent),verifiedSchool:true};
  }
  return reply(answer(intent,q)||'Please contact BNA for confirmed information.',intent);
 }
@@ -372,7 +422,7 @@ function urduFallback(canonical, q) {
 export async function getPublicBnaReply(opts) {
  const result=await getCanonicalPublicBnaReply(opts);
  const q=simple(opts.messages?.filter(m=>m.role==='user').at(-1)?.content);
- const localized=prefersUrdu(q)&&!result.verifiedAptitude&&!result.intent.startsWith('social_')&&result.intent!=='thanks'&&!result.intent.startsWith('context_')?urduFallback(result,q):result;
+ const localized=prefersUrdu(q)&&!result.verifiedAptitude&&!result.verifiedSchool&&!result.verifiedSchedule&&!result.intent.startsWith('school_')&&!result.intent.startsWith('social_')&&result.intent!=='thanks'&&!result.intent.startsWith('context_')?urduFallback(result,q):result;
  return {...localized,reply:directAnswer(localized.reply,q,opts.messages)};
 }
 
@@ -429,7 +479,7 @@ export async function getPublicAiReply({messages,queryDb,now=new Date(),generate
  const canonical=await getPublicBnaReply({messages,queryDb,now});
  const q=simple(messages?.filter(m=>m.role==='user').at(-1)?.content);
  // Keep privacy, academic refusals, and self-introduced names/recall fully local.
- if(canonical.verifiedAptitude||isConsultIntent(canonical.intent)||EXPLICIT_SALAAM.test(q)||['private','academic_request','recall','sprint_expired','payments','thanks','context_clarify','context_next','schedule'].includes(canonical.intent)||canonical.intent.startsWith('social_')||/^(?:my name is|mera naam|میرا نام)\s/i.test(q))return {...canonical,provider:'verified-local'};
+ if(canonical.verifiedAptitude||canonical.verifiedSchool||canonical.verifiedSchedule||canonical.intent.startsWith('school_')||isConsultIntent(canonical.intent)||EXPLICIT_SALAAM.test(q)||['private','academic_request','recall','sprint_expired','payments','thanks','context_clarify','context_next','schedule'].includes(canonical.intent)||canonical.intent.startsWith('social_')||/^(?:my name is|mera naam|میرا نام)\s/i.test(q))return {...canonical,provider:'verified-local'};
  if(typeof generate!=='function')return {...canonical,provider:'faq-fallback'};
  const facts={current:canonical.reply,...FAQ};
  // Keep campaign-only claims out of entry-test and non-campaign context.
