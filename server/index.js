@@ -34,6 +34,7 @@ import {
 import { getPublicAiReply, mustUsePublicMode } from './bnaPublicFaq.js';
 import { registerAcademicPrivate } from './academicPrivate.js';
 import { registerAcademicTutor } from './academicTutor.js';
+import { registerLearningPlanFeature } from './academicLearningPlan.js';
 import { createLunaTutorProvider } from './academicTutorProvider.js';
 import { createEnrollmentSubmissionHandler } from './enrollmentRoute.js';
 import {
@@ -3471,6 +3472,7 @@ registerAcademicPrivate(app, {
 // Independent Luna student tutor; requires verified consent and explicit safety readiness. No fallback to public AI.
 const lunaTutor = createLunaTutorProvider({apiKey:process.env.BNA_STUDENT_OPENAI_API_KEY});
 registerAcademicTutor(app,{queryDb,withTransaction:academicTransaction,hasDb:()=>Boolean(dbPool),enabled:()=>process.env.BNA_STUDENT_TUTOR_ENABLED==='true',safetyReady:()=>process.env.BNA_STUDENT_TUTOR_SAFETY_READY==='true',practiceEnabled:()=>process.env.BNA_ACADEMIC_STUDENT_ENABLED==='true',getProvider:()=>lunaTutor,dailyLimit:process.env.BNA_STUDENT_TUTOR_DAILY_LIMIT===undefined?10:Number(process.env.BNA_STUDENT_TUTOR_DAILY_LIMIT),monthlyBudget:process.env.BNA_STUDENT_TUTOR_MONTHLY_MICRO_USD===undefined?5000000:Number(process.env.BNA_STUDENT_TUTOR_MONTHLY_MICRO_USD)});
+registerLearningPlanFeature(app,{queryDb,withTransaction:academicTransaction,enabled:()=>Boolean(dbPool)&&process.env.BNA_LEARNING_PLAN_ENABLED==='true'});
 app.post('/api/public-assistant/message', (req, res) => {
   req.body = { messages: req.body?.messages, pathname: '/' };
   return handleBnaAiRequest(req, res);
