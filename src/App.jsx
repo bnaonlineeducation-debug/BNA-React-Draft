@@ -37,6 +37,7 @@ const LegalPage = lazy(() => import('./pages/LegalPage'));
 function AppShell() {
   const { pathname } = useLocation();
   const isFullAiPage = pathname === '/bna-ai';
+  const isStudentJournal=pathname==='/account/student';
 
   // Ensure route transitions start at the top of the page
   useEffect(() => {
@@ -58,10 +59,10 @@ function AppShell() {
   return (
     <>
       <LoadingScreen />
-      <GlassEnhancer />
-      <ConstellationBg />
+      {!isStudentJournal&&<GlassEnhancer />}
+      {!isStudentJournal&&<ConstellationBg />}
       <SeoHead />
-      {!isFullAiPage && <Navbar />}
+      {!isFullAiPage && !isStudentJournal && <Navbar />}
       <Suspense fallback={<div className="bna-route-fallback" aria-hidden="true" style={{ minHeight: '60vh' }} />}>
         <Routes>
           <Route path="/" element={<Home />} />
@@ -94,7 +95,7 @@ function AppShell() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
-      {!isFullAiPage && <Footer />}
+      {!isFullAiPage && !isStudentJournal && <Footer />}
       {!isFullAiPage && <BnaAiWidget key={/^\/account\/(student|teacher|editorial|admin)(?:\/|$)/.test(pathname) ? pathname : 'public-ai'} pathname={pathname} />}
     </>
   );
