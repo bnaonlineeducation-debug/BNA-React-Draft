@@ -137,8 +137,8 @@ export function getRoleQuickPrompts(session) {
     ];
   }
   return [
-    'What does BNA offer?',
-    'What is the Final Sprint fee?',
+    'Why should I choose BNA?',
+    'Which programme fits me?',
     'How do I enroll at BNA?',
   ];
 }
@@ -206,9 +206,9 @@ export function getRoleStarterCards(session) {
     ];
   }
   return [
-    { title: 'BNA Programmes', prompt: 'What programmes does BNA offer?' },
+    { title: 'Why BNA?', prompt: 'Why should I choose BNA?' },
     { title: 'Final Sprint 2027', prompt: 'What is Final Sprint and what is its fee?' },
-    { title: 'Blueprints', prompt: 'How do I buy a Blueprint?' },
+    { title: 'Find my programme', prompt: 'Which programme should I choose?' },
     { title: 'Admissions', prompt: 'How do I enroll at BNA?' },
   ];
 }
@@ -224,7 +224,7 @@ export function createNewSession(pageName = 'Home', publicMode = true) {
   const welcomeText =
     identity.role !== 'guest'
       ? `Hi${active?.name ? ` **${active.name}**` : ''}, I am **BNA AI** (signed in as **${identity.label}**). How can I assist with your AKUEB work today?`
-      : publicMode ? 'Assalamu alaikum! Welcome to **BNA AI**. How can I help?\n\nYou can chat with me in English, Urdu or Roman Urdu.' : siteSettings?.ai_welcome_message || 'Please sign in to your BNA portal for account-specific support.';
+      : publicMode ? 'Assalamu alaikum! Welcome to **BNA AI**. How can I help?\n\nAsk me which programme suits you, fees, or how to apply. You can chat in English, Urdu or Roman Urdu.' : siteSettings?.ai_welcome_message || 'Please sign in to your BNA portal for account-specific support.';
 
   return {
     id: `chat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
