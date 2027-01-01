@@ -346,6 +346,9 @@
 /* Message Thread inside Quick Panel */
 .bna-ai-messages {
   flex: 1;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scroll-behavior: auto;
   padding: 0.95rem;
   overflow-y: auto;
   display: flex;
@@ -990,6 +993,9 @@ body.bna-ai-route-active .bna-studio-page {
 /* Conversation Thread */
 .bna-studio-thread {
   flex: 1;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scroll-behavior: auto;
   overflow-y: auto;
   padding: 1.4rem 1.25rem 1.8rem;
 }
