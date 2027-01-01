@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { clearActiveSession, getActiveSession } from '../utils/authSession';
 import {
   fetchStudentDashboard,
@@ -16,7 +16,11 @@ import {
   TrendLineChart,
 } from '../BNAComponents/PortalCharts';
 import QuizCameraRecorder from '../BNAComponents/QuizCameraRecorder';
-import AcademicPractice from '../BNAComponents/AcademicPractice';
+import AcademicPractice, { Blocks } from '../BNAComponents/AcademicPractice';
+import StudentMentor from '../BNAComponents/StudentMentor';
+import StudentPlanPanel from '../BNAComponents/StudentPlanPanel';
+import { MathText, WorkedAnswer } from '../BNAComponents/AcademicMath';
+import BnaFormattedMessage from '../BNAComponents/BnaFormattedMessage';
 import studentStudioBanner from '../assets/images/student_studio_banner_1798445443955.jpg';
 import reportVisualImg from '../assets/images/academy_report_visual_1798445444850.jpg';
 import '../styles/Portals.css';
@@ -77,6 +81,7 @@ function getMaterialIconClass(doc) {
 
 export default function StudentPortal() {
   const navigate = useNavigate();
+  const location=useLocation();
   const [session] = useState(() => getActiveSession());
   const [academicEnabled, setAcademicEnabled] = useState(false);
   useEffect(() => {
@@ -99,7 +104,8 @@ export default function StudentPortal() {
     quizAttempts: [],
   });
   const [selectedClassCode, setSelectedClassCode] = useState('all');
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'reports' | 'assignments' | 'quizzes' | 'attendance' | 'materials'
+  const [activeTab, setActiveTab] = useState(()=>new URLSearchParams(location.search).get('tab')==='mentor'?'mentor':'overview');
+  useEffect(()=>{if(new URLSearchParams(location.search).get('tab')==='mentor')setActiveTab('mentor')},[location.search]); // 'overview' | 'reports' | 'assignments' | 'quizzes' | 'attendance' | 'materials'
   const [reportFilter, setReportFilter] = useState('all'); // 'all' | 'test' | 'quiz' | 'assignment' | 'below80'
   const [toast, setToast] = useState('');
 
@@ -831,6 +837,7 @@ export default function StudentPortal() {
       items: [
         { id: 'quizzes', label: 'Quizzes & Results', icon: 'fa-stopwatch', count: scopedQuizzes.length },
         { id: 'attendance', label: 'Attendance', icon: 'fa-calendar-check', count: `${stats.attPct}%` },
+        {id:'mentor',label:'BNA AI Mentor',icon:'fa-graduation-cap'},
         ...(academicEnabled ? [{ id: 'academic', label: 'BNA AI Practice', icon: 'fa-brain' }] : []),
         { id: 'materials', label: 'Study Materials', icon: 'fa-book-open', count: scopedMaterials.length },
       ],
@@ -842,7 +849,7 @@ export default function StudentPortal() {
       .find((item) => item.id === activeTab) || { group: 'Workspace', label: 'Overview' };
 
   return (
-    <main className="bna-p-page is-sidebar-layout bna-portal-sidebar-page">
+    <main className={`bna-p-page is-sidebar-layout bna-portal-sidebar-page ${activeTab==='mentor'?'bna-mentor-active':''}`}>
       {toast && (
         <div className="bna-p-toast" role="status">
           <i className="fa-solid fa-circle-check" aria-hidden="true"></i>
@@ -1091,6 +1098,7 @@ export default function StudentPortal() {
             { id: 'assignments', label: 'Assignments', count: scopedAssignments.length },
             { id: 'quizzes', label: 'Quizzes & Results', count: scopedQuizzes.length },
             { id: 'attendance', label: 'Attendance', count: `${stats.attPct}%` },
+            {id:'mentor',label:'BNA AI Mentor'},
             ...(academicEnabled ? [{ id: 'academic', label: 'BNA AI Practice' }] : []),
             { id: 'materials', label: 'Study Materials', count: scopedMaterials.length },
           ].map((tab) => (
@@ -1106,6 +1114,7 @@ export default function StudentPortal() {
           ))}
         </nav>
 
+        {activeTab === 'mentor' && <StudentMentor key={session?.token} session={session} MathText={MathText} Blocks={Blocks} WorkedAnswer={WorkedAnswer} FormattedReply={BnaFormattedMessage} planPanel={props=><StudentPlanPanel {...props}/>} onExit={()=>{setActiveTab('overview');navigate('/account/student',{replace:true})}} shortcuts={[...(scopedMaterials.length?[{label:'Study materials',onClick:()=>{setActiveTab('materials');navigate('/account/student',{replace:true})}}]:[]),...(scopedQuizzes.length?[{label:'Quizzes & results',onClick:()=>{setActiveTab('quizzes');navigate('/account/student',{replace:true})}}]:[]),...(scopedAssignments.length?[{label:'Assignments',onClick:()=>{setActiveTab('assignments');navigate('/account/student',{replace:true})}}]:[])]}/>}
         {activeTab === 'academic' && academicEnabled && <AcademicPractice key={session?.token} session={session} />}
 
         {/* 1. OVERVIEW */}

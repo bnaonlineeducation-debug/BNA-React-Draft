@@ -198,7 +198,7 @@ function BnaAiWidgetBody({ pathname, publicMode, authSession }) {
 
             <div className="bna-ai-header-actions">
               <Link
-                to={studentPractice?"/account/student":"/bna-ai"}
+                to={studentPractice?"/account/student?tab=mentor":"/bna-ai"}
                 className="bna-ai-icon-btn"
                 title="Open full BNA AI Studio"
                 aria-label="Open full BNA AI Studio"
@@ -233,12 +233,12 @@ function BnaAiWidgetBody({ pathname, publicMode, authSession }) {
                 ? 'Admissions & programme guidance'
                 : `Active: ${identity.label}`}
             </span>
-            <Link to={publicMode ? '/enrollment' : studentPractice ? '/account/student' : '/bna-ai'} className="bna-ai-cta-link" onClick={() => setIsOpen(false)}>
-              {publicMode ? 'Apply to BNA' : studentPractice ? 'Student Portal' : 'Open Studio'} <i className="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            <Link to={publicMode ? '/enrollment' : studentPractice ? '/account/student?tab=mentor' : '/bna-ai'} className="bna-ai-cta-link" onClick={() => setIsOpen(false)}>
+              {publicMode ? 'Apply to BNA' : studentPractice ? 'Open Mentor' : 'Open Studio'} <i className="fa-solid fa-arrow-right" aria-hidden="true"></i>
             </Link>
           </div>
 
-          {studentPractice?<div className="bna-ai-messages"><AcademicPractice key={activeSession.id+':'+authSession.token} session={authSession} compact/></div>:<>
+          {studentPractice?<div className="bna-ai-messages"><p className="bna-ai-line">Open your private learning mentor to ask questions, review concepts, or practise in your enrolled subjects.</p><Link to="/account/student?tab=mentor" className="bna-ai-cta-link" onClick={()=>setIsOpen(false)}>Open BNA AI Mentor →</Link><AcademicPractice key={activeSession.id+':'+authSession.token} session={authSession} compact/></div>:<>
           <div className="bna-ai-messages" ref={messagesRef} onScroll={handleMessageScroll}>
             {activeSession.messages.map((msg) => (
               <div
