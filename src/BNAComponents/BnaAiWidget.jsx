@@ -185,11 +185,11 @@ export default function BnaAiWidget({ pathname = '/' }) {
           <div className="bna-ai-cta-strip">
             <span>
               {identity.role === 'guest'
-                ? 'Public information · Enroll for academic tutoring'
+                ? 'Admissions & programme guidance'
                 : `Active: ${identity.label}`}
             </span>
-            <Link to="/bna-ai" className="bna-ai-cta-link" onClick={() => setIsOpen(false)}>
-              Open Studio <i className="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            <Link to={publicMode ? '/enrollment' : '/bna-ai'} className="bna-ai-cta-link" onClick={() => setIsOpen(false)}>
+              {publicMode ? 'Apply to BNA' : 'Open Studio'} <i className="fa-solid fa-arrow-right" aria-hidden="true"></i>
             </Link>
           </div>
 
@@ -206,7 +206,7 @@ export default function BnaAiWidget({ pathname = '/' }) {
                 )}
                 <div className="bna-ai-bubble">
                   {msg.role === 'assistant' ? (
-                    <BnaFormattedMessage text={msg.text} />
+                    <BnaFormattedMessage text={msg.text} publicLinks={publicMode} />
                   ) : (
                     msg.text
                   )}
