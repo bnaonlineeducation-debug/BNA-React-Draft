@@ -1,0 +1,4 @@
+Synthetic-only tests; do not point at a real API. With temporary test dependencies esbuild and jsdom installed locally, run:
+- `node tests/guardian-consent-ui/portal-dom-test.cjs`: actual TeacherPortal, exact pilot scope, no automatic consent, unknown/ineligible age denied, minor/adult status, local SHA-256 calculation, no file upload or file name in payload, invalid dates/reference, edit resets attestation, exact current-version record/revoke, 409 refresh without replay, cross-class roster clearing, no local consent persistence.
+- `node tests/guardian-consent-ui/mastery-render-test.cjs`: rolling latest ten evidence vs historical, ambiguity and missing evidence, strict >90% threshold.
+No raw proof is sent by the client. Teacher authorization and authoritative DOB/age, pilot membership, evidence date and version, revocation and policy gates are enforced server-side.

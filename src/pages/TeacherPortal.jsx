@@ -27,6 +27,7 @@ import reportVisualImg from '../assets/images/academy_report_visual_179844544485
 import '../styles/Portals.css';
 import AcademicReview from '../BNAComponents/AcademicReview';
 import TeacherLearningPlanReview from '../BNAComponents/TeacherLearningPlanReview';
+import TeacherTutorConsent from '../BNAComponents/TeacherTutorConsent';
 
 function formatDayName(dateStr) {
   const d = new Date(`${String(dateStr).slice(0, 10)}T00:00:00`);
@@ -806,6 +807,7 @@ export default function TeacherPortal() {
       items: [
         ...(academicReviewEnabled ? [{ id: 'academic-review', label: 'Academic Review', icon: 'fa-shield-check' }] : []),
         {id:'learning-plan-review',label:'Learning Plan Review',icon:'fa-clipboard-check'},
+        {id:'tutor-consent-review',label:'AI Consent Review',icon:'fa-shield-halved'},
         { id: 'quizzes', label: 'Quizzes & Results', icon: 'fa-stopwatch', count: classQuizzes.length },
         { id: 'attendance', label: 'Attendance', icon: 'fa-calendar-check', count: classRoster.length },
         { id: 'history', label: 'History & Marks', icon: 'fa-chart-line', count: classMarks.length },
@@ -1088,6 +1090,7 @@ export default function TeacherPortal() {
                 { id: 'materials', label: 'Materials History', count: classMaterials.length },
                 ...(academicReviewEnabled ? [{ id: 'academic-review', label: 'Academic Review', count: '' }] : []),
                 {id:'learning-plan-review',label:'Learning Plan Review',count:''},
+                {id:'tutor-consent-review',label:'AI Consent Review',count:''},
                 { id: 'quizzes', label: 'Quizzes & Results', count: classQuizzes.length },
                 { id: 'attendance', label: 'Attendance', count: classRoster.length },
                 { id: 'history', label: 'History & Marks', count: classMarks.length },
@@ -1107,6 +1110,7 @@ export default function TeacherPortal() {
             </nav>
 
             {activeTab === 'academic-review' && academicReviewEnabled && <AcademicReview session={session} />}
+            {activeTab === 'tutor-consent-review' && <TeacherTutorConsent key={session?.token+':'+(activeClass?.class_code||'')} session={session} classCode={activeClass?.class_code} classTitle={activeClass?.title||activeClass?.subject} roster={classRoster}/>}
             {activeTab === 'learning-plan-review' && <TeacherLearningPlanReview key={session?.token+':'+(activeClass?.class_code||'')} session={session} classCode={activeClass?.class_code} classTitle={activeClass?.title||activeClass?.subject} roster={classRoster}/>}
 
             {/* TAB 1B: OUT-OF-TRACK STUDENT ALERTS */}
