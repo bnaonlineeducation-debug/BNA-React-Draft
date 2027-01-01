@@ -132,11 +132,12 @@ export function registerAcademicPrivate(app,{queryDb,hasDb,enabled=()=>false,rev
   const original="(JSON_UNQUOTE(JSON_EXTRACT(source_json,'$.type'))='original-exam' AND JSON_UNQUOTE(JSON_EXTRACT(source_json,'$.year'))=?)";
   const local="(JSON_UNQUOTE(JSON_EXTRACT(source_json,'$.type'))='source-local' AND JSON_UNQUOTE(JSON_EXTRACT(source_json,'$.label')) LIKE ?)";
   const yearSql=request.year?(request.officialOnly?' AND '+original:' AND ('+original+' OR '+local+')'):(request.officialOnly?" AND JSON_UNQUOTE(JSON_EXTRACT(source_json,'$.type'))='original-exam'":'');
+  const kindSql=request.kind?' AND kind=?':'';
   const args=request.year?[request.year,...(request.officialOnly?[]:['%· Year: '+request.year+'%'])]:[];
   // Prefer a verified original exam. An explicitly printed local year is usable only as a local Blueprint citation, never as an official exam lookup.
-  const matches=await queryDb(`SELECT * FROM academic_items WHERE grade=? AND subject=? AND chapter=? AND ${release}${yearSql} ORDER BY CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(source_json,'$.type'))='original-exam' THEN 0 ELSE 1 END,item_id LIMIT 12`,[c.grade,c.subject,request.chapter,...args]);
+  const matches=await queryDb(`SELECT * FROM academic_items WHERE grade=? AND subject=? AND chapter=? AND ${release}${kindSql}${yearSql} ORDER BY CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(source_json,'$.type'))='original-exam' THEN 0 ELSE 1 END,item_id LIMIT 12`,[c.grade,c.subject,request.chapter,...(request.kind?[request.kind]:[]),...args]);
   for(const r of matches){
-   if(!allowed(scope,c.classCode,r)||r.chapter!==request.chapter||r.academic_review!=='verified'||r.presentation_review!=='verified'||r.approval_state!=='approved'||r.approved_version!==r.version||r.release_state!=='released')continue;
+   if(!allowed(scope,c.classCode,r)||r.chapter!==request.chapter||(request.kind&&r.kind!==request.kind)||r.academic_review!=='verified'||r.presentation_review!=='verified'||r.approval_state!=='approved'||r.approved_version!==r.version||r.release_state!=='released')continue;
    const x=normalizeItem(r);
    if(request.officialOnly&&x.source.type!=='original-exam')continue;
    if(request.year){
@@ -147,7 +148,14 @@ export function registerAcademicPrivate(app,{queryDb,hasDb,enabled=()=>false,rev
   }
   return null;
  }
- app.get('/api/student-practice/scope',guard('student',async(_req,res,_user,scope)=>res.json({classes:scope})));
+ app.get('/api/student-practice/scope',guard('student',async(_req,res,_user,scope)=>{
+  // Only active enrolled classes with actual released content are selectable.
+  // No question text, answers, IDs or counts leave the server on this check.
+  const pairs=[...new Map(scope.map(c=>[c.grade+':'+c.subject,[c.grade,c.subject]])).values()];
+  const available=pairs.length?await queryDb(`SELECT DISTINCT grade,subject FROM academic_items WHERE (${pairs.map(()=>'(grade=? AND subject=?)').join(' OR ')}) AND ${release}`,pairs.flat()):[];
+  const keys=new Set(available.map(c=>Number(c.grade)+':'+c.subject));
+  return res.json({classes:scope.filter(c=>keys.has(c.grade+':'+c.subject)),enrolledClasses:scope});
+ }));
  app.get('/api/student-practice/items',guard('student',async(req,res,_user,scope)=>{
   const c=scope.find(x=>x.classCode===req.query.classCode);
   if(!c)return deny(res,403);
