@@ -21,13 +21,17 @@ const IS_HINDI_SCRIPT = /\p{Script=Devanagari}/u;
 // The UI already shows a welcome for each new chat. Only return salaam to
 // a visitor's first explicit salaam; never introduce greetings on later turns.
 const EXPLICIT_SALAAM = /^(?:(?:ass?alaam?|ass?alam|as[ -]?salaam)[ -]*(?:o|u)?[ -]*(?:alaikum|alaykum|aliakum|alikum|aleikum|alaik[uo]m|alaykom)|ass?al[a-z\s-]*a[ -]?laikum|as[ -]?salaam[ -]?(?:o|u)[ -]?alaikum|salam|salaam|السلام\s*علیکم|اسلام\s*علیکم|السّلام\s*علیکم)[!.?،۔\s]*$/iu;
+// A Salaam followed by an actual question is a greeting plus that question, not a vague greeting.
+const SALAAM_PREFIX=/^(?:(?:ass?alaam?|ass?alam|as[ -]?salaam)[ -]*(?:o|u)?[ -]*(?:alaikum|alaykum|aliakum|alikum|aleikum|alaik[uo]m|alaykom)|salaam|salam|السلام\s*علیکم|اسلام\s*علیکم)[!,.:;،۔\s]+([^!,.:;،۔\s].*)$/iu;
+const salaamGiven=q=>EXPLICIT_SALAAM.test(q)||SALAAM_PREFIX.test(q);
 const LEADING_GREETING = /^(?:\s|[!*])+|^(?:(?:ass?al[a-z\s-]*a[ -]?laikum|as[ -]?salaam[ -]?(?:o|u)[ -]?alaikum|wa[ -]?alaikum[ -]?(?:us[ -]?)?salaam|wa[ -]?alaikum[ -]?assalam|salaam|salam|hello(?=[!.,:;،۔؟\s]|$)|hi(?=[!.,:;،۔؟\s]|$)|welcome(?=[!.,:;،۔؟\s]|$)(?: to BNA(?: AI)?)?|السلام\s*علیکم|اسلام\s*علیکم|وعلیکم\s*(?:السلام|سلام)|و\s*علیکم\s*(?:السلام|سلام)|خوش\s*آمدید)[!.,:;،۔؟\s]*)/iu;
 function directAnswer(text,q,messages) {
  const turns=(messages||[]).filter(m=>m.role==='user'&&typeof m.content==='string');
- const firstSalaam=EXPLICIT_SALAAM.test(q)&&!turns.slice(0,-1).some(m=>EXPLICIT_SALAAM.test(simple(m.content)));
- if(firstSalaam)return prefersUrdu(q)?'وعلیکم السلام! میں آپ کی کیا مدد کر سکتی ہوں؟':'Wa Alaikum Assalam! Aap batayein, main aapki kya madad kar sakti hoon?';
+ const firstSalaam=EXPLICIT_SALAAM.test(q)&&!turns.slice(0,-1).some(m=>salaamGiven(simple(m.content)));
+ if(firstSalaam)return prefersUrdu(q)?'وعلیکم السلام! بی این اے میں خوش آمدید۔ بتائیے، میں آپ کی کس طرح مدد کر سکتی ہوں؟':'Wa Alaikum Assalam! BNA mein khush aamdeed. Batayein, main aapki kis tarah madad kar sakti hoon?';
  let clean=String(text||'').trim();
  for(let i=0;i<5;i++){let after=clean.replace(LEADING_GREETING,'').trim();if(after===clean)break;clean=after;}
+ if(turns.length===1&&SALAAM_PREFIX.test(q)&&clean)return (prefersUrdu(q)?'وعلیکم السلام! ':'Wa Alaikum Assalam! ')+clean;
  return clean||(prefersUrdu(q)?'جی، بتائیے آپ کیا جاننا چاہتے ہیں؟':IS_ROMAN.test(q)?'Ji, batayein aap kya janna chahte hain?':'How can I help?');
 }
 const prefersUrdu = q => IS_LANG_UR.test(q)||IS_HINDI_SCRIPT.test(q)||/\b(?:in urdu|urdu mein|urdu me|urdu mai|pure urdu)\b/i.test(q);
@@ -227,12 +231,21 @@ const RECALL=/^(?:(?:what|which) (?:did i|was i|were we|did we) (?:ask(?: you)?|
 const THANKS=/^(?:(?:amazing|great|nice|awesome)[!, .]+(?:thanks|thank you)|thanks(?: a lot| so much| for the (?:info|information|help))?|thank you(?: so much| for the (?:info|information|help))?|shukriya|shukria|jazakallah|jazak allah|bohat shukriya|شکریہ|بہت شکریہ)[!,.۔ ]*$/i;
 const POSITIVE=/^(?:[👏🔥👍🎉💯😍]|amazing|nice(?: one)?|great(?: work)?|awesome|excellent|wow|wonderful|fantastic|impressive|brilliant|cool|love (?:it|that)|sounds (?:great|good|nice)|good(?: one)?|thats (?:great|nice|good|amazing)|zabardast|behtareen|bahut acha|bohat acha|bht acha|khoob|wah|wah wah|زبردست|واہ|بہترین|بہت اچھا|عمدہ)(?:[!,.؟۔ ]|[👏🔥👍🎉💯😍])*$/iu;
 const NEUTRAL=/^(?:ok(?:ay)?|alright|all right|got it|i see|understood|sure|yes|no|haan|han|jee|ji|acha|achha|theek(?: hai)?|thik(?: hai)?|samajh (?:gaya|gayi|aaya|agaya)|sahi(?: hai)?|چلیں|ٹھیک ہے|اچھا|جی|سمجھ گیا|سمجھ گئی|ہاں)(?:[!,.۔ ]|[👍👌])*$/iu;
-const CLOSURE=/^(?:bye|goodbye|see you|thats all|thats it|no thanks|not now|later(?: then)?|maybe later|i will think about it|i need to think|abhi nahi|baad mein|baad mai|phir baat|allah hafiz|khuda hafiz|اللہ حافظ|ابھی نہیں|بعد میں|پھر بات کریں گے)[!,.۔ ]*$/i;
-const CONFUSION=/^(?:i (?:am|m) confused|confused|i (?:do not|dont) understand|i didnt get (?:it|that)|not clear|unclear|what do you mean|what does that mean|this is confusing|samajh nahi (?:aaya|aya|ayi|aayi|araha|aa raha|aa rahi)|samaj nahi (?:aya|ayi|araha)|mujhe samajh nahi aaya|yeh kya matlab|matlab kya|kya matlab|confusing hai|سمجھ نہیں آیا|سمجھ نہیں آئی|کیا مطلب|واضح نہیں)[?!.؟۔ ]*$/i;
+// Whole-turn closure only: a negation inside a new question is not closure.
+const CLOSURE=/^(?:(?:okay|ok|alright|theek hai|thik hai|achha|acha)[!, .]+)?(?:bye|goodbye|see you|thats all|thats it|no thanks|no thank you|no more(?: questions)?|nothing(?: else| more)?|nothing for now|not now|not right now|not interested|later(?: then)?|maybe later|i will think about it|i need to think|im done|i am done|never mind|nevermind|leave it|forget it|stop(?: replying| asking| now)?|enough|no need|abhi nahi|abhi nahin|baad mein|baad mai|phir baat|kuch (?:nahi+n?|naheen|ni|nai|na|nahy)|kch (?:nahi|ni|nai)|koi baat nahi|aur kuch nahi|bas(?: karo| krdo| itna hi)?|bus(?: karo)?|chhor(?:o| do)|chor(?:o| do)|choro|chhoro|rehne do|rehne dein|rehnay do|rehne den|rehnai do|zaroorat nahi|shukriya nahi|allah hafiz|khuda hafiz|اللہ حافظ|ابھی نہیں|بعد میں|پھر بات کریں گے|کچھ نہیں|کچھ اور نہیں|نہیں شکریہ|نہیں، شکریہ|بس|رہنے دیں|چھوڑ دیں|ضرورت نہیں)(?:[!,.؟۔ ]|[👍👌])*$/iu;
+const EXASPERATION=/^(?:aray|arey|arrey|arre|are|uff|ugh|oh (?:come on|man)|come on|ارے|اوہ|اف)[!,.؟۔ ]*$/iu;
+const CONFUSION=/^(?:i (?:am|m) confused|confused|i (?:do not|dont) understand|i didnt get (?:it|that)|i understand nothing|nothing makes sense|kuch (?:bhi )?nah(?:i|in|een) samajh (?:aa raha|araha|aa rahi|aa raha hai|aaya|aya|ayi|aayi|aata)|kuch samajh nahi (?:aa raha|araha|aaya|aya|ayi|aayi)|کچھ سمجھ نہیں آ رہا|کچھ نہیں سمجھ آ رہا|not clear|unclear|what do you mean|what does that mean|this is confusing|samajh nahi (?:aaya|aya|ayi|aayi|araha|aa raha|aa rahi)|samaj nahi (?:aya|ayi|araha)|mujhe samajh nahi aaya|yeh kya matlab|matlab kya|kya matlab|confusing hai|سمجھ نہیں آیا|سمجھ نہیں آئی|کیا مطلب|واضح نہیں)[?!.؟۔ ]*$/i;
 const FRUSTRATION=/^(?:this is (?:bad|wrong|useless|frustrating)|thats wrong|wrong|not helpful|not useful|you (?:arent|are not) answering|you didnt answer|not what i asked|kya yaar|yaar|ghalat|galat|yeh (?:ghalat|galat) hai|samjh nahi rahe|بیکار|غلط|یہ غلط ہے|میرا جواب نہیں ملا)[?!.؟۔ ]*$/i;
+// A vague conversational opener or surprise is not evidence of a specific programme, fee or schedule.
+const VAGUE_SURPRISE=/^(?:really|seriously|is that true|is it true|for real|are you sure|waq(?:ai|ae|aye|aee|ayi|i)|waqai hai|sach(?: (?:me|mein|mai))?|sachi|sach hai|واقعی|سچ|سچ میں|کیا واقعی|کیا یہ سچ ہے)[?!.؟۔، ]*$/iu;
+const VAGUE_OPENER=/^(?:h+i+|hello|hey|good (?:morning|afternoon|evening)|h+m+|um+|uh+|oh+|acha|achha|accha|achaa|what|what\?|kia|kya|hello there|anyone there|you there|ہیلو|اچھا|کیا|جی|ہمم|ہوں)[?!.؟۔، ]*$/iu;
+const vagueTurn=q=>VAGUE_SURPRISE.test(q)||VAGUE_OPENER.test(q);
+const vagueLanguage=q=>/\p{Script=Arabic}/u.test(q)?'ur':/^(?:waq|sach|ach|acch|kia|kya)/i.test(q)?'ro':language(q);
+const welcomeVague=q=>{const lang=vagueLanguage(q);return lang==='ur'?'السلام علیکم! بی این اے میں خوش آمدید۔ بتائیے، میں آپ کی کس طرح مدد کر سکتی ہوں؟':lang==='ro'?'Assalamu Alaikum! BNA mein khush aamdeed. Batayein, main aapki kis tarah madad kar sakti hoon?':'Assalamu Alaikum! Welcome to BNA. How can I help you?';};
+const clarifyVague=(q,history)=>{const lang=vagueLanguage(q)==='en'?(history.slice().reverse().map(vagueLanguage).find(x=>x!=='en')||'en'):vagueLanguage(q);return lang==='ur'?'آپ کس بات کی تصدیق چاہ رہے ہیں؟':lang==='ro'?'Aap kis baat ki tasdeeq chah rahe hain?':'Which part would you like me to clarify?';};
 const MORE_CONTEXT=/^(?:what else|anything else|more|and|aur|aur kya|aur batao|phir|then|next|what next|what should i do next|aur kia|aur bataein|اور|اور کیا|اب کیا)[?!.؟۔ ]*$/i;
 const JOIN_ACTION=/\b(?:how (?:do|can|would) i (?:join|register|enrol|enroll|apply)|how to (?:join|register|enrol|enroll|apply)|join (?:kaise|kesay)|kaise (?:join|register|enrol|enroll|apply)|admission (?:kaise|kesay)|admission (?:ka|ki) tareeqa|registration (?:kaise|kesay))\b|داخلہ کیسے|شامل کیسے/i;
-const socialKind=q=>THANKS.test(q)?'thanks':CLOSURE.test(q)?'social_close':POSITIVE.test(q)?'social_positive':NEUTRAL.test(q)?'social_neutral':CONFUSION.test(q)?'social_confusion':FRUSTRATION.test(q)?'social_frustration':null;
+const socialKind=q=>THANKS.test(q)?'thanks':CLOSURE.test(q)?'social_close':POSITIVE.test(q)?'social_positive':NEUTRAL.test(q)?'social_neutral':CONFUSION.test(q)?'social_confusion':FRUSTRATION.test(q)?'social_frustration':EXASPERATION.test(q)?'social_exasperated':null;
 function contextualSocial(q,history,state,programme,intent){
  const recent=history.filter(x=>!socialKind(x)); const prior=recent.at(-1)||'';
  const currentLang=language(q);const lang=currentLang==='en'&&q.split(/\s+/).length<=3&&language(prior)!=='en'?language(prior):currentLang;
@@ -240,7 +253,14 @@ function contextualSocial(q,history,state,programme,intent){
  const label=['aptitude','sat','consultation'].includes(state.topic)&&['ecat','mdcat','sat'].includes(programme)?programme.toUpperCase():state.topic==='sprint'?'Final Sprint':state.topic==='blueprint'?'Blueprints':state.topic==='school'?'school tuition':state.topic==='portal'?'student portal':state.topic==='papers'?'past papers':null;
  const labelRo=label==='school tuition'?'school tuition':label==='student portal'?'student portal':label==='past papers'?'past papers':label;
  if(intent==='thanks')return say('You’re welcome!','Khushi hui!','خوش رہیں!');
- if(intent==='social_close')return say('Of course. Take your time; I’m here whenever you need me.','Bilkul, araam se sochiye. Jab zaroorat ho, yahin hoon.','ضرور، اطمینان سے سوچیں۔ جب ضرورت ہو پوچھ لیجیے۔');
+ if(intent==='social_close'){
+   const lastSubstantive=history.findLastIndex(x=>!socialKind(x));
+   const repeated=history.slice(lastSubstantive+1).some(x=>CLOSURE.test(x)||EXASPERATION.test(x));
+   const closeLang=currentLang==='ur'?'ur':/\b(?:kuch|kch|nahi|nahin|nai|bas|bus|choro|chhoro|chor|chhor|rehne|rehnay|rehnai|baad|phir|zaroorat|allah hafiz|khuda hafiz|theek|thik|acha|achha)\b/i.test(q)?'ro':lang;
+   if(repeated)return closeLang==='ur'?'ٹھیک ہے۔':'Okay.';
+   return closeLang==='ur'?'ٹھیک ہے! جب بھی آپ کو بی این اے سے متعلق کسی مدد کی ضرورت ہو، میں دستیاب ہوں۔':closeLang==='ro'?'Theek hai! Jab bhi aapko BNA se related kisi madad ki zaroorat ho, main available hoon.':'Okay! I’m here whenever you need any help with BNA.';
+ }
+ if(intent==='social_exasperated')return say('Sorry.','Sorry.','معذرت۔');
  if(intent==='social_neutral')return say('Got it.','Theek hai.','ٹھیک ہے۔');
  if(intent==='social_positive'){
    const recentSocial=history.slice(-1).some(socialKind);
@@ -254,6 +274,12 @@ function contextualSocial(q,history,state,programme,intent){
    return intro+' '+next;
  }
  return intro+' '+say('What would you like me to clarify?','Konsi baat clear karun?','کون سی بات واضح کروں؟');
+}
+// Respect an explicitly rejected programme only when a concrete replacement topic follows.
+function focusCorrectedTopic(q){
+ const rejected=/^(?:(?:no|nahi|nahin)[, .-]+)?(?:(?:not|i dont mean|i do not mean)\s+(?:ecat|mdcat|sat|final sprint)|(?:ecat|mdcat|sat|final sprint)\s+(?:nahi|nahin|not))[,;:. -]+(?:i mean\s+|mera matlab\s+)?(.+)$/i;
+ const m=q.match(rejected);if(!m)return q;
+ const rest=m[1];return (gradeOf(rest)||subjectOf(rest)||HAS_ECAT.test(rest)||HAS_SAT.test(rest)||HAS_SPRINT.test(rest)||HAS_BLUEPRINT.test(rest)||IS_SCHOOL.test(rest))?rest:q;
 }
 function contextualize(q, base, state) {
  const explicitTopic=HAS_SPRINT.test(q)?'sprint':HAS_ECAT.test(q)?'aptitude':HAS_SAT.test(q)?'sat':HAS_BLUEPRINT.test(q)?'blueprint':HAS_PAPERS.test(q)?'papers':IS_SCHOOL.test(q)&&IS_PRICING.test(q)?'school':null;
@@ -309,10 +335,10 @@ function contextualize(q, base, state) {
 }
 async function getCanonicalPublicBnaReply({messages,queryDb,now=new Date()}) {
  const recent=Array.isArray(messages)?messages.filter(m=>m.role==='user'&&typeof m.content==='string').slice(-16):[];
- const q=simple(recent.at(-1)?.content);
+ const q=focusCorrectedTopic(simple(recent.at(-1)?.content));
  let state={intent:null,topic:null,grade:null,subject:null};
  for(const previous of recent.slice(0,-1)){
-   const text=simple(previous.content);
+   const text=focusCorrectedTopic(simple(previous.content));
    const item=contextualize(text,classify(text),state);
    if(item.topic&&TOPIC[item.intent])state={...item,programme:['aptitude','sat','consultation','sprint','schedule','help','portal','admission'].includes(item.topic)?programmeOf([],text)||state.programme:null};
    else if(item.intent==='private'||item.intent==='academic_request')state={intent:null,topic:null,grade:null,subject:null};
@@ -320,10 +346,32 @@ async function getCanonicalPublicBnaReply({messages,queryDb,now=new Date()}) {
  }
  const current=contextualize(q,classify(q),state);
  let {intent}=current;
- const history=recent.slice(0,-1).map(m=>simple(m.content));
- const selectedProgramme=programmeOf(history,q);
+ const history=recent.slice(0,-1).map(m=>focusCorrectedTopic(simple(m.content)));
+ // First ambiguous completion is local and cannot allow a model to invent context. Subsequent vague turns use the most recent real topic, if any.
+ const lastSubstantiveIndex=history.findLastIndex(x=>!socialKind(x)&&!vagueTurn(x));
+ const lastClosed=history.slice(lastSubstantiveIndex+1).some(x=>CLOSURE.test(x)||EXASPERATION.test(x));
+ if(vagueTurn(q)&&!['private','academic_request','payments','social_close','social_exasperated'].includes(intent)){
+   if(!history.length)return reply(welcomeVague(q),'social_welcome');
+   if(!state.topic||lastClosed)return reply(clarifyVague(q,history),'context_clarify');
+ }
+const selectedProgramme=programmeOf(history,q);
  const scopedAptitude=['ecat','mdcat','sat'].includes(selectedProgramme)&&(['aptitude','sat','consultation'].includes(state.topic)||['schedule','help','portal','admission'].includes(state.topic)&&['ecat','mdcat','sat'].includes(state.programme));
- if(intent!=='private'&&intent!=='academic_request'&&intent!=='payments'&&scopedAptitude&&SHORT_VALUE_REACTION.test(q))intent='consult_value_low';
+ const feeClaim=['ecat_mdcat','sat_fee','regular_fees','sprint_fee','blueprint_prices','consult_value_low'].includes(state.intent);
+ if(!['private','academic_request','payments'].includes(intent)&&scopedAptitude&&!socialKind(q)&&SHORT_VALUE_REACTION.test(q)&&(!VAGUE_SURPRISE.test(q)||feeClaim))intent='consult_value_low';
+ if(state.topic&&!lastClosed&&/^(?:h+m+|um+|uh+|oh+)[!.،۔ ]*$/i.test(q))return reply(vagueLanguage(q)==='ur'?'ٹھیک ہے۔':'Okay.','social_neutral');
+ if((VAGUE_SURPRISE.test(q)||/^(?:ach+a|acch+a|اچھا)[?؟]$/iu.test(q))&&state.topic&&!lastClosed&&!['private','academic_request','payments','consult_value_low'].includes(intent)){
+   // Replay the actual preceding substantive question through the verified local facts; never trust assistant-supplied claims or invent a topic.
+   const priorIndex=history.findLastIndex(x=>!socialKind(x)&&!vagueTurn(x));
+   if(priorIndex<0||['private','academic_request','payments','unknown','greet'].includes(classify(history[priorIndex]))&&['unknown','greet'].includes(state.intent))return reply(clarifyVague(q,history),'context_clarify');
+   const preceding=await getCanonicalPublicBnaReply({messages:recent.slice(0,priorIndex+1),queryDb,now});
+   if(!preceding?.reply||['unknown','greet','private','academic_request','payments','context_next','context_clarify','context_open','clarify','school_unknown_detail'].includes(preceding.intent))return reply(clarifyVague(q,history),'context_clarify');
+   const lang=vagueLanguage(q)==='en'?(history.slice().reverse().map(vagueLanguage).find(x=>x!=='en')||'en'):vagueLanguage(q);
+   let verified=preceding.reply.split(/\n\n/)[0].trim();
+   if(preceding.intent==='regular_fees'&&state.grade){const grade=state.grade[0],price=grade<=10?'3,000':'4,000';verified=lang==='ur'?`گریڈ ${grade} کی باقاعدہ ٹیوشن فیس ${price} روپے فی مضمون ماہانہ ہے۔`:lang==='ro'?`Grade ${grade} ki regular tuition fee Rs. ${price} per subject per month hai.`:`Grade ${grade} regular tuition is PKR ${price} per subject per month.`;}
+   if(preceding.intent==='consult_aptitude_contents')verified=getAdmissionConsultation({q,history:history.slice(0,priorIndex+1),grade:state.grade,subject:state.subject,intent:preceding.intent,nowDate:dateInKarachi(now)}).split(/\n\n/)[0];
+   // Do not assert certainty over unconfirmed details, conditional outcomes, or a request to clarify. Repeat their verified qualification instead.
+   return reply((/[?؟]$/.test(verified)||(preceding.intent==='school_outcome'||preceding.intent==='school_parent_concern'||preceding.intent==='schedule')?'':lang==='ur'?'جی، ':lang==='ro'?'Ji, ':'Yes, ')+verified,'context_confirm');
+ }
  if((intent==='admission'||JOIN_ACTION.test(q))&&scopedAptitude&&!['private','academic_request','payments'].includes(intent))intent='consult_aptitude_register';
  if(MORE_CONTEXT.test(q)&&state.topic&&!['private','academic_request','payments'].includes(intent))intent='context_next';
  const mentionedEntrance=entranceProgrammes(q);
@@ -422,6 +470,7 @@ function urduFallback(canonical, q) {
 export async function getPublicBnaReply(opts) {
  const result=await getCanonicalPublicBnaReply(opts);
  const q=simple(opts.messages?.filter(m=>m.role==='user').at(-1)?.content);
+ if(result.intent==='social_welcome')return result;
  const localized=prefersUrdu(q)&&!result.verifiedAptitude&&!result.verifiedSchool&&!result.verifiedSchedule&&!result.intent.startsWith('school_')&&!result.intent.startsWith('social_')&&result.intent!=='thanks'&&!result.intent.startsWith('context_')?urduFallback(result,q):result;
  return {...localized,reply:directAnswer(localized.reply,q,opts.messages)};
 }
@@ -479,7 +528,7 @@ export async function getPublicAiReply({messages,queryDb,now=new Date(),generate
  const canonical=await getPublicBnaReply({messages,queryDb,now});
  const q=simple(messages?.filter(m=>m.role==='user').at(-1)?.content);
  // Keep privacy, academic refusals, and self-introduced names/recall fully local.
- if(canonical.verifiedAptitude||canonical.verifiedSchool||canonical.verifiedSchedule||canonical.intent.startsWith('school_')||isConsultIntent(canonical.intent)||EXPLICIT_SALAAM.test(q)||['private','academic_request','recall','sprint_expired','payments','thanks','context_clarify','context_next','schedule'].includes(canonical.intent)||canonical.intent.startsWith('social_')||/^(?:my name is|mera naam|میرا نام)\s/i.test(q))return {...canonical,provider:'verified-local'};
+ if(canonical.verifiedAptitude||canonical.verifiedSchool||canonical.verifiedSchedule||canonical.intent.startsWith('school_')||isConsultIntent(canonical.intent)||EXPLICIT_SALAAM.test(q)||['private','academic_request','recall','sprint_expired','payments','thanks','context_clarify','context_next','context_confirm','schedule'].includes(canonical.intent)||canonical.intent.startsWith('social_')||/^(?:my name is|mera naam|میرا نام)\s/i.test(q))return {...canonical,provider:'verified-local'};
  if(typeof generate!=='function')return {...canonical,provider:'faq-fallback'};
  const facts={current:canonical.reply,...FAQ};
  // Keep campaign-only claims out of entry-test and non-campaign context.
