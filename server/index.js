@@ -31,7 +31,7 @@ import {
   saveFileToDbStore,
   verifyMagicBytes,
 } from './fileStore.js';
-import { getPublicAiReply, mustUsePublicMode } from './bnaPublicFaq.js';
+import { getPublicAiReply, mustUsePublicMode, adultStaffGroqEligible } from './bnaPublicFaq.js';
 import { registerAcademicPrivate } from './academicPrivate.js';
 import { registerAcademicTutor } from './academicTutor.js';
 import { registerLearningPlanFeature } from './academicLearningPlan.js';
@@ -3400,12 +3400,16 @@ async function handleBnaAiRequest(req, res) {
   // Strictly verify identity via Bearer token; never trust client-supplied role/ID!
   const verifiedUser = await resolveSessionFromHeader(req);
   const pathname = String(req.body?.pathname || '/').slice(0, 120);
-  if (mustUsePublicMode(verifiedUser, pathname)) {
+  if (verifiedUser?.role === 'student' && !mustUsePublicMode(verifiedUser, pathname)) {
+    res.set('Cache-Control', 'private, no-store');
+    return res.json({reply:'Open the BNA AI Mentor in your student portal for secure learning support.', identityMode:'student-protected'});
+  }
+  if (mustUsePublicMode(verifiedUser, pathname) || !adultStaffGroqEligible(verifiedUser,process.env.BNA_GROQ_VERIFIED_ADULT_STAFF_IDS)) {
     // The public model receives only approved facts and a bounded, redacted
     // visitor conversation; no private system prompt, identity or corpus.
     res.set('Cache-Control', 'no-store');
     const publicReply = await getPublicAiReply({ messages: cleanMessages, queryDb,
-      generate: GROQ_API_KEY ? generatePublicBnaText : undefined });
+      generate: undefined });
     return res.json(publicReply);
   }
   if (verifiedUser?.role === 'student') {
@@ -3468,10 +3472,11 @@ registerAcademicPrivate(app, {
   queryDb, withTransaction:academicTransaction, hasDb: () => Boolean(dbPool),
   enabled: () => process.env.BNA_ACADEMIC_STUDENT_ENABLED === 'true',
   reviewEnabled: () => process.env.BNA_ACADEMIC_REVIEW_ENABLED === 'true',
+  onPracticeReveal: async ({attemptHash,userId,classCode})=>{if(process.env.BNA_STUDENT_TUTOR_ENABLED==='true')await queryDb('INSERT INTO academic_tutor_practice_locks(attempt_hash,user_id,class_code,conversation_id,revealed_at) VALUES(?,?,?,\'00000000-0000-0000-0000-000000000000\',NOW()) ON DUPLICATE KEY UPDATE revealed_at=COALESCE(revealed_at,NOW())',[attemptHash,userId,classCode]);},
 });
 // Independent Luna student tutor; requires verified consent and explicit safety readiness. No fallback to public AI.
 const lunaTutor = createLunaTutorProvider({apiKey:process.env.BNA_STUDENT_OPENAI_API_KEY});
-registerAcademicTutor(app,{queryDb,withTransaction:academicTransaction,hasDb:()=>Boolean(dbPool),enabled:()=>process.env.BNA_STUDENT_TUTOR_ENABLED==='true',safetyReady:()=>process.env.BNA_STUDENT_TUTOR_SAFETY_READY==='true',practiceEnabled:()=>process.env.BNA_ACADEMIC_STUDENT_ENABLED==='true',getProvider:()=>lunaTutor,dailyLimit:process.env.BNA_STUDENT_TUTOR_DAILY_LIMIT===undefined?10:Number(process.env.BNA_STUDENT_TUTOR_DAILY_LIMIT),monthlyBudget:process.env.BNA_STUDENT_TUTOR_MONTHLY_MICRO_USD===undefined?5000000:Number(process.env.BNA_STUDENT_TUTOR_MONTHLY_MICRO_USD)});
+registerAcademicTutor(app,{queryDb,withTransaction:academicTransaction,hasDb:()=>Boolean(dbPool),enabled:()=>process.env.BNA_STUDENT_TUTOR_ENABLED==='true',safetyReady:()=>process.env.BNA_STUDENT_TUTOR_SAFETY_READY==='true',minorPrivacyReady:()=>process.env.BNA_STUDENT_TUTOR_MINOR_ZDR_VERIFIED==='true',practiceEnabled:()=>process.env.BNA_ACADEMIC_STUDENT_ENABLED==='true',getProvider:()=>lunaTutor,dailyLimit:process.env.BNA_STUDENT_TUTOR_DAILY_LIMIT===undefined?10:Number(process.env.BNA_STUDENT_TUTOR_DAILY_LIMIT),monthlyBudget:process.env.BNA_STUDENT_TUTOR_MONTHLY_MICRO_USD===undefined?5000000:Number(process.env.BNA_STUDENT_TUTOR_MONTHLY_MICRO_USD)});
 registerLearningPlanFeature(app,{queryDb,withTransaction:academicTransaction,enabled:()=>Boolean(dbPool)&&process.env.BNA_LEARNING_PLAN_ENABLED==='true'});
 app.post('/api/public-assistant/message', (req, res) => {
   req.body = { messages: req.body?.messages, pathname: '/' };

@@ -90,7 +90,7 @@ async function classes(q,user,role) {
  return rows.map(r=>({...canonicalScope(r),classCode:r.class_code})).filter(r=>r.grade&&r.subject);
 }
 const allowed=(list,code,item)=>list.some(c=>c.classCode===code&&c.grade===Number(item.grade)&&c.subject===item.subject);
-export function registerAcademicPrivate(app,{queryDb,hasDb,enabled=()=>false,reviewEnabled=()=>false,withTransaction,bulkTestManifest}) {
+export function registerAcademicPrivate(app,{queryDb,hasDb,enabled=()=>false,reviewEnabled=()=>false,withTransaction,bulkTestManifest,onPracticeReveal}) {
  // Separate rate limiting by authenticated identity; no user messages or answers in logs.
  const rates=new Map();
  const guard=(role,handler,review=false)=>async(req,res)=>{
@@ -202,6 +202,7 @@ export function registerAcademicPrivate(app,{queryDb,hasDb,enabled=()=>false,rev
   const currentScope=await classes(queryDb,current,'student'), currentItem=await readItem(item.itemId);
   if(!currentItem||currentItem.version!==item.version||!allowed(currentScope,attempt.class_code,currentItem))return deny(res);
   const verified=normalizeItem(currentItem);
+  if(onPracticeReveal)await onPracticeReveal({attemptHash:attemptHash(req,token),userId:user.id,classCode:attempt.class_code});
   return res.json(verified.kind==='mcq'?{kind:'mcq',correct:answer===verified.answer.correctIndex,correctIndex:verified.answer.correctIndex,explanation:verified.answer.explanation,...(verified.answer.steps?{steps:verified.answer.steps}:{}),modelCalls:0}:{kind:verified.kind,solution:verified.answer.solution,...(verified.answer.steps?{steps:verified.answer.steps}:{}),marked:false,modelCalls:0});
  }));
  const serveAsset=(teacher=false)=>async(req,res,_user,scope)=>{

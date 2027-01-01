@@ -48,3 +48,11 @@ CREATE TABLE IF NOT EXISTS academic_tutor_safety_events (
  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
  KEY owner_time(user_id,created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- Durable user/class/attempt binding, not cascading with conversation deletion/reset.
+CREATE TABLE IF NOT EXISTS academic_tutor_practice_locks (
+ attempt_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+ user_id BIGINT UNSIGNED NOT NULL, class_code VARCHAR(128) NOT NULL,
+ conversation_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, revealed_at DATETIME NULL,
+ KEY owner_active(user_id,revealed_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

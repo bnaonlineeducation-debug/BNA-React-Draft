@@ -207,6 +207,9 @@ export function mustUsePublicMode(verifiedUser,pathname) {
  const pathRole=role==='editor'?'editorial':role;
  return !(p==='/account/'+pathRole||p.startsWith('/account/'+pathRole+'/'));
 }
+// Anonymous visitors and every student are ineligible. Explicit server-side adult staff allowlist only.
+// Configuration must identify independently verified adult staff; never infer age from account role.
+export function adultStaffGroqEligible(user,verifiedIds){return ['teacher','editor','admin'].includes(user?.role)&&typeof verifiedIds==='string'&&verifiedIds.split(',').map(x=>x.trim()).filter(x=>/^[A-Za-z0-9_-]{1,128}$/.test(x)).includes(String(user?.accountId||''));}
 // The public session is stateless on the server. Rebuild its safe BNA topic and
 // product slots from the visitor's prior turns, never from claimed roles or
 // assistant messages supplied by the client.
