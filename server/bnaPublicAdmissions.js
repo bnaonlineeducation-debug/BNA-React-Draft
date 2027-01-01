@@ -37,7 +37,7 @@ const OTHER_BOARD=/\b(?:sindh|federal|punjab|cambridge|o[ -]?level|a[ -]?level|m
 const AKUEB=/\baku[ -]?eb\b|اے کے یو[- ]?ای بی/i;
 const APTITUDE=/\b(?:ecat|mdcat|sat)\b|ای کیٹ|ایم ڈی کیٹ|ایس اے ٹی/i;
 const SPRINT=/final\s*sprint|فائنل سپرنٹ|فائنل اسپرنٹ/i;
-const roman=/\b(?:kia|kya|hai|hain|kaise|kesay|krna|karna|chahiye|chahye|mujhe|mujhai|kitna|kitni|kitne|kitnay|batao|batain|kro|karo|daina|dijiye|wal[aeiy]|chaiye|kyun|kyu|kion|khas|khaas|kaisi|kaisa|kese|krega|karega|kregi|karegi|aur|betay|baita|beta|beti|apne|apnai|apni|parishan|pareshan|mushkil|madad|achay|achhe|behtar|lai|laay|aayega|aega|hun|hoon|bharosa|yaqeen|meheng[aeiy]|sast[aeiy]|itna|itni|itne|itnay|waq(?:ai|ae|aye|aee|ayi|i)|sirf|sach|bas|achha|acha|theek|thik|samajh|samaj|shamil|ismai|ismein|shukriya|khush|ziada|zyada|bohat|waqt|sakta|sakti|lun)\b/i;
+const roman=/\b(?:kia|kya|hai|hain|kaise|kesay|krna|karna|chahiye|chahye|mujhe|mujhai|kitna|kitni|kitne|kitnay|batao|batain|bata (?:dein|den|dijiye)|bata dein|bata den|batai?n|nahi|nahin|kro|karo|daina|dijiye|wal[aeiy]|chaiye|kyun|kyu|kion|khas|khaas|kaisi|kaisa|kese|krega|karega|kregi|karegi|aur|betay|baita|beta|beti|apne|apnai|apni|parishan|pareshan|mushkil|madad|achay|achhe|behtar|lai|laay|aayega|aega|hun|hoon|bharosa|yaqeen|meheng[aeiy]|sast[aeiy]|itna|itni|itne|itnay|waq(?:ai|ae|aye|aee|ayi|i)|sirf|sach|bas|achha|acha|theek|thik|samajh|samaj|shamil|ismai|ismein|shukriya|khush|ziada|zyada|bohat|waqt|sakta|sakti|lun)\b/i;
 const urdu=/\p{Script=Arabic}|\p{Script=Devanagari}/u;
 export const language=q=>urdu.test(q)||/\b(?:in urdu|urdu mein|urdu mai)\b/i.test(q)?'ur':roman.test(q)?'ro':'en';
 const i18n=(language, en, ro, ur)=>language==='ur'?ur:language==='ro'?ro:en;
