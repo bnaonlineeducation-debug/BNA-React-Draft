@@ -470,7 +470,7 @@ export default function BnaNexusLauncher({
       <span className="bna-nexus-divider" aria-hidden="true" />
       <span className="bna-nexus-copy">
         <span className="bna-nexus-title">BNA AI</span>
-        <span className="bna-nexus-subtitle">{subtitle}</span>
+        <span className="bna-nexus-subtitle" title={subtitle}>{subtitle}</span>
       </span>
     </button>
   );

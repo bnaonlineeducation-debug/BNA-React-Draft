@@ -2,7 +2,8 @@ import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import BnaFormattedMessage from './BnaFormattedMessage';
 import BnaNexusLauncher, { NexusAvatar } from './BnaNexusMascot';
-import { getActiveSession } from '../utils/authSession';
+import { AUTH_EVENT, getActiveSession } from '../utils/authSession';
+import { getAiWidgetScope, hasCurrentAiSession } from '../utils/bnaAiIdentity';
 import { getSiteSettingsSync, SETTINGS_EVENT } from '../utils/bnaApi';
 import {
   getPageMeta,
@@ -17,17 +18,36 @@ import {
   createMessageId,
 } from '../utils/bnaAiClient';
 
+// This wrapper keeps the same public widget session across public routes but
+// resets private UI immediately if the signed-in identity changes.
 export default function BnaAiWidget({ pathname = '/' }) {
-  const currentPage = getPageMeta(pathname);
   const publicMode = isPublicAiPage(pathname);
+  const [authSession, setAuthSession] = useState(() => getActiveSession());
+  useEffect(() => {
+    const syncSession = () => setAuthSession(getActiveSession());
+    window.addEventListener(AUTH_EVENT, syncSession);
+    window.addEventListener('storage', syncSession);
+    window.addEventListener(SETTINGS_EVENT, syncSession);
+    syncSession();
+    return () => {
+      window.removeEventListener(AUTH_EVENT, syncSession);
+      window.removeEventListener('storage', syncSession);
+      window.removeEventListener(SETTINGS_EVENT, syncSession);
+    };
+  }, []);
+  const activeAuth = !publicMode && hasCurrentAiSession(authSession) ? authSession : null;
+  return <BnaAiWidgetBody key={getAiWidgetScope(publicMode, activeAuth)}
+    pathname={pathname} publicMode={publicMode} authSession={activeAuth} />;
+}
+
+function BnaAiWidgetBody({ pathname, publicMode, authSession }) {
+  const currentPage = getPageMeta(pathname);
   const [aiEnabled, setAiEnabled] = useState(
     () => getSiteSettingsSync().siteSettings?.ai_assistant_enabled !== false
   );
-  const [authSession, setAuthSession] = useState(() => getActiveSession());
-
   const [isOpen, setIsOpen] = useState(false);
-  const [sessions, setSessions] = useState(() => loadChatSessions(currentPage.name, publicMode));
-  const [activeId, setActiveId] = useState(() => loadChatSessions(currentPage.name, publicMode)[0].id);
+  const [sessions, setSessions] = useState(() => loadChatSessions(currentPage.name, publicMode, authSession));
+  const [activeId, setActiveId] = useState(() => sessions[0].id);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
 
@@ -37,14 +57,13 @@ export default function BnaAiWidget({ pathname = '/' }) {
   const panelId = 'bna-ai-quick-panel';
 
   const activeSession =
-    sessions.find((s) => s.id === activeId) || sessions[0] || createNewSession(currentPage.name, publicMode);
+    sessions.find((s) => s.id === activeId) || sessions[0] || createNewSession(currentPage.name, publicMode, authSession);
   const identity = formatSessionIdentity(publicMode ? null : authSession);
   const quickPrompts = getRoleQuickPrompts(publicMode ? null : authSession);
 
   useEffect(() => {
     const syncSettings = () => {
       setAiEnabled(getSiteSettingsSync().siteSettings?.ai_assistant_enabled !== false);
-      setAuthSession(getActiveSession());
     };
     window.addEventListener(SETTINGS_EVENT, syncSettings);
     window.addEventListener('storage', syncSettings);
@@ -55,8 +74,8 @@ export default function BnaAiWidget({ pathname = '/' }) {
   }, []);
 
   useEffect(() => {
-    saveChatSessions(sessions, publicMode);
-  }, [sessions, publicMode]);
+    saveChatSessions(sessions, publicMode, authSession);
+  }, [sessions, publicMode, authSession]);
 
   function handleMessageScroll() {
     const thread = messagesRef.current;
@@ -86,7 +105,7 @@ export default function BnaAiWidget({ pathname = '/' }) {
   if (!aiEnabled) return null;
 
   function handleDeleteChat() {
-    const fresh = createNewSession(currentPage.name, publicMode);
+    const fresh = createNewSession(currentPage.name, publicMode, authSession);
     const remaining = sessions.filter((s) => s.id !== activeSession.id);
     const nextSessions = remaining.length > 0 ? remaining : [fresh];
     setSessions(nextSessions);
@@ -207,7 +226,7 @@ export default function BnaAiWidget({ pathname = '/' }) {
           </header>
 
           <div className="bna-ai-cta-strip">
-            <span>
+            <span className="bna-ai-active-identity" title={identity.role === 'guest' ? undefined : identity.label}>
               {identity.role === 'guest'
                 ? 'Admissions & programme guidance'
                 : `Active: ${identity.label}`}
@@ -290,7 +309,7 @@ export default function BnaAiWidget({ pathname = '/' }) {
       <BnaNexusLauncher
         isOpen={isOpen}
         controlsId={panelId}
-        subtitle={identity.role === 'guest' ? 'Ask BNA' : identity.shortBadge}
+        subtitle={identity.launcherSubtitle}
         onClick={() => { if (!isOpen) followLatestRef.current = true; setIsOpen((prev) => !prev); }}
       />
     </div>
