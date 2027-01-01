@@ -21,7 +21,9 @@ function familiarStudentName(session) {
   if (preferred) return preferred.split(' ')[0];
   const full = validStudentName(session.fullName, session) || validStudentName(session.name, session);
   if (!full) return '';
-  const tokens = full.split(' ');
+  // Some profile names use attached initials, e.g. M.Zayan or S.M.Haris.
+  const spaced = full.replace(/^(?:(?:[\p{L}]|mohd|muhd|md)\.)+(?=\p{L})/iu, (prefix) => prefix.replace(/\./g, '. '));
+  const tokens = spaced.split(' ');
   const firstMeaningful = tokens.findIndex((token) => !(leadingPrefix.test(token) || initial.test(token)));
   return firstMeaningful > 0 ? tokens[firstMeaningful] : tokens[0];
 }
