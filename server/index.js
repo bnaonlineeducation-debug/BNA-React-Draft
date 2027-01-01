@@ -32,6 +32,7 @@ import {
   verifyMagicBytes,
 } from './fileStore.js';
 import { getPublicAiReply, mustUsePublicMode } from './bnaPublicFaq.js';
+import { registerAcademicPrivate } from './academicPrivate.js';
 import { createEnrollmentSubmissionHandler } from './enrollmentRoute.js';
 import {
   CLASS_META,
@@ -3389,6 +3390,10 @@ async function handleBnaAiRequest(req, res) {
       generate: GROQ_API_KEY ? generatePublicBnaText : undefined });
     return res.json(publicReply);
   }
+  if (verifiedUser?.role === 'student') {
+    res.set('Cache-Control', 'private, no-store');
+    return res.json({reply:'Open BNA AI Practice in your student portal for teacher-reviewed learning content. Availability depends on your active class and teacher approval.', identityMode:'student-protected'});
+  }
   if (!GROQ_API_KEY) {
     return res.status(503).json({ error: 'AI provider is not configured.', setupRequired: true });
   }
@@ -3440,6 +3445,16 @@ async function handleBnaAiRequest(req, res) {
   }
 }
 
+// Academic routes use active DB-backed identity and are separately disabled by default.
+registerAcademicPrivate(app, {
+  queryDb, hasDb: () => Boolean(dbPool),
+  enabled: () => process.env.BNA_ACADEMIC_STUDENT_ENABLED === 'true',
+  reviewEnabled: () => process.env.BNA_ACADEMIC_REVIEW_ENABLED === 'true',
+});
+app.post('/api/public-assistant/message', (req, res) => {
+  req.body = { messages: req.body?.messages, pathname: '/' };
+  return handleBnaAiRequest(req, res);
+});
 app.post('/api/bna-ai', handleBnaAiRequest);
 app.post('/api/ai/chat', handleBnaAiRequest);
 

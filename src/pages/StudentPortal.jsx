@@ -16,6 +16,7 @@ import {
   TrendLineChart,
 } from '../BNAComponents/PortalCharts';
 import QuizCameraRecorder from '../BNAComponents/QuizCameraRecorder';
+import AcademicPractice from '../BNAComponents/AcademicPractice';
 import studentStudioBanner from '../assets/images/student_studio_banner_1798445443955.jpg';
 import reportVisualImg from '../assets/images/academy_report_visual_1798445444850.jpg';
 import '../styles/Portals.css';
@@ -77,6 +78,16 @@ function getMaterialIconClass(doc) {
 export default function StudentPortal() {
   const navigate = useNavigate();
   const [session] = useState(() => getActiveSession());
+  const [academicEnabled, setAcademicEnabled] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    if (session?.token) fetch('/api/student-practice/scope', {
+      headers: { Authorization: 'Bearer ' + session.token }, cache: 'no-store',
+    }).then(r => r.ok ? r.json() : null).then(d => {
+      if (alive) setAcademicEnabled(Boolean(d?.classes?.length));
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [session?.token]);
 
   const [dashboard, setDashboard] = useState({
     classes: [],
@@ -820,6 +831,7 @@ export default function StudentPortal() {
       items: [
         { id: 'quizzes', label: 'Quizzes & Results', icon: 'fa-stopwatch', count: scopedQuizzes.length },
         { id: 'attendance', label: 'Attendance', icon: 'fa-calendar-check', count: `${stats.attPct}%` },
+        ...(academicEnabled ? [{ id: 'academic', label: 'BNA AI Practice', icon: 'fa-brain' }] : []),
         { id: 'materials', label: 'Study Materials', icon: 'fa-book-open', count: scopedMaterials.length },
       ],
     },
@@ -1079,6 +1091,7 @@ export default function StudentPortal() {
             { id: 'assignments', label: 'Assignments', count: scopedAssignments.length },
             { id: 'quizzes', label: 'Quizzes & Results', count: scopedQuizzes.length },
             { id: 'attendance', label: 'Attendance', count: `${stats.attPct}%` },
+            ...(academicEnabled ? [{ id: 'academic', label: 'BNA AI Practice' }] : []),
             { id: 'materials', label: 'Study Materials', count: scopedMaterials.length },
           ].map((tab) => (
             <button
@@ -1092,6 +1105,8 @@ export default function StudentPortal() {
             </button>
           ))}
         </nav>
+
+        {activeTab === 'academic' && academicEnabled && <AcademicPractice session={session} />}
 
         {/* 1. OVERVIEW */}
         {activeTab === 'overview' && (
