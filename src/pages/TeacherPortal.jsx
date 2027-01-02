@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { clearActiveSession, getActiveSession } from '../utils/authSession';
 import {
   createTeacherQuiz,
-  deleteTeacherQuiz,
   fetchTeacherWorkspace,
   fileToDataUrl,
   postTeacherAssignment,
@@ -26,6 +25,7 @@ import facultyStudioBanner from '../assets/images/faculty_studio_banner_17984454
 import reportVisualImg from '../assets/images/academy_report_visual_1798445444850.jpg';
 import '../styles/Portals.css';
 import AcademicReview from '../BNAComponents/AcademicReview';
+import TeacherContentArchive from '../BNAComponents/TeacherContentArchive';
 
 function formatDayName(dateStr) {
   const d = new Date(`${String(dateStr).slice(0, 10)}T00:00:00`);
@@ -91,6 +91,9 @@ export default function TeacherPortal() {
   const [selectedClassCode, setSelectedClassCode] = useState('');
   const [activeTab, setActiveTab] = useState('stream'); // 'stream' | 'alerts' | 'assignments' | 'materials' | 'quizzes' | 'attendance' | 'history'
   const [toast, setToast] = useState('');
+  const [archiveKind,setArchiveKind]=useState('all');
+  const [archiveEnabled,setArchiveEnabled]=useState(false);
+  function openArchive(kind='all'){setArchiveKind(kind);setActiveTab('content-archive');}
   const [recordingPreview, setRecordingPreview] = useState(null); // { att, url }
 
   // GCR Assignments State
@@ -143,6 +146,7 @@ export default function TeacherPortal() {
   async function refreshWorkspace() {
     if (!session) return;
     const data = await fetchTeacherWorkspace(session.accountId);
+    setArchiveEnabled(data.archiveEnabled===true);
     setWorkspace({
       classes: data.classes || [],
       roster: data.roster || [],
@@ -167,6 +171,7 @@ export default function TeacherPortal() {
     let cancelled = false;
     fetchTeacherWorkspace(session.accountId).then((data) => {
       if (cancelled) return;
+      setArchiveEnabled(data.archiveEnabled===true);
       setWorkspace({
         classes: data.classes || [],
         roster: data.roster || [],
@@ -203,7 +208,7 @@ export default function TeacherPortal() {
   );
 
   const classMaterials = useMemo(
-    () => workspace.materials.filter((m) => m.class_code === activeClass?.class_code),
+    () => workspace.materials.filter((m) => m.class_code === activeClass?.class_code&&!m.archived),
     [workspace.materials, activeClass]
   );
 
@@ -540,7 +545,7 @@ export default function TeacherPortal() {
         date: m.created_at || '',
         icon: 'fa-book',
       })),
-      ...classAssignments.map((a) => ({
+      ...classAssignments.filter(a=>!a.archived).map((a) => ({
         key: `a-${a.id}`,
         type: 'assignment',
         title: a.title,
@@ -548,7 +553,7 @@ export default function TeacherPortal() {
         date: a.created_at || a.due_date || '',
         icon: 'fa-clipboard-list',
       })),
-      ...classQuizzes.map((q) => ({
+      ...classQuizzes.filter(q=>!q.archived).map((q) => ({
         key: `q-${q.id}`,
         type: 'quiz',
         title: q.title,
@@ -685,7 +690,7 @@ export default function TeacherPortal() {
     const key = `${assignment.id}:${studentId}`;
     const draft = inlineGrades[key] || {};
     if (draft.marks === '' || draft.marks === undefined) return;
-    await returnAssignmentMarks(assignment.id, {
+    try{await returnAssignmentMarks(assignment.id, {
       studentAccountId: studentId,
       obtainedMarks: Number(draft.marks),
       feedback: draft.feedback || '',
@@ -693,6 +698,7 @@ export default function TeacherPortal() {
     setInlineGrades((prev) => ({ ...prev, [key]: { marks: '', feedback: '' } }));
     await refreshWorkspace();
     showToast(`Returned marks for ${studentId}.`);
+    }catch(e){showToast(e.message||'Marks were not saved.');}
   }
 
   async function handleCreateQuiz(e) {
@@ -723,18 +729,10 @@ export default function TeacherPortal() {
   }
 
   async function handleToggleQuiz(quiz) {
-    await toggleQuizStatus(quiz.id, !quiz.is_active);
-    await refreshWorkspace();
-    showToast(quiz.is_active ? 'Quiz paused.' : 'Quiz activated.');
+    if(quiz.archived)return;try{await toggleQuizStatus(quiz.id, !quiz.is_active);await refreshWorkspace();showToast(quiz.is_active ? 'Quiz paused.' : 'Quiz activated.');}catch(e){showToast(e.message||'Unable to update quiz.');}
   }
 
-  async function handleDeleteQuiz(quizId) {
-    await deleteTeacherQuiz(quizId);
-    if (selectedQuizId === quizId) setSelectedQuizId('');
-    await refreshWorkspace();
-    showToast('Quiz removed.');
-  }
-
+  function handleDeleteQuiz(){openArchive('quiz');}
   async function handleSaveAttendance(e) {
     e.preventDefault();
     if (!activeClass) return;
@@ -798,6 +796,7 @@ export default function TeacherPortal() {
         },
         { id: 'assignments', label: 'Assignments', icon: 'fa-list-check', count: classAssignments.length },
         { id: 'materials', label: 'Materials History', icon: 'fa-book-open', count: classMaterials.length },
+        ...(archiveEnabled?[{id:'content-archive',label:'Manage class content',icon:'fa-box-archive'}]:[]),
       ],
     },
     {
@@ -1084,6 +1083,7 @@ export default function TeacherPortal() {
                 { id: 'alerts', label: 'Out-of-Track Alerts', count: outOfTrackStudents.length, isAlert: outOfTrackStudents.length > 0 },
                 { id: 'assignments', label: 'Assignments', count: classAssignments.length },
                 { id: 'materials', label: 'Materials History', count: classMaterials.length },
+                ...(archiveEnabled?[{id:'content-archive',label:'Manage content'}]:[]),
                 ...(academicReviewEnabled ? [{ id: 'academic-review', label: 'Academic Review', count: '' }] : []),
                 { id: 'quizzes', label: 'Quizzes & Results', count: classQuizzes.length },
                 { id: 'attendance', label: 'Attendance', count: classRoster.length },
@@ -1104,6 +1104,7 @@ export default function TeacherPortal() {
             </nav>
 
             {activeTab === 'academic-review' && academicReviewEnabled && <AcademicReview session={session} />}
+            {activeTab==='content-archive'&&activeClass&&<TeacherContentArchive key={activeClass.class_code+archiveKind} classCode={activeClass.class_code} initialKind={archiveKind} onChanged={refreshWorkspace}/>}
 
             {/* TAB 1B: OUT-OF-TRACK STUDENT ALERTS */}
             {activeTab === 'alerts' && (
@@ -1428,7 +1429,7 @@ export default function TeacherPortal() {
                               : 'Assignment grading caught up'}
                           </strong>
                           <span>
-                            {classAssignments.length} assignment(s) assigned in {activeClass.subject}.
+                            {classAssignments.filter(a=>!a.archived).length} assignment(s) assigned in {activeClass.subject}.
                           </span>
                         </div>
                       </div>
@@ -1436,7 +1437,7 @@ export default function TeacherPortal() {
                         <span className="bna-focus-num">03</span>
                         <div>
                           <strong>
-                            {classQuizzes.length} active quiz(zes)
+                            {classQuizzes.filter(q=>!q.archived&&q.is_active).length} active quiz(zes)
                           </strong>
                           <span>
                             {workspace.quizAttempts.filter((a) => a.class_code === activeClass.class_code).length}{' '}
@@ -1787,7 +1788,7 @@ export default function TeacherPortal() {
                             <i className="fa-solid fa-clipboard-list" aria-hidden="true"></i>
                           </div>
                           <div className="bna-gcr-summary">
-                            <h4>{asn.title}</h4>
+                            <h4>{asn.title}{asn.archived?' · Archived':''}</h4>
                             <div className="bna-meta-line">
                               <span>Due {String(asn.due_date).slice(0, 10)}</span>
                               <span className="bna-meta-sep">·</span>
@@ -1819,6 +1820,8 @@ export default function TeacherPortal() {
 
                         {isOpen && (
                           <div className="bna-gcr-body">
+                            {asn.archived&&<p className="bna-notice">Archived · prior submissions remain available.</p>}
+                            {archiveEnabled&&<button type="button" className="bna-btn bna-btn-danger bna-btn-sm" onClick={()=>openArchive('assignment')}>{asn.archived?'Manage archived assignment':'Delete (archive) assignment'}</button>}
                             {asn.instructions && (
                               <p className="bna-gcr-instructions">{asn.instructions}</p>
                             )}
@@ -2013,6 +2016,7 @@ export default function TeacherPortal() {
                               >
                                 Open
                               </a>
+                              {archiveEnabled&&<button type="button" className="bna-btn bna-btn-danger bna-btn-sm" onClick={()=>openArchive('resource')}>Delete</button>}
                             </td>
                           </tr>
                         ))}
@@ -2429,7 +2433,7 @@ export default function TeacherPortal() {
                               onClick={() => setSelectedQuizId(quiz.id)}
                             >
                               <strong style={{ color: isSelected ? 'var(--p-accent)' : 'var(--p-text)' }}>
-                                {quiz.title}
+                                {quiz.title}{quiz.archived?' · Archived':''}
                               </strong>
                               <div className="bna-meta-line">
                                 <span>{quiz.questions?.length || 0} MCQs</span>
@@ -2452,6 +2456,7 @@ export default function TeacherPortal() {
                               <button
                                 type="button"
                                 className="bna-btn bna-btn-secondary bna-btn-sm"
+                                disabled={quiz.archived}
                                 onClick={() => handleToggleQuiz(quiz)}
                               >
                                 {quiz.is_active ? 'Pause' : 'Activate'}
@@ -2459,9 +2464,10 @@ export default function TeacherPortal() {
                               <button
                                 type="button"
                                 className="bna-btn bna-btn-danger bna-btn-sm"
+                                disabled={!archiveEnabled}
                                 onClick={() => handleDeleteQuiz(quiz.id)}
                               >
-                                Delete
+                                {quiz.archived?'Manage archive':'Delete'}
                               </button>
                             </div>
                           </div>
@@ -2740,6 +2746,7 @@ export default function TeacherPortal() {
                   <div className="bna-surface-head">
                     <div>
                       <h3>Class Performance Overview</h3>
+                      {archiveEnabled&&<button type="button" className="bna-btn bna-btn-secondary bna-btn-sm" onClick={()=>openArchive('test')}>Manage class tests</button>}
                       <p>Average percentage across all tests, returned assignments, and quizzes</p>
                     </div>
                   </div>
@@ -2780,7 +2787,7 @@ export default function TeacherPortal() {
                           return (
                             <tr key={asn.id}>
                               <td>
-                                <span className="bna-table-primary">{asn.title}</span>
+                                <span className="bna-table-primary">{asn.title}{asn.archived?' · Archived':''}</span>
                                 <span className="bna-table-sub">Posted {formatDateLabel(asn.created_at)}</span>
                               </td>
                               <td className="bna-mono">{String(asn.due_date).slice(0, 10)}</td>
