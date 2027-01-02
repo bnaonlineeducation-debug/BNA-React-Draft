@@ -41,8 +41,8 @@ const activeClasses=d=>Array.isArray(d?.classes)?d.classes.filter(c=>c.class_cod
 const subjectFor=(c,t)=>t.subject||c.find(x=>x.class_code===t.class_code)?.subject||'Assigned subject';
 function normalizedTasks(d,classes){
  const allowed=new Set(classes.map(c=>c.class_code));
- const assignments=(d.assignments||[]).filter(a=>allowed.has(a.class_code)).map(a=>({...a,type:'assignment',subject:subjectFor(classes,a),done:!!a.submitted_at,status:a.submitted_at?(a.returned_marks!=null?'Returned':'Submitted'):'Pending'}));
- const quizzes=(d.quizzes||[]).filter(q=>allowed.has(q.class_code)&&q.status!=='archived').map(q=>{
+ const assignments=(d.assignments||[]).filter(a=>allowed.has(a.class_code)&&!a.archived).map(a=>({...a,type:'assignment',subject:subjectFor(classes,a),done:!!a.submitted_at,status:a.submitted_at?(a.returned_marks!=null?'Returned':'Submitted'):'Pending'}));
+ const quizzes=(d.quizzes||[]).filter(q=>allowed.has(q.class_code)&&q.status!=='archived'&&!q.archived&&q.is_active!==false).map(q=>{
   const attempts=(d.quizAttempts||[]).filter(a=>String(a.quiz_id)===String(q.id)&&a.class_code===q.class_code);
   const done=attempts.some(a=>a.status==='completed'&&!a.tab_switch_violated);
   return {...q,type:'quiz',subject:subjectFor(classes,q),done,status:done?'Completed':attempts.length?'Attempt recorded':'Pending'}

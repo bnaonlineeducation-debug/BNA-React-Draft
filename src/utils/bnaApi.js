@@ -1330,7 +1330,8 @@ export async function returnAssignmentMarks(assignmentId, payload) {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-  } catch {
+  } catch (error) {
+    if(error?.isServerResponse||getActiveSession()?.token)throw error;
     const db = readLocalDb();
     const assignment = db.assignments.find((a) => a.id === assignmentId);
     if (!assignment) throw new Error('Assignment not found');
@@ -1411,33 +1412,17 @@ export async function createTeacherQuiz(teacherId, payload) {
 }
 
 export async function toggleQuizStatus(quizId, isActive) {
-  try {
-    return await apiRequest(`/api/teacher/quizzes/${quizId}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ isActive }),
-    });
-  } catch {
-    const db = readLocalDb();
-    const quiz = (db.quizzes || []).find((q) => q.id === quizId);
-    if (quiz) {
-      quiz.is_active = Boolean(isActive);
-      writeLocalDb(db);
-    }
-    return { ok: true };
-  }
+  return apiRequest(`/api/teacher/quizzes/${quizId}`, {method:'PATCH',body:JSON.stringify({isActive})});
 }
-
-export async function deleteTeacherQuiz(quizId) {
-  try {
-    return await apiRequest(`/api/teacher/quizzes/${quizId}`, {
-      method: 'DELETE',
-    });
-  } catch {
-    const db = readLocalDb();
-    db.quizzes = (db.quizzes || []).filter((q) => q.id !== quizId);
-    writeLocalDb(db);
-    return { ok: true };
-  }
+export async function fetchTeacherContentArchive(classCode) {
+  return apiRequest('/api/teacher/content-archive?classCode='+encodeURIComponent(classCode),{cache:'no-store'});
+}
+export async function changeTeacherContentArchive(kind,id,action,confirmed) {
+  return apiRequest('/api/teacher/content-archive/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify({action,confirmed})});
+}
+// The legacy hard-delete helper no longer mutates local or server data.
+export async function deleteTeacherQuiz() {
+  throw new Error('Use the confirmed content archive action.');
 }
 
 export async function saveTeacherAttendance(payload) {
@@ -1545,33 +1530,8 @@ export async function fetchStudentDashboard(studentId,{verifiedOnly=false}={}) {
 }
 
 export async function submitStudentAssignment(studentId, assignmentId, payload) {
-  const body = typeof payload === 'string' ? { submissionNote: payload } : payload;
-  try {
-    return await apiRequest(`/api/student/assignments/${assignmentId}/submit`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    });
-  } catch {
-    const db = readLocalDb();
-    db.submissions = db.submissions || [];
-    const idx = db.submissions.findIndex(
-      (s) => s.assignment_id === assignmentId && s.student_account_id === studentId
-    );
-    const prev = idx > -1 ? db.submissions[idx] : {};
-    const rec = {
-      ...prev,
-      assignment_id: assignmentId,
-      student_account_id: studentId,
-      submission_note: body.submissionNote || prev.submission_note || 'Submitted',
-      file_name: body.fileName || prev.file_name || '',
-      file_url: body.fileUrl || prev.file_url || '',
-      submitted_at: new Date().toISOString(),
-    };
-    if (idx > -1) db.submissions[idx] = rec;
-    else db.submissions.push(rec);
-    writeLocalDb(db);
-    return { ok: true };
-  }
+  const body=typeof payload==='string'?{submissionNote:payload}:payload;
+  return apiRequest(`/api/student/assignments/${assignmentId}/submit`,{method:'POST',body:JSON.stringify(body)});
 }
 
 export async function submitStudentQuizAttempt(studentId, studentName, quizId, payload) {
@@ -1580,7 +1540,8 @@ export async function submitStudentQuizAttempt(studentId, studentName, quizId, p
       method: 'POST',
       body: JSON.stringify(payload),
     });
-  } catch {
+  } catch (error) {
+    if(error?.isServerResponse&&[403,409].includes(error.status))throw error;
     const db = readLocalDb();
     db.quizAttempts = db.quizAttempts || [];
     const quiz = (db.quizzes || []).find((q) => q.id === quizId);

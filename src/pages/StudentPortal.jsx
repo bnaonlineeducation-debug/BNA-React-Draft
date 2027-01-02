@@ -140,7 +140,8 @@ export default function StudentPortal() {
   const [chosenMode, setChosenMode] = useState('strict');
   const [cameraPermStatus, setCameraPermStatus] = useState('idle'); // 'idle' | 'asking' | 'granted' | 'denied' | 'error'
   const [cameraPermError, setCameraPermError] = useState('');
-  const [activeQuizRun, setActiveQuizRun] = useState(null); // { quiz, mode, totalSeconds, startedAt, initialStream }
+  const [activeQuizRun, setActiveQuizRun] = useState(null);
+  const [quizSubmitError,setQuizSubmitError]=useState(''); // { quiz, mode, totalSeconds, startedAt, initialStream }
   const [currentQIdx, setCurrentQIdx] = useState(0);
   const [quizAnswers, setQuizAnswers] = useState({});
   const [secondsLeft, setSecondsLeft] = useState(0);
@@ -240,14 +241,14 @@ export default function StudentPortal() {
         recordingMeta = await recorderRef.current.stopAndSave();
       }
 
-      const res = await submitStudentQuizAttempt(session.accountId, session.fullName, run.quiz.id, {
+      let res;try{res = await submitStudentQuizAttempt(session.accountId, session.fullName, run.quiz.id, {
         answers: answersRef.current,
         modeUsed: run.mode,
         tabSwitchViolated,
         timedOut,
         timeTakenSeconds: Math.min(elapsed, run.totalSeconds),
         ...recordingMeta,
-      });
+      });}catch(e){setQuizSubmitError(e.message||'Quiz submission was not confirmed.');setToast('Quiz not submitted. Your answers remain on this screen; contact your teacher.');return;}
 
       setActiveQuizRun(null);
       setLastQuizResult({
@@ -732,6 +733,7 @@ export default function StudentPortal() {
   }
 
   function openQuizBriefing(quiz) {
+    if(quiz.archived||quiz.is_active===false)return;
     stopPreApprovedStream();
     setCameraPermStatus('idle');
     setCameraPermError('');
@@ -793,6 +795,7 @@ export default function StudentPortal() {
     const clampedMinutes = Math.min(360, Math.max(1, Number(briefingQuiz.time_limit_minutes) || 10));
     const totalSeconds = clampedMinutes * 60;
     submittedRef.current = false;
+    setQuizSubmitError('');
     setQuizAnswers({});
     setCurrentQIdx(0);
     setSecondsLeft(totalSeconds);
@@ -819,7 +822,8 @@ export default function StudentPortal() {
   async function handleSubmitAssignment(assignmentId) {
     const f = submissionFiles[assignmentId];
     const note = submissionNotes[assignmentId] || 'Submitted work';
-    await submitStudentAssignment(session.accountId, assignmentId, {
+    if(dashboard.assignments.find(a=>a.id===assignmentId)?.archived){setToast('This archived assignment is read-only.');return;}
+    try{await submitStudentAssignment(session.accountId, assignmentId, {
       submissionNote: note,
       fileName: f?.name || '',
       fileUrl: f?.url || '',
@@ -827,6 +831,7 @@ export default function StudentPortal() {
     await loadDashboard();
     setToast('Assignment submitted.');
     setTimeout(() => setToast(''), 2600);
+    }catch(e){setToast(e.message||'Submission was not confirmed. Your work remains available.');setTimeout(()=>setToast(''),4500);await loadDashboard();}
   }
 
   function exportReportCsv() {
@@ -1794,7 +1799,7 @@ export default function StudentPortal() {
                       <i className="fa-solid fa-clipboard-list" aria-hidden="true"></i>
                     </div>
                     <div className="bna-gcr-summary">
-                      <h4>{asn.title}</h4>
+                      <h4>{asn.title}{asn.archived?' · Archived':''}</h4>
                       <div className="bna-meta-line">
                         <span>{asn.subject || asn.class_code}</span>
                         <span className="bna-meta-sep">·</span>
@@ -1835,7 +1840,7 @@ export default function StudentPortal() {
                           <strong>Instructor Feedback:</strong> {asn.teacher_feedback}
                         </div>
                       )}
-                      <div className="bna-grid-3">
+                      {asn.archived?<p className="bna-notice">This assignment is archived. Your submission and feedback remain available; new submissions are closed.</p>:<div className="bna-grid-3">
                         <div className="bna-field">
                           <label htmlFor={`note-${asn.id}`}>Submission Note</label>
                           <input
@@ -1865,7 +1870,7 @@ export default function StudentPortal() {
                         >
                           {asn.submitted_at ? 'Update Submission' : 'Turn In Work'}
                         </button>
-                      </div>
+                      </div>}
                       {asn.submission_file_name && (
                         <div className="bna-meta-line">Uploaded file: {asn.submission_file_name}</div>
                       )}
@@ -1905,12 +1910,12 @@ export default function StudentPortal() {
               <div className="bna-surface">
                 <div className="bna-surface-head">
                   <div>
-                    <h3>Available Quizzes ({scopedQuizzes.length})</h3>
+                    <h3>Available Quizzes ({scopedQuizzes.filter(q=>!q.archived&&q.is_active!==false).length})</h3>
                     <p>Strict Mode halts immediately if you switch tabs or leave the window</p>
                   </div>
                 </div>
                 <div className="bna-gcr-list">
-                  {scopedQuizzes.map((quiz) => {
+                  {scopedQuizzes.filter(q=>!q.archived&&q.is_active!==false).map((quiz) => {
                     const totalMarks = (quiz.questions || []).reduce((s, q) => s + (Number(q.marks) || 1), 0);
                     const myAttempt = dashboard.quizAttempts.find((a) => a.quiz_id === quiz.id);
                     return (
@@ -1959,7 +1964,7 @@ export default function StudentPortal() {
                       </div>
                     );
                   })}
-                  {scopedQuizzes.length === 0 && (
+                  {!scopedQuizzes.some(q=>!q.archived&&q.is_active!==false) && (
                     <p className="bna-p-empty-inline">No active quizzes published for this class yet.</p>
                   )}
                 </div>
@@ -2454,6 +2459,7 @@ export default function StudentPortal() {
             <div className="bna-toolbar">
               <div>
                 <h3 style={{ fontSize: '1.25rem' }}>{activeQuizRun.quiz.title}</h3>
+                {quizSubmitError&&<p role="alert" className="bna-notice is-danger">{quizSubmitError} Your answers remain on this screen. Contact your teacher before leaving.</p>}
                 <div className="bna-meta-line">
                   <span>
                     Question {currentQIdx + 1} of {activeQuizRun.quiz.questions.length}
