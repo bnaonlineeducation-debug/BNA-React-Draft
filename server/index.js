@@ -33,6 +33,7 @@ import {
 } from './fileStore.js';
 import { getPublicAiReply, mustUsePublicMode } from './bnaPublicFaq.js';
 import { registerAcademicPrivate } from './academicPrivate.js';
+import { createPortalArchiveService, registerPortalArchiveRoutes, portalArchiveSchemaReady, activeArchive, archiveExclusion, PortalArchiveError } from './portalContentArchive.js';
 import { createEnrollmentSubmissionHandler } from './enrollmentRoute.js';
 import {
   CLASS_META,
@@ -2490,6 +2491,15 @@ async function upsertAssessmentScore({ classCode, subject, sourceType, sourceRef
   );
 }
 
+const archiveMutationEnabled=()=>process.env.BNA_PORTAL_ARCHIVE_ENABLED==='true';
+const portalArchiveReady=()=>portalArchiveSchemaReady(queryDb);
+const portalArchiveService=createPortalArchiveService({queryDb,withTransaction:academicTransaction,enabled:archiveMutationEnabled,ready:portalArchiveReady});
+registerPortalArchiveRoutes(app,{requireTeacher,service:portalArchiveService});
+async function archivedContentByClass(codes,ready){
+ if(!ready||!codes.length)return new Map();
+ const rows=await queryDb(`SELECT content_kind,content_id FROM portal_content_archives WHERE class_code IN (${makePlaceholders(codes)}) AND restored_at IS NULL`,codes);
+ return new Map(rows.map(r=>[r.content_kind+':'+String(r.content_id),true]));
+}
 // ---------- Teacher Portal Live MySQL Routes ----------
 app.get('/api/teacher/workspace', requireTeacher, async (req, res) => {
   if (!dbPool) {
@@ -2521,6 +2531,8 @@ app.get('/api/teacher/workspace', requireTeacher, async (req, res) => {
     }
 
     const codes = classes.map((c) => c.class_code);
+    const archiveReady=await portalArchiveReady();
+    const archived=await archivedContentByClass(codes,archiveReady);
     const codePh = makePlaceholders(codes);
 
     const [rosterRows, materials, assignmentRows, attRows, markRows, quizRows] = await Promise.all([
@@ -2563,7 +2575,7 @@ app.get('/api/teacher/workspace', requireTeacher, async (req, res) => {
         'portal_attendance'
       ),
       safeAdminQuery(
-        `SELECT CONCAT('as-', a.id, '-', sc.student_account_id) AS id,
+        `SELECT CONCAT('as-', a.id, '-', sc.student_account_id) AS id, a.id AS assessment_id,
                 a.class_code, a.subject, sc.student_account_id,
                 a.title AS test_title, a.assessment_date AS test_date,
                 sc.obtained_marks, a.total_marks, a.source_type
@@ -2595,6 +2607,7 @@ app.get('/api/teacher/workspace', requireTeacher, async (req, res) => {
 
     const assignments = assignmentRows.map((a) => ({
       ...a,
+      archived:archived.has('assignment:'+a.id),
       id: Number(a.id),
       due_date: formatDateOnly(a.due_date),
       max_marks: Number(a.max_marks) || 25,
@@ -2648,14 +2661,15 @@ app.get('/api/teacher/workspace', requireTeacher, async (req, res) => {
       for (const q of quizRows) {
         rawQuizById.set(Number(q.id), { ...q, questions: qsByQuiz.get(Number(q.id)) || [] });
       }
-      quizzes = quizRows.map((q) => mapQuizRow(q, qsByQuiz.get(Number(q.id)) || [], true));
+      quizzes = quizRows.map((q) => ({...mapQuizRow(q, qsByQuiz.get(Number(q.id)) || [], true),archived:archived.has('quiz:'+q.id)}));
       quizAttempts = attemptRows.map((att) => mapAttemptRow(att, rawQuizById, nameById));
     }
 
     return res.json({
       classes,
       roster,
-      materials: materials.map((m) => ({ ...m, id: Number(m.id) })),
+      archiveEnabled:archiveReady&&archiveMutationEnabled(),
+      materials: materials.map((m) => ({ ...m, id: Number(m.id), archived:archived.has('resource:'+m.id) })),
       assignments,
       submissions,
       attendance: attRows.map((a) => ({
@@ -2666,6 +2680,7 @@ app.get('/api/teacher/workspace', requireTeacher, async (req, res) => {
       })),
       marks: markRows.map((m) => ({
         ...m,
+        archived:m.source_type==='test'&&archived.has('test:'+m.assessment_id),
         test_date: formatDateOnly(m.test_date),
         obtained_marks: Number(m.obtained_marks) || 0,
         total_marks: Number(m.total_marks) || 0,
@@ -2774,6 +2789,10 @@ app.post('/api/teacher/assignments/:assignmentId/return-marks', requireTeacher, 
     if (!asn) return res.status(404).json({ error: 'Assignment not found.' });
     const owned = await teacherOwnsClass(req.teacherUser.accountId, asn.class_code);
     if (!owned) return res.status(403).json({ error: 'You are not assigned to this class.' });
+    if(await portalArchiveReady()&&await activeArchive(queryDb,'assignment',assignmentId)){
+      const prior=await queryDb('SELECT id FROM portal_assignment_submissions WHERE assignment_id=? AND UPPER(student_account_id)=? LIMIT 1',[assignmentId,studentAccountId]);
+      if(!prior.length)return res.status(409).json({error:'Archived assignments can only grade existing submissions.'});
+    }
 
     await queryDb(
       `INSERT INTO portal_assignment_submissions
@@ -2898,36 +2917,27 @@ app.patch('/api/teacher/quizzes/:quizId', requireTeacher, async (req, res) => {
   const quizId = Number(req.params.quizId);
   if (!Number.isInteger(quizId) || quizId <= 0) return res.status(400).json({ error: 'Invalid quiz ID.' });
   try {
-    const rows = await queryDb('SELECT class_code FROM portal_quizzes WHERE id = ? LIMIT 1', [quizId]);
-    if (!rows[0]) return res.status(404).json({ error: 'Quiz not found.' });
-    const owned = await teacherOwnsClass(req.teacherUser.accountId, rows[0].class_code);
-    if (!owned) return res.status(403).json({ error: 'You are not assigned to this class.' });
-
+    const archiveReady=await portalArchiveReady();
     const status = req.body?.isActive ? 'published' : 'closed';
-    await queryDb('UPDATE portal_quizzes SET status = ? WHERE id = ?', [status, quizId]);
+    await academicTransaction(async q=>{
+    const rows = await q('SELECT class_code FROM portal_quizzes WHERE id = ? LIMIT 1 FOR UPDATE', [quizId]);
+    if (!rows[0]) throw new PortalArchiveError(404,'Quiz not found.');
+    const owned = await teacherOwnsClass(req.teacherUser.accountId, rows[0].class_code);
+    if (!owned) throw new PortalArchiveError(403,'You are not assigned to this class.');
+
+    if(archiveReady&&await activeArchive(q,'quiz',quizId))throw new PortalArchiveError(409,'Restore this archived quiz before changing its status.');
+    await q('UPDATE portal_quizzes SET status = ? WHERE id = ?', [status, quizId]);
+    });
     return res.json({ ok: true, status, is_active: status === 'published' });
   } catch (err) {
+    if(err instanceof PortalArchiveError)return res.status(err.status).json({error:err.message});
     console.error('toggle quiz error:', err.message);
     return res.status(500).json({ error: 'Failed to update quiz status.' });
   }
 });
 
-app.delete('/api/teacher/quizzes/:quizId', requireTeacher, async (req, res) => {
-  if (!dbPool) return res.status(503).json({ error: 'Database is not connected.' });
-  const quizId = Number(req.params.quizId);
-  if (!Number.isInteger(quizId) || quizId <= 0) return res.status(400).json({ error: 'Invalid quiz ID.' });
-  try {
-    const rows = await queryDb('SELECT class_code FROM portal_quizzes WHERE id = ? LIMIT 1', [quizId]);
-    if (!rows[0]) return res.status(404).json({ error: 'Quiz not found.' });
-    const owned = await teacherOwnsClass(req.teacherUser.accountId, rows[0].class_code);
-    if (!owned) return res.status(403).json({ error: 'You are not assigned to this class.' });
-
-    await queryDb('DELETE FROM portal_quizzes WHERE id = ?', [quizId]);
-    return res.json({ ok: true });
-  } catch (err) {
-    console.error('delete quiz error:', err.message);
-    return res.status(500).json({ error: 'Failed to delete quiz.' });
-  }
+app.delete('/api/teacher/quizzes/:quizId', requireTeacher, (_req, res) => {
+  return res.status(409).json({error:'Use the recoverable Delete (archive) action with confirmation. Quiz history must be preserved.'});
 });
 
 app.post('/api/teacher/attendance', requireTeacher, async (req, res) => {
@@ -3045,13 +3055,15 @@ app.get('/api/student/dashboard', requireStudent, async (req, res) => {
     }
 
     const codes = classRows.map((c) => c.class_code);
+    const archiveReady=await portalArchiveReady();
+    const archived=await archivedContentByClass(codes,archiveReady);
     const codePh = makePlaceholders(codes);
 
     const [materials, assignmentRows, attRows, markRows, quizRows] = await Promise.all([
       safeAdminQuery(
         `SELECT id, class_code, subject, teacher_account_id, title, description, material_type, file_key, file_name, resource_url, created_at
-         FROM portal_materials
-         WHERE class_code IN (${codePh})
+         FROM portal_materials p
+         WHERE class_code IN (${codePh}) ${archiveReady?'AND '+archiveExclusion('resource','p'):''}
          ORDER BY created_at DESC`,
         codes,
         warnings,
@@ -3065,7 +3077,7 @@ app.get('/api/student/dashboard', requireStudent, async (req, res) => {
          FROM portal_assignments a
          LEFT JOIN portal_assignment_submissions s
            ON s.assignment_id = a.id AND UPPER(s.student_account_id) = ?
-         WHERE a.class_code IN (${codePh})
+         WHERE a.class_code IN (${codePh}) ${archiveReady?'AND ('+archiveExclusion('assignment','a')+' OR s.id IS NOT NULL)':''}
          ORDER BY a.created_at DESC`,
         [studentId, ...codes],
         warnings,
@@ -3082,7 +3094,7 @@ app.get('/api/student/dashboard', requireStudent, async (req, res) => {
         'portal_attendance'
       ),
       safeAdminQuery(
-        `SELECT CONCAT('as-', a.id, '-', sc.student_account_id) AS id,
+        `SELECT CONCAT('as-', a.id, '-', sc.student_account_id) AS id,a.id AS assessment_id,
                 a.class_code, a.subject, sc.student_account_id,
                 a.title AS test_title, a.assessment_date AS test_date,
                 sc.obtained_marks, a.total_marks, a.source_type
@@ -3095,8 +3107,8 @@ app.get('/api/student/dashboard', requireStudent, async (req, res) => {
         'portal_assessments'
       ),
       safeAdminQuery(
-        `SELECT * FROM portal_quizzes WHERE class_code IN (${codePh}) AND status = 'published' ORDER BY created_at DESC`,
-        codes,
+        `SELECT q.* FROM portal_quizzes q WHERE q.class_code IN (${codePh}) AND (${archiveReady?"(q.status='published' AND "+archiveExclusion('quiz','q')+") OR EXISTS (SELECT 1 FROM portal_quiz_attempts qa WHERE qa.quiz_id=q.id AND UPPER(qa.student_account_id)=?)":"q.status='published'"}) ORDER BY q.created_at DESC`,
+        archiveReady?[...codes,studentId]:codes,
         warnings,
         'portal_quizzes'
       ),
@@ -3134,7 +3146,7 @@ app.get('/api/student/dashboard', requireStudent, async (req, res) => {
         rawQuizById.set(Number(q.id), { ...q, questions: qsByQuiz.get(Number(q.id)) || [] });
       }
       // Never leak correctIndex to student browser before submission
-      quizzes = quizRows.map((q) => mapQuizRow(q, qsByQuiz.get(Number(q.id)) || [], false));
+      quizzes = quizRows.map((q) => ({...mapQuizRow(q, q.status==='published'&&!archived.has('quiz:'+q.id)?qsByQuiz.get(Number(q.id))||[]:[], false),archived:archived.has('quiz:'+q.id),is_active:q.status==='published'&&!archived.has('quiz:'+q.id)}));
       quizAttempts = attemptRows.map((att) => mapAttemptRow(att, rawQuizById, nameById));
     }
 
@@ -3143,6 +3155,7 @@ app.get('/api/student/dashboard', requireStudent, async (req, res) => {
       materials: materials.map((m) => ({ ...m, id: Number(m.id) })),
       assignments: assignmentRows.map((a) => ({
         ...a,
+        archived:archived.has('assignment:'+a.id),
         id: Number(a.id),
         due_date: formatDateOnly(a.due_date),
         max_marks: Number(a.max_marks) || 25,
@@ -3160,6 +3173,7 @@ app.get('/api/student/dashboard', requireStudent, async (req, res) => {
       })),
       marks: markRows.map((m) => ({
         ...m,
+        archived:m.source_type==='test'&&archived.has('test:'+m.assessment_id),
         test_date: formatDateOnly(m.test_date),
         obtained_marks: Number(m.obtained_marks) || 0,
         total_marks: Number(m.total_marks) || 0,
@@ -3186,12 +3200,15 @@ app.post('/api/student/assignments/:assignmentId/submit', requireStudent, async 
     return res.status(400).json({ error: 'Invalid assignment ID.' });
   }
   try {
-    const rows = await queryDb('SELECT class_code FROM portal_assignments WHERE id = ? LIMIT 1', [assignmentId]);
-    if (!rows[0]) return res.status(404).json({ error: 'Assignment not found.' });
+    const archiveReady=await portalArchiveReady();
+    await academicTransaction(async q=>{
+    const rows = await q('SELECT class_code FROM portal_assignments WHERE id = ? LIMIT 1 FOR UPDATE', [assignmentId]);
+    if (!rows[0]) throw new PortalArchiveError(404,'Assignment not found.');
     const enrolled = await studentInClass(studentId, rows[0].class_code);
-    if (!enrolled) return res.status(403).json({ error: 'You are not enrolled in this class.' });
+    if (!enrolled) throw new PortalArchiveError(403,'You are not enrolled in this class.');
+    if(archiveReady&&await activeArchive(q,'assignment',assignmentId))throw new PortalArchiveError(409,'This assignment has been archived; your previous submission is preserved.');
 
-    await queryDb(
+    await q(
       `INSERT INTO portal_assignment_submissions (assignment_id, student_account_id, submission_note, file_name, file_url, status, submitted_at)
        VALUES (?, ?, ?, ?, ?, 'submitted', NOW())
        ON DUPLICATE KEY UPDATE
@@ -3201,8 +3218,10 @@ app.post('/api/student/assignments/:assignmentId/submit', requireStudent, async 
          submitted_at = NOW()`,
       [assignmentId, studentId, submissionNote, fileName.slice(0, 255), fileUrl.slice(0, 500)]
     );
+    });
     return res.json({ ok: true });
   } catch (err) {
+    if(err instanceof PortalArchiveError)return res.status(err.status).json({error:err.message});
     console.error('student submission error:', err.message);
     return res.status(500).json({ error: 'Failed to submit assignment.' });
   }
@@ -3220,6 +3239,7 @@ app.post('/api/student/quizzes/:quizId/attempt', requireStudent, async (req, res
     const quiz = qRows[0];
     if (!quiz) return res.status(404).json({ error: 'Quiz not found.' });
     if (quiz.status !== 'published') return res.status(403).json({ error: 'This quiz is closed.' });
+    if(await portalArchiveReady()&&await activeArchive(queryDb,'quiz',quizId))return res.status(409).json({error:'This quiz has been archived.'});
 
     const enrolled = await studentInClass(studentId, quiz.class_code);
     if (!enrolled) return res.status(403).json({ error: 'You are not enrolled in this class.' });
